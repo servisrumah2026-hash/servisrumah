@@ -1,3 +1,4 @@
+import { UserAvatar } from "@/components/UserAvatar";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, FileSpreadsheet, FlaskConical, Gift, Target, Ticket, Undo2, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
@@ -381,7 +382,7 @@ export function OperatorsPanel() {
     onSuccess: (account) => { refresh(); toast.success(account.active ? "Akun diaktifkan" : "Akun dinonaktifkan"); },
     onError: onError("Status akun gagal diubah"),
   });
-  const valid = form.name.trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim()) && form.password.length >= 8;
+  const valid = form.name.trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim()) && (form.password === "" || form.password.length >= 8);
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="operators-panel">
@@ -392,9 +393,12 @@ export function OperatorsPanel() {
       <div className="mt-4 divide-y divide-slate-100">
         {(operators.data ?? []).map((account) => (
           <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`operator-row-${account.id}`}>
-            <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-3">
+              <UserAvatar name={account.name} photoUrl={account.photo_url} testId={`operator-avatar-${account.id}`} />
+              <div className="min-w-0">
               <p className="font-semibold text-slate-900">{account.name} <span className={`ml-1 rounded px-1.5 py-0.5 text-[11px] font-bold ${account.role === "superadmin" ? "bg-violet-100 text-violet-800" : "bg-blue-50 text-[#0F52BA]"}`}>{account.role === "superadmin" ? "Super admin" : "Operator"}</span>{!account.active && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-800">Nonaktif</span>}</p>
               <p className="text-xs text-slate-500">{account.email}{account.must_change_password ? " · wajib ganti sandi" : ""}</p>
+              </div>
             </div>
             {account.role === "operator" && (
               <div className="flex gap-2">
@@ -411,7 +415,7 @@ export function OperatorsPanel() {
           <DialogHeader><DialogTitle>Tambah operator</DialogTitle><DialogDescription>Operator wajib mengganti kata sandi saat pertama masuk.</DialogDescription></DialogHeader>
           <div className="space-y-3">
             {(["name", "email", "password"] as const).map((key) => (
-              <div key={key} className="space-y-1.5"><Label htmlFor={`operator-${key}`}>{key === "name" ? "Nama" : key === "email" ? "Email" : "Kata sandi awal (min. 8)"}</Label><Input id={`operator-${key}`} type={key === "password" ? "text" : key === "email" ? "email" : "text"} value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} data-testid={`operator-${key}-input`} /></div>
+              <div key={key} className="space-y-1.5"><Label htmlFor={`operator-${key}`}>{key === "name" ? "Nama" : key === "email" ? "Email" : "Kata sandi awal (kosongkan = sandi standar)"}</Label><Input id={`operator-${key}`} type={key === "password" ? "text" : key === "email" ? "email" : "text"} value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} data-testid={`operator-${key}-input`} /></div>
             ))}
           </div>
           <DialogFooter><Button type="button" onClick={() => create.mutate({ ...form, name: form.name.trim(), email: form.email.trim() })} disabled={!valid || create.isPending} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="operator-create-submit"><Plus className="size-4" />Buat akun</Button></DialogFooter>

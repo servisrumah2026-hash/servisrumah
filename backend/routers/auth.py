@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from lib.audit import log_account_event
 from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
-from models.auth import ChangePassword, LoginRequest, UserPublic
+from lib.staff_access import LEGACY_PATH, checked_photo_id, get_staff_access, photo_url
+from models.auth import ChangePassword, LoginGate, LoginRequest, PhotoUpdate, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -16,6 +17,7 @@ def to_public(user: dict) -> UserPublic:
         role=user["role"],
         technician_id=user.get("technician_id"),
         must_change_password=bool(user.get("must_change_password", False)),
+        photo_url=photo_url(user),
     )
 
 
@@ -46,6 +48,20 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
         await db.sessions.delete_one({"token": token})
     response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
     return {"ok": True}
+
+
+@router.get("/login-gate", response_model=LoginGate)
+async def login_gate(path: str) -> LoginGate:
+    """Public: is this the staff login address? The standard /teknisi/login only works until the super admin sets a secret one."""
+    access = await get_staff_access()
+    wanted = path.strip("/").lower()
+    return LoginGate(allowed=wanted == (access.login_path or LEGACY_PATH))
+
+
+@router.put("/me/photo", response_model=UserPublic)
+async def set_my_photo(payload: PhotoUpdate, user: dict = Depends(get_current_user)) -> UserPublic:
+    await db.users.update_one({"id": user["id"]}, {"$set": {"photo_id": await checked_photo_id(payload.photo_id)}})
+    return to_public(await db.users.find_one({"id": user["id"]}))
 
 
 @router.get("/session", response_model=UserPublic | None)

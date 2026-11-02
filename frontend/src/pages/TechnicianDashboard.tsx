@@ -8,11 +8,9 @@ import {
   Clock3,
   ImageIcon,
   Inbox,
-  LogOut,
   MapPin,
   NotebookPen,
   Phone,
-  KeyRound,
   Landmark,
   ShieldCheck,
   Trophy,
@@ -29,6 +27,9 @@ import {
 import { toast } from "sonner";
 
 import { AccountsPanel } from "@/components/AccountsPanel";
+import { AccountMenu } from "@/components/AccountMenu";
+import { StaffAccessCard } from "@/components/StaffAccessCard";
+import { staffLoginPath } from "@/lib/staffLogin";
 import { AfterPhotosManager } from "@/components/AfterPhotosManager";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
@@ -58,7 +59,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { ApiError, apiErrorMessage, apiGet, apiPost } from "@/lib/api";
-import { endSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   CLOSED_STATUSES,
@@ -406,7 +406,7 @@ export default function TechnicianDashboard() {
     return () => window.removeEventListener("keydown", onKey);
   }, [view, requests.data, sort, visibleCount, selectedId]);
 
-  if (unauthorized) return <Navigate to="/teknisi/login" replace />;
+  if (unauthorized) return <Navigate to={staffLoginPath()} replace />;
 
   const queue = requests.isError ? [] : requests.data ?? [];
   const sortedQueue = sortQueue(queue, sort);
@@ -433,9 +433,7 @@ export default function TechnicianDashboard() {
             <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">{me.data ? (isSuperAdmin ? "Super admin" : isOperator ? "Operator" : "Teknisi") : "Panel teknisi"}</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="hidden text-sm font-semibold text-slate-600 sm:inline" data-testid="technician-user-name">{me.data?.name ?? ""}</span>
-            <Button type="button" variant="ghost" size="lg" onClick={() => setChangingPassword(true)} className="px-2.5 text-slate-600" aria-label="Ganti kata sandi" data-testid="technician-change-password-button"><KeyRound className="size-4" /><span className="hidden md:inline">Ganti sandi</span></Button>
-            <Button type="button" variant="outline" size="lg" onClick={() => endSession("/teknisi/login")} data-testid="technician-logout-button"><LogOut className="size-4" />Keluar</Button>
+            {me.data && <AccountMenu user={me.data} onChangePassword={() => setChangingPassword(true)} />}
           </div>
         </div>
       </header>
@@ -470,7 +468,7 @@ export default function TechnicianDashboard() {
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5"><FinancePanel /></div>
         ) : view === "operators" && isSuperAdmin ? (
-          <div className="mt-5"><OperatorsPanel /></div>
+          <div className="mt-5 space-y-5"><StaffAccessCard /><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (

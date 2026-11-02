@@ -4,6 +4,7 @@ import { Check, Copy, KeyRound, Loader2, Mail, Phone, UserCheck, UserPlus, UserX
 import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
+import { UserAvatar, uploadPhoto } from "@/components/UserAvatar";
 import { BusinessProfileCard } from "@/components/OperatorSettings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { CapacityUpdate, AccountCreate, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword } from "@/lib/servis";
+import type { AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword } from "@/lib/servis";
 
 const EMPTY: AccountCreate = { name: "", phone: "", specialty: "", email: "", password: "" };
 const FIELDS: { key: keyof AccountCreate; label: string; type: string; placeholder: string }[] = [
@@ -20,7 +21,7 @@ const FIELDS: { key: keyof AccountCreate; label: string; type: string; placehold
   { key: "phone", label: "Nomor telepon", type: "tel", placeholder: "0812xxxxxxxx" },
   { key: "specialty", label: "Keahlian", type: "text", placeholder: "AC & Kulkas" },
   { key: "email", label: "Email login", type: "email", placeholder: "dimas@servisrumah.id" },
-  { key: "password", label: "Kata sandi awal (min. 8 karakter)", type: "text", placeholder: "••••••••" },
+  { key: "password", label: "Kata sandi awal (kosongkan = sandi standar)", type: "text", placeholder: "Sandi standar" },
 ];
 
 /** Operator-only: technician login accounts — create new ones and issue temporary passwords. */
@@ -32,6 +33,7 @@ export function AccountsPanel() {
   const [form, setForm] = useState<AccountCreate>(EMPTY);
   const [confirmReset, setConfirmReset] = useState<TechnicianAccount | null>(null);
   const [temp, setTemp] = useState<TemporaryPassword | null>(null);
+  const [created, setCreated] = useState<AccountCreated | null>(null);
   const [copied, setCopied] = useState(false);
   const [deactivating, setDeactivating] = useState<TechnicianAccount | null>(null);
   const [release, setRelease] = useState(true);
@@ -68,9 +70,17 @@ export function AccountsPanel() {
     onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal diaktifkan")),
   });
 
+  const photo = useMutation({
+    mutationFn: async ({ technicianId, file }: { technicianId: string; file: File }) =>
+      apiPut<TechnicianAccount>(`/operator/accounts/technicians/${technicianId}/photo`, { photo_id: (await uploadPhoto(file)).id } satisfies PhotoUpdate),
+    onSuccess: (account) => { void queryClient.invalidateQueries({ queryKey: ["operator-accounts"] }); toast.success(`Foto ${account.name} diperbarui`); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Foto gagal disimpan")),
+  });
   const create = useMutation({
-    mutationFn: (payload: AccountCreate) => apiPost<TechnicianAccount>("/operator/accounts", payload),
-    onSuccess: (account) => {
+    mutationFn: (payload: AccountCreate) => apiPost<AccountCreated>("/operator/accounts", payload),
+    onSuccess: (result) => {
+      const account = result.account;
+      setCreated(result);
       queryClient.invalidateQueries({ queryKey: ["operator-accounts"] });
       queryClient.invalidateQueries({ queryKey: ["operator-account-events"] });
       queryClient.invalidateQueries({ queryKey: ["technician-roster"] });
@@ -119,7 +129,10 @@ export function AccountsPanel() {
         {list.map((account) => (
           <div key={account.technician_id} className={cn("rounded-xl border p-4 shadow-sm transition-[box-shadow,opacity] duration-200 hover:shadow-md", account.active ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50")} data-testid={`account-card-${account.technician_id}`}>
             <div className="flex items-start justify-between gap-2">
-              <p className={cn("font-heading font-bold", account.active ? "text-slate-900" : "text-slate-500")} data-testid={`account-name-${account.technician_id}`}>{account.name}</p>
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar name={account.name} photoUrl={account.photo_url} testId={`account-avatar-${account.technician_id}`} busy={photo.isPending && photo.variables?.technicianId === account.technician_id} onPick={account.user_id ? (file) => photo.mutate({ technicianId: account.technician_id, file }) : undefined} />
+                <p className={cn("truncate font-heading font-bold", account.active ? "text-slate-900" : "text-slate-500")} data-testid={`account-name-${account.technician_id}`}>{account.name}</p>
+              </div>
               <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold", account.active ? "bg-[#D1FAE5] text-[#065F46]" : "bg-slate-200 text-slate-600")} data-testid={`account-status-${account.technician_id}`}>{account.active ? "Aktif" : "Nonaktif"}</span>
             </div>
             <div className="mt-2 space-y-1 text-xs text-slate-500">
@@ -170,7 +183,7 @@ export function AccountsPanel() {
             {FIELDS.map((field) => (
               <div key={field.key} className="space-y-1.5">
                 <Label htmlFor={`account-${field.key}`}>{field.label}</Label>
-                <Input id={`account-${field.key}`} type={field.type} value={form[field.key]} placeholder={field.placeholder} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} required minLength={field.key === "password" ? 8 : 2} data-testid={`accounts-create-${field.key}-input`} />
+                <Input id={`account-${field.key}`} type={field.type} value={form[field.key]} placeholder={field.placeholder} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} required={field.key !== "password"} minLength={field.key === "password" ? 8 : 2} data-testid={`accounts-create-${field.key}-input`} />
               </div>
             ))}
             <DialogFooter>
@@ -212,6 +225,26 @@ export function AccountsPanel() {
             <Button type="button" variant="destructive" disabled={deactivate.isPending} onClick={() => deactivating?.user_id && deactivate.mutate({ userId: deactivating.user_id, payload: { release_active_visits: release } })} data-testid="accounts-deactivate-confirm-button">
               {deactivate.isPending && <Loader2 className="size-4 animate-spin" />}Nonaktifkan
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={created !== null} onOpenChange={(open) => { if (!open) setCreated(null); }}>
+        <DialogContent className="sm:max-w-md" data-testid="accounts-created-dialog">
+          <DialogHeader>
+            <DialogTitle>Akun {created?.account.name} siap</DialogTitle>
+            <DialogDescription data-testid="accounts-created-whatsapp">
+              {created?.whatsapp === "sent" ? `Tautan login, email, dan kata sandi awal sudah dikirim ke WhatsApp ${created.account.phone}.` : created?.whatsapp === "skipped" ? "WhatsApp belum dihubungkan — teruskan data di bawah ke teknisi secara manual." : `WhatsApp gagal terkirim (${created?.whatsapp}). Teruskan data di bawah secara manual.`}
+            </DialogDescription>
+          </DialogHeader>
+          <dl className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
+            <div><dt className="text-xs text-slate-500">Tautan login</dt><dd className="break-all font-mono font-semibold" data-testid="accounts-created-login-url">{created?.login_url}</dd></div>
+            <div><dt className="text-xs text-slate-500">Email</dt><dd className="font-semibold" data-testid="accounts-created-email">{created?.account.email}</dd></div>
+            <div><dt className="text-xs text-slate-500">Kata sandi awal</dt><dd className="font-mono font-semibold" data-testid="accounts-created-password">{created?.initial_password}</dd></div>
+          </dl>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => created && copy(`Login ServisRumah\n${created.login_url}\nEmail: ${created.account.email}\nKata sandi awal: ${created.initial_password}`)} data-testid="accounts-created-copy-button">{copied ? <Check className="size-3.5 text-[#059669]" /> : <Copy className="size-3.5" />}Salin semua</Button>
+            <Button type="button" onClick={() => setCreated(null)} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="accounts-created-done-button">Selesai</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

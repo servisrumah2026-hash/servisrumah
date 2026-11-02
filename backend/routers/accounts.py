@@ -4,12 +4,13 @@ import uuid
 
 from datetime import timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from lib.audit import log_account_event
 from lib.auth import hash_password, require_operator
 from lib.db import db
-from models.auth import CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
+from lib.staff_access import checked_photo_id, get_staff_access, login_url, photo_url
+from models.auth import AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
@@ -29,6 +30,7 @@ async def _accounts() -> list[TechnicianAccount]:
             email=by_tech.get(tech["id"], {}).get("email"),
             active=tech.get("active", True),
             max_per_slot=tech.get("max_per_slot", 3),
+            photo_url=photo_url(by_tech.get(tech["id"])),
         )
         for tech in roster
     ]
@@ -61,9 +63,12 @@ async def list_account_events(technician_id: str | None = Query(default=None)) -
     return events
 
 
-@router.post("", response_model=TechnicianAccount)
-async def create_account(payload: AccountCreate, operator: dict = Depends(require_operator)) -> TechnicianAccount:
+@router.post("", response_model=AccountCreated)
+async def create_account(payload: AccountCreate, request: Request, operator: dict = Depends(require_operator)) -> AccountCreated:
     email = payload.email.strip().lower()
+    password = payload.password or (await get_staff_access()).default_password
+    if len(password) < 8:
+        raise HTTPException(status_code=422, detail="Kata sandi awal minimal 8 karakter")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="Email sudah dipakai akun lain")
     slug = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-")[:20] or "teknisi"
@@ -85,20 +90,26 @@ async def create_account(payload: AccountCreate, operator: dict = Depends(requir
             "name": payload.name.strip(),
             "role": "technician",
             "technician_id": technician_id,
-            "password_hash": hash_password(payload.password),
+            "password_hash": hash_password(password),
             "active": True,
             "must_change_password": True,
         }
     )
-    await log_account_event(technician_id, payload.name.strip(), "created", operator, f"Login {email}")
-    return TechnicianAccount(
-        technician_id=technician_id,
-        name=payload.name.strip(),
-        phone=payload.phone.strip(),
-        specialty=payload.specialty.strip(),
-        user_id=user_id,
-        email=email,
-    )
+    url = await login_url(request)
+    from lib.whatsapp import send_staff_welcome
+
+    whatsapp = await send_staff_welcome(payload.phone.strip(), payload.name.strip(), url, email, password)
+    wa_note = {"sent": "tautan login terkirim via WhatsApp", "skipped": "WhatsApp belum dihubungkan"}.get(whatsapp, f"WhatsApp gagal: {whatsapp}")
+    await log_account_event(technician_id, payload.name.strip(), "created", operator, f"Login {email}; {wa_note}")
+    return AccountCreated(account=await _account(technician_id), login_url=url, initial_password=password, whatsapp=whatsapp)
+
+
+@router.put("/technicians/{technician_id}/photo", response_model=TechnicianAccount)
+async def set_technician_photo(technician_id: str, payload: PhotoUpdate) -> TechnicianAccount:
+    result = await db.users.update_one({"technician_id": technician_id, "role": "technician"}, {"$set": {"photo_id": await checked_photo_id(payload.photo_id)}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Akun teknisi tidak ditemukan")
+    return await _account(technician_id)
 
 
 @router.post("/{user_id}/reset-password", response_model=TemporaryPassword)

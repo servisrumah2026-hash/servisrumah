@@ -18,6 +18,7 @@ class UserPublic(BaseModel):
     role: Role
     technician_id: str | None = None
     must_change_password: bool = False
+    photo_url: str | None = None
 
 
 class TechnicianAccount(BaseModel):
@@ -29,6 +30,7 @@ class TechnicianAccount(BaseModel):
     email: str | None
     active: bool = True
     max_per_slot: int = 3
+    photo_url: str | None = None
 
 
 class AccountCreate(BaseModel):
@@ -36,7 +38,34 @@ class AccountCreate(BaseModel):
     phone: str = Field(min_length=8, max_length=25)
     specialty: str = Field(min_length=2, max_length=100)
     email: str = Field(min_length=5, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    password: str = Field(min_length=8, max_length=200)
+    password: str = Field(default="", max_length=200)  # empty → the standard initial password from staff access settings
+
+
+class AccountCreated(BaseModel):
+    account: TechnicianAccount
+    login_url: str
+    initial_password: str
+    whatsapp: str  # "sent" | "skipped" (WhatsApp not configured) | reason it failed
+
+
+class PhotoUpdate(BaseModel):
+    photo_id: str | None = None  # None removes the photo
+
+
+LOGIN_PATH_PATTERN = r"^[a-z0-9][a-z0-9-]{4,39}$"
+
+
+class StaffAccess(BaseModel):
+    login_path: str | None = Field(default=None, pattern=LOGIN_PATH_PATTERN)  # None → the standard /teknisi/login
+    default_password: str = Field(min_length=8, max_length=100)
+
+
+class StaffAccessView(StaffAccess):
+    login_url: str
+
+
+class LoginGate(BaseModel):
+    allowed: bool
 
 
 class TemporaryPassword(BaseModel):

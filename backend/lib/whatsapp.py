@@ -138,6 +138,16 @@ async def send_status_update(request_id: str, kind: str) -> None:
         logger.exception("whatsapp status update failed: %s", exc)
 
 
+async def send_staff_welcome(phone: str, name: str, url: str, email: str, password: str) -> str:
+    """Template {{1}} nama, {{2}} tautan login, {{3}} email, {{4}} kata sandi awal. Returns "sent", "skipped" or the failure reason."""
+    if not whatsapp_configured():
+        return "skipped"
+    template = os.environ.get("WHATSAPP_TEMPLATE_STAFF_WELCOME", "").strip() or "staff_welcome"
+    async with httpx.AsyncClient(timeout=15) as client:
+        message_id, error = await send_template(client, phone, template, [name.split(" ")[0], url, email, password])
+    return "sent" if message_id else (error or "failed")
+
+
 def idr(value: int) -> str:
     return "Rp " + f"{value:,}".replace(",", ".")
 

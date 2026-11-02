@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import { beginSession } from "@/lib/session";
+import { rememberStaffLoginPath } from "@/lib/staffLogin";
 import type { TechnicianUser } from "@/lib/servis";
 
 export default function TechnicianLogin() {
@@ -21,6 +22,7 @@ export default function TechnicianLogin() {
     mutationFn: () => apiPost<TechnicianUser>("/auth/login", { email, password }),
     onSuccess: (user) => {
       beginSession();
+      rememberStaffLoginPath(window.location.pathname);
       toast.success(`Selamat datang, ${user.name}`);
       navigate("/teknisi", { replace: true });
     },

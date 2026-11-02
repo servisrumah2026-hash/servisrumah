@@ -397,6 +397,7 @@ export interface OperatorAccount {
   role: "operator" | "superadmin";
   active: boolean;
   must_change_password: boolean;
+  photo_url: string | null;
 }
 
 export interface OperatorCreate {
@@ -678,6 +679,7 @@ export interface TechnicianUser {
   role: Role;
   technician_id: string | null;
   must_change_password: boolean;
+  photo_url: string | null;
 }
 
 export interface ChangePassword {
@@ -782,6 +784,7 @@ export interface TechnicianAccount {
   email: string | null;
   active: boolean;
   max_per_slot: number;
+  photo_url: string | null;
 }
 
 export interface BusinessProfile {
@@ -984,4 +987,28 @@ export interface LeaveResult {
   leave: TechnicianLeave;
   moved: number;
   flagged: number;
+}
+
+export interface AccountCreated {
+  account: TechnicianAccount;
+  login_url: string;
+  initial_password: string;
+  whatsapp: string; // "sent" | "skipped" | failure reason
+}
+
+export interface PhotoUpdate {
+  photo_id: string | null;
+}
+
+export interface StaffAccess {
+  login_path: string | null;
+  default_password: string;
+}
+
+export interface StaffAccessView extends StaffAccess {
+  login_url: string;
+}
+
+export interface LoginGate {
+  allowed: boolean;
 }

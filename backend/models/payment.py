@@ -303,12 +303,13 @@ class OperatorAccount(BaseModel):
     role: Literal["operator", "superadmin"]
     active: bool
     must_change_password: bool
+    photo_url: str | None = None
 
 
 class OperatorCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: str = Field(min_length=5, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    password: str = Field(min_length=8, max_length=200)
+    password: str = Field(default="", max_length=200)  # empty → standard initial password
 
 
 class ActiveUpdate(BaseModel):

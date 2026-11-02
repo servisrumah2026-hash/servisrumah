@@ -14,7 +14,8 @@ from lib.auth import hash_password, require_superadmin
 from lib.db import db
 from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refund
 from lib.service_requests import find_request_or_404, normalise_request, notify
-from models.auth import TemporaryPassword
+from lib.staff_access import RESERVED_PATHS, get_staff_access, login_url, photo_url
+from models.auth import StaffAccess, StaffAccessView, TemporaryPassword
 from models.service import ServiceRequest
 import asyncio
 
@@ -353,7 +354,21 @@ async def finance_export(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"))
 
 def _operator(user: dict) -> OperatorAccount:
     return OperatorAccount(id=user["id"], name=user["name"], email=user["email"], role=user["role"],
-                           active=user.get("active", True), must_change_password=bool(user.get("must_change_password")))
+                           active=user.get("active", True), must_change_password=bool(user.get("must_change_password")), photo_url=photo_url(user))
+
+
+@router.get("/staff-access", response_model=StaffAccessView)
+async def staff_access() -> StaffAccessView:
+    return StaffAccessView(**(await get_staff_access()).model_dump(), login_url=await login_url())
+
+
+@router.put("/staff-access", response_model=StaffAccessView)
+async def update_staff_access(payload: StaffAccess) -> StaffAccessView:
+    path = payload.login_path.strip().lower() if payload.login_path else None
+    if path in RESERVED_PATHS:
+        raise HTTPException(status_code=400, detail="Alamat itu dipakai halaman lain, pilih yang lain")
+    await db.settings.update_one({"key": "staff_access"}, {"$set": {"login_path": path, "default_password": payload.default_password}}, upsert=True)
+    return await staff_access()
 
 
 @router.get("/operators", response_model=list[OperatorAccount])
@@ -365,10 +380,12 @@ async def list_operators() -> list[OperatorAccount]:
 @router.post("/operators", response_model=OperatorAccount)
 async def create_operator(payload: OperatorCreate) -> OperatorAccount:
     email = payload.email.strip().lower()
+    if payload.password and len(payload.password) < 8:
+        raise HTTPException(status_code=422, detail="Kata sandi awal minimal 8 karakter")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="Email ini sudah dipakai akun lain")
     user = {"id": str(uuid.uuid4()), "email": email, "name": payload.name.strip(), "role": "operator",
-            "password_hash": hash_password(payload.password), "must_change_password": True, "active": True}
+            "password_hash": hash_password(payload.password or (await get_staff_access()).default_password), "must_change_password": True, "active": True}
     await db.users.insert_one(user)
     return _operator(user)
 
