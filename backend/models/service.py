@@ -187,7 +187,7 @@ class CustomerReschedule(BaseModel):
     time_slot: TimeSlot
 
 
-EmailKind = Literal["receipt_visit", "receipt_balance", "proof"]
+EmailKind = Literal["receipt_visit", "receipt_balance", "proof", "order_confirmation", "balance_reminder"]
 
 
 class EmailLogEntry(BaseModel):
@@ -200,7 +200,21 @@ class EmailLogEntry(BaseModel):
 
 
 class EmailResend(BaseModel):
-    kind: EmailKind
+    kind: Literal["receipt_visit", "receipt_balance", "proof", "order_confirmation", "balance_reminder"]
+
+
+EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class OwnerReportSettings(BaseModel):
+    email: str = Field(pattern=EMAIL_PATTERN, max_length=120)
+    enabled: bool = True
+
+
+class OwnerReportView(OwnerReportSettings):
+    last_sent_at: datetime | None = None
+    last_status: str = ""  # "sent" | "failed" | ""
+    last_detail: str = ""  # report date or failure reason
 
 
 class ServiceRequest(ServiceRequestCreate):

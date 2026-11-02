@@ -16,7 +16,7 @@ from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refun
 from lib.service_requests import find_request_or_404, normalise_request, notify
 from lib.staff_alerts import lock_map
 from lib.staff_access import RESERVED_PATHS, get_staff_access, login_url, photo_url
-from models.service import ReplyTemplateSet
+from models.service import OwnerReportSettings, OwnerReportView, ReplyTemplateSet
 from models.auth import StaffAccess, StaffAccessView, TemporaryPassword
 from models.service import ServiceRequest
 import asyncio
@@ -367,6 +367,29 @@ async def unlock_operator(user_id: str) -> OperatorAccount:
         raise HTTPException(status_code=404, detail="Akun operator tidak ditemukan")
     await db.login_attempts.delete_one({"email": user["email"]})
     return _operator(user)
+
+
+@router.get("/owner-report", response_model=OwnerReportView)
+async def owner_report() -> OwnerReportView:
+    from lib.daily_jobs import get_owner_report
+
+    return await get_owner_report()
+
+
+@router.put("/owner-report", response_model=OwnerReportView)
+async def update_owner_report(payload: OwnerReportSettings) -> OwnerReportView:
+    from lib.daily_jobs import get_owner_report
+
+    await db.settings.update_one({"key": "owner_report"}, {"$set": {"email": payload.email.strip().lower(), "enabled": payload.enabled}}, upsert=True)
+    return await get_owner_report()
+
+
+@router.post("/owner-report/send", response_model=OwnerReportView)
+async def send_owner_report_now() -> OwnerReportView:
+    """Send yesterday's summary right away (test / missed morning)."""
+    from lib.daily_jobs import send_owner_summary
+
+    return await send_owner_summary(force=True)
 
 
 @router.put("/reply-templates", response_model=ReplyTemplateSet)

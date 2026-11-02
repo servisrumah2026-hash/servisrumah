@@ -58,6 +58,7 @@ import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, RatingReplyForm, StarRow } from "@/components/ServiceRating";
 import { StaffAlertsBell } from "@/components/StaffAlertsBell";
 import { CustomerEmailCard } from "@/components/CustomerEmailCard";
+import { OwnerReportCard } from "@/components/OwnerReportCard";
 import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -478,7 +479,7 @@ export default function TechnicianDashboard() {
         {view === "route" ? (
           <div className="mt-5 space-y-5">{isOperator && <><DailyRecap /><TechnicianPerformanceCard /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : view === "finance" && isSuperAdmin ? (
-          <div className="mt-5"><FinancePanel /></div>
+          <div className="mt-5 space-y-5"><FinancePanel /><OwnerReportCard /></div>
         ) : view === "operators" && isSuperAdmin ? (
           <div className="mt-5 space-y-5"><StaffAccessCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (

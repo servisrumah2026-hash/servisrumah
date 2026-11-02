@@ -1,0 +1,9 @@
+crons:
+  - name: daily-0700-wib
+    description: "07.00 WIB: email pengingat pelunasan ke pelanggan dan ringkasan harian kemarin ke pemilik"
+    cron: "0 7 * * *"
+    timezone: "Asia/Jakarta"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/daily"
+    method: POST
+    enabled: true

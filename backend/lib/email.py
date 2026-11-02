@@ -129,11 +129,22 @@ def _app_url() -> str:
     return os.environ.get("APP_URL", "").rstrip("/")
 
 
+_MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+
+
+def _slot_text(request: ServiceRequest) -> str:
+    from models.service import TIME_SLOT_LABELS
+
+    year, month, day = map(int, request.preferred_date.split("-"))
+    return f"{day} {_MONTHS[month - 1]} {year}, {TIME_SLOT_LABELS.get(request.time_slot, request.time_slot)}"
+
+
 def _rupiah(amount: int) -> str:
     return "Rp " + f"{amount:,}".replace(",", ".")
 
 
-def _layout(brand: str, greeting: str, lines: list[str], button_label: str, button_url: str, footer_extra: str = "") -> str:
+def _layout(brand: str, greeting: str, lines: list[str], button_label: str, button_url: str, footer_extra: str = "",
+            footer: str | None = None) -> str:
     body = "".join(f'<p style="margin:0 0 12px;font-size:15px;line-height:22px;color:#334155">{line}</p>' for line in lines)
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F5F9;padding:24px 0"><tr><td align="center">'
@@ -142,7 +153,8 @@ def _layout(brand: str, greeting: str, lines: list[str], button_label: str, butt
         f'<tr><td style="padding:24px;font-family:Arial,sans-serif"><p style="margin:0 0 16px;font-size:16px;color:#0F172A">{greeting}</p>{body}'
         f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0"><tr><td style="background:#0F52BA;border-radius:8px">'
         f'<a href="{escape(button_url)}" style="display:inline-block;padding:12px 22px;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">{escape(button_label)}</a></td></tr></table>'
-        f'<p style="margin:16px 0 0;font-size:12px;line-height:18px;color:#94A3B8">Email ini dikirim otomatis oleh {escape(brand)} karena Anda mencantumkan alamat ini saat memesan servis. '
+        f'<p style="margin:16px 0 0;font-size:12px;line-height:18px;color:#94A3B8">'
+        f'{footer or f"Email ini dikirim otomatis oleh {escape(brand)} karena Anda mencantumkan alamat ini saat memesan servis. "}'
         f'{footer_extra}Kami tidak pernah meminta kata sandi atau data kartu lewat email.</p>'
         '</td></tr></table></td></tr></table>'
     )
@@ -167,6 +179,23 @@ async def _compose(request: ServiceRequest, kind: str) -> tuple[str, str]:
                  f"{' oleh ' + escape(request.technician_name) if request.technician_name else ''}.",
                  "Bukti servis berisi foto sebelum/sesudah, catatan pekerjaan, tanda tangan, dan masa garansi. Simpan untuk klaim garansi."]
         return f"Bukti servis {request.request_code} — {brand}", _layout(brand, f"Halo {name},", lines, "Unduh bukti servis (PDF)", url)
+    track_url = f"{_app_url()}/?lacak={request.id}"
+    if kind == "order_confirmation":
+        fee = request.payment.visit if request.payment and request.payment.visit else None
+        fee_line = (f"Biaya kunjungan <strong>{_rupiah(fee.amount)}</strong> {'sudah dibayar' if fee.status == 'paid' else 'menunggu pembayaran — selesaikan lewat tautan lacak'}; "
+                    "nilainya dipotong dari tagihan bila perbaikan dilanjutkan.") if fee else "Tanpa biaya kunjungan untuk pesanan ini."
+        lines = [f"Terima kasih, pesanan servis Anda sudah kami terima dengan kode <strong>{code}</strong>.",
+                 f"<strong>Layanan:</strong> {escape(request.category_name)} — {escape(request.issue)}<br>"
+                 f"<strong>Jadwal kunjungan:</strong> {escape(_slot_text(request))}<br>"
+                 f"<strong>Alamat:</strong> {escape(request.address)}",
+                 fee_line,
+                 "Pantau status, teknisi yang ditugaskan, dan perkiraan tiba lewat tombol di bawah."]
+        return f"Pesanan {request.request_code} diterima — {brand}", _layout(brand, f"Halo {name},", lines, "Lacak pesanan", track_url)
+    if kind == "balance_reminder":
+        due = _rupiah(request.payment.balance_due or 0) if request.payment else _rupiah(0)
+        lines = [f"Servis <strong>{escape(request.category_name)}</strong> untuk pesanan <strong>{code}</strong> sudah selesai, namun sisa tagihan <strong>{due}</strong> belum kami terima.",
+                 "Pelunasan bisa dilakukan lewat QRIS, e-wallet, atau transfer bank pada halaman lacak pesanan. Abaikan email ini bila Anda sudah membayar."]
+        return f"Pengingat pelunasan {request.request_code} — {brand}", _layout(brand, f"Halo {name},", lines, "Lunasi sekarang", track_url)
     payment_kind = "visit" if kind == "receipt_visit" else "balance"
     invoice = getattr(request.payment, payment_kind) if request.payment else None
     amount = _rupiah(invoice.amount if invoice else 0)
@@ -177,7 +206,8 @@ async def _compose(request: ServiceRequest, kind: str) -> tuple[str, str]:
     return f"Kuitansi {label} {request.request_code} — {brand}", _layout(brand, f"Halo {name},", lines, "Unduh kuitansi (PDF)", url)
 
 
-EMAIL_KINDS = {"receipt_visit": "Kuitansi biaya kunjungan", "receipt_balance": "Kuitansi pelunasan", "proof": "Bukti servis"}
+EMAIL_KINDS = {"receipt_visit": "Kuitansi biaya kunjungan", "receipt_balance": "Kuitansi pelunasan", "proof": "Bukti servis",
+               "order_confirmation": "Konfirmasi pesanan", "balance_reminder": "Pengingat pelunasan"}
 
 
 async def send_customer_document(request_id: str, kind: str) -> EmailLogEntry:

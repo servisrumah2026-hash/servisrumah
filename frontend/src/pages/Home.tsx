@@ -112,6 +112,15 @@ export default function Home() {
   };
   const [searchParams, setSearchParams] = useSearchParams();
   const promoFromLink = searchParams.get("promo");
+  const trackFromLink = searchParams.get("lacak");
+  useEffect(() => {
+    // Tracking link from the confirmation / reminder email: remember the order on this device and open it.
+    if (!trackFromLink || !/^[0-9a-f-]{36}$/i.test(trackFromLink)) return;
+    setMyIds(addMyRequestId(trackFromLink));
+    setOpenRequestId(trackFromLink);
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackFromLink]);
   useEffect(() => {
     if (!promoFromLink) return;
     applyPromo(promoFromLink.toUpperCase());

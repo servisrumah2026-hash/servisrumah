@@ -114,9 +114,12 @@ async def resend_customer_email(request_id: str, payload: EmailResend) -> EmailL
     current = await find_request_or_404(request_id)
     if not current.email:
         raise HTTPException(status_code=400, detail="Pelanggan tidak mengisi email saat memesan")
+    if payload.kind == "balance_reminder" and not (current.status == "completed" and current.payment and (current.payment.balance_due or 0) > 0
+                                                   and (current.payment.balance is None or current.payment.balance.status != "paid")):
+        raise HTTPException(status_code=400, detail="Tidak ada sisa tagihan yang perlu diingatkan")
     if payload.kind == "proof" and current.status != "completed":
         raise HTTPException(status_code=400, detail="Bukti servis tersedia setelah servis selesai")
-    if payload.kind != "proof":
+    if payload.kind in ("receipt_visit", "receipt_balance"):
         invoice = getattr(current.payment, "visit" if payload.kind == "receipt_visit" else "balance") if current.payment else None
         if invoice is None or invoice.status != "paid":
             raise HTTPException(status_code=400, detail="Kuitansi tersedia setelah pembayaran lunas")

@@ -1061,7 +1061,7 @@ export interface StaffAlertList {
   unreplied_reviews: number;
 }
 
-export type EmailKind = "receipt_visit" | "receipt_balance" | "proof";
+export type EmailKind = "receipt_visit" | "receipt_balance" | "proof" | "order_confirmation" | "balance_reminder";
 
 export interface EmailLogEntry {
   kind: EmailKind;
@@ -1086,4 +1086,15 @@ export interface ReplyTemplate {
 
 export interface ReplyTemplateSet {
   templates: ReplyTemplate[];
+}
+
+export interface OwnerReportSettings {
+  email: string;
+  enabled: boolean;
+}
+
+export interface OwnerReportView extends OwnerReportSettings {
+  last_sent_at: string | null;
+  last_status: string;
+  last_detail: string;
 }

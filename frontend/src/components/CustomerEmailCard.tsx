@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import { formatDateTime, type EmailKind, type EmailLogEntry, type EmailResend, type ServiceRequest } from "@/lib/servis";
 
-const LABEL: Record<EmailKind, string> = { receipt_visit: "Kuitansi kunjungan", receipt_balance: "Kuitansi pelunasan", proof: "Bukti servis" };
+const LABEL: Record<EmailKind, string> = { order_confirmation: "Konfirmasi pesanan", receipt_visit: "Kuitansi kunjungan", receipt_balance: "Kuitansi pelunasan", proof: "Bukti servis", balance_reminder: "Pengingat pelunasan" };
 
 /** Operator: documents emailed to the customer automatically, with a manual re-send per document. */
 export function CustomerEmailCard({ request }: { request: ServiceRequest }) {
@@ -21,16 +21,19 @@ export function CustomerEmailCard({ request }: { request: ServiceRequest }) {
     onError: (error) => toast.error(apiErrorMessage(error, "Email gagal dikirim")),
   });
   if (!request.email) return null;
+  const balanceUnpaid = request.status === "completed" && (request.payment?.balance_due ?? 0) > 0 && request.payment?.balance?.status !== "paid";
   const available: EmailKind[] = [
+    "order_confirmation",
     ...(request.payment?.visit?.status === "paid" ? (["receipt_visit"] as const) : []),
     ...(request.payment?.balance?.status === "paid" ? (["receipt_balance"] as const) : []),
     ...(request.status === "completed" ? (["proof"] as const) : []),
+    ...(balanceUnpaid ? (["balance_reminder"] as const) : []),
   ];
   const last = (kind: EmailKind) => [...request.email_log].reverse().find((entry) => entry.kind === kind);
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4" data-testid="customer-email-card">
       <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"><Mail className="size-4" />Email ke pelanggan</p>
-      <p className="mt-1 text-sm text-slate-600">Kuitansi dan bukti servis otomatis dikirim ke <span className="font-semibold text-slate-900">{request.email}</span>.</p>
+      <p className="mt-1 text-sm text-slate-600">Konfirmasi pesanan, kuitansi, bukti servis, dan pengingat pelunasan (maks. 3x) otomatis dikirim ke <span className="font-semibold text-slate-900">{request.email}</span>.</p>
       {available.length === 0 ? (
         <p className="mt-2 text-xs text-slate-400" data-testid="customer-email-none">Belum ada dokumen yang bisa dikirim (menunggu pembayaran atau servis selesai).</p>
       ) : (
@@ -46,6 +49,7 @@ export function CustomerEmailCard({ request }: { request: ServiceRequest }) {
                     {entry.status === "sent" ? `Terkirim ${formatDateTime(entry.at)}` : `Gagal: ${entry.detail}`}
                   </span>
                 ) : <span className="text-xs text-slate-400" data-testid={`customer-email-status-${kind}`}>Belum terkirim</span>}
+                {kind === "balance_reminder" && <span className="text-[11px] text-slate-400" data-testid="customer-email-reminder-count">{request.email_log.filter((e) => e.kind === "balance_reminder" && e.status === "sent").length}/3 otomatis</span>}
                 <Button type="button" variant="outline" size="sm" className="ml-auto h-7" disabled={resend.isPending} onClick={() => resend.mutate(kind)} data-testid={`customer-email-resend-${kind}`}>
                   {resend.isPending && resend.variables === kind ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}{entry ? "Kirim ulang" : "Kirim"}
                 </Button>
