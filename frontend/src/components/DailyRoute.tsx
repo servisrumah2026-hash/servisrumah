@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_PHOTO_BYTES } from "@/components/PhotoUploader";
+import { EMPTY_SIGNATURE, SignaturePad, resolveSignature, signatureReady, type SignatureValue } from "@/components/SignaturePad";
 import { apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
@@ -86,11 +87,13 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
   const [completing, setCompleting] = useState<ServiceRequest | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [workNote, setWorkNote] = useState("");
+  const [signature, setSignature] = useState<SignatureValue>(EMPTY_SIGNATURE);
   const [busyId, setBusyId] = useState<string | null>(null);
   const closeComplete = () => {
     setCompleting(null);
     setPhotoFile(null);
     setWorkNote("");
+    setSignature(EMPTY_SIGNATURE);
   };
   const depart = useMutation({
     mutationFn: (id: string) => apiPost<ServiceRequest>(`/technician/requests/${id}/status`, { status: "on_the_way" }),
@@ -103,11 +106,11 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
     onSettled: () => setBusyId(null),
   });
   const finish = useMutation({
-    mutationFn: async ({ id, file, note }: { id: string; file: File; note: string }) => {
+    mutationFn: async ({ id, file, note, sign }: { id: string; file: File; note: string; sign: SignatureValue }) => {
       const form = new FormData();
       form.append("file", file);
       const photo = await apiUpload<PhotoUpload>("/photos", form);
-      const payload: QuickComplete = { photo_ids: [photo.id], work_note: note };
+      const payload: QuickComplete = { photo_ids: [photo.id], work_note: note, ...(await resolveSignature(sign)) };
       return apiPost<ServiceRequest>(`/technician/requests/${id}/quick-complete`, payload);
     },
     onMutate: ({ id }) => setBusyId(id),
@@ -241,10 +244,10 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
         })}
       </ol>
       <Dialog open={completing !== null} onOpenChange={(open) => { if (!open && !finish.isPending) closeComplete(); }}>
-        <DialogContent className="sm:max-w-md" data-testid="quick-complete-dialog">
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md" data-testid="quick-complete-dialog">
           <DialogHeader>
             <DialogTitle className="font-heading text-lg font-bold">Selesaikan {completing?.request_code}</DialogTitle>
-            <DialogDescription>Foto hasil dan catatan singkat wajib diisi. Pelanggan langsung melihat keduanya.</DialogDescription>
+            <DialogDescription>Foto hasil, catatan singkat, dan tanda tangan pelanggan wajib diisi.</DialogDescription>
           </DialogHeader>
           <button type="button" onClick={() => fileRef.current?.click()} className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-500 transition-[border-color,background-color] duration-150 hover:border-[#059669] hover:bg-emerald-50" data-testid="quick-complete-photo-button">
             {previewUrl ? <img src={previewUrl} alt="Foto hasil" className="absolute inset-0 size-full object-cover" data-testid="quick-complete-photo-preview" /> : <span className="flex flex-col items-center gap-2"><ImagePlus className="size-7" />Ambil foto hasil perbaikan</span>}
@@ -253,9 +256,10 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
             <label htmlFor="quick-work-note" className="text-sm font-semibold text-slate-700">Catatan pengerjaan <span className="text-red-600">*</span></label>
             <Textarea id="quick-work-note" value={workNote} onChange={(event) => setWorkNote(event.target.value.slice(0, 1000))} placeholder="Contoh: Ganti termostat, kulkas sudah dingin kembali." className="mt-2 min-h-20" data-testid="quick-complete-note-textarea" />
           </div>
+          {completing && <SignaturePad key={completing.id} value={signature} onChange={setSignature} testIdPrefix="quick-complete" />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={closeComplete} disabled={finish.isPending} data-testid="quick-complete-cancel-button">Batal</Button>
-            <Button type="button" onClick={() => completing && photoFile && finish.mutate({ id: completing.id, file: photoFile, note: workNote.trim() })} disabled={!photoFile || workNote.trim().length < 3 || finish.isPending} className="bg-[#059669] hover:bg-[#047857]" data-testid="quick-complete-submit-button">
+            <Button type="button" onClick={() => completing && photoFile && finish.mutate({ id: completing.id, file: photoFile, note: workNote.trim(), sign: signature })} disabled={!photoFile || workNote.trim().length < 3 || !signatureReady(signature, !isOperator) || finish.isPending} className="bg-[#059669] hover:bg-[#047857]" data-testid="quick-complete-submit-button">
               {finish.isPending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}Tandai selesai
             </Button>
           </DialogFooter>

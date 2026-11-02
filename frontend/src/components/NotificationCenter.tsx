@@ -5,17 +5,18 @@ import { Bell, BellOff, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { apiGet, apiPost } from "@/lib/api";
+import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
 import { PresenceButton } from "@/components/PresenceButton";
 import { cn } from "@/lib/utils";
-import { STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification } from "@/lib/servis";
+import { STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification , type ServiceRequest } from "@/lib/servis";
 
 interface NotificationCenterProps {
   requestIds: string[];
   onOpenRequest: (requestId: string) => void;
-  confirmedIds?: string[];
+  requests?: ServiceRequest[];
 }
 
-export function NotificationCenter({ requestIds, onOpenRequest, confirmedIds = [] }: NotificationCenterProps) {
+export function NotificationCenter({ requestIds, onOpenRequest, requests = [] }: NotificationCenterProps) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const idsKey = requestIds.join(",");
@@ -119,11 +120,18 @@ export function NotificationCenter({ requestIds, onOpenRequest, confirmedIds = [
                     </span>
                   </span>
                 </button>
-                {item.kind === "reminder" && (
-                  <div className={cn("px-5 pb-4 pl-[2.6rem]", !item.read && "bg-blue-50/50")}>
-                    <PresenceButton requestId={item.request_id} confirmed={confirmedIds.includes(item.request_id)} testId={`notification-presence-button-${item.id}`} />
-                  </div>
-                )}
+                {item.kind === "reminder" && (() => {
+                  const related = requests.find((request) => request.id === item.request_id);
+                  if (related && ["completed", "cancelled"].includes(related.status)) return null;
+                  return (
+                    <div className={cn("flex flex-wrap gap-2 px-5 pb-4 pl-[2.6rem]", !item.read && "bg-blue-50/50")}>
+                      <PresenceButton requestId={item.request_id} confirmed={Boolean(related?.presence_confirmed_at)} testId={`notification-presence-button-${item.id}`} />
+                      {related && canCustomerReschedule(related.status) && !related.presence_confirmed_at && (
+                        <CustomerRescheduleButton requestId={related.id} currentDate={related.preferred_date} currentSlot={related.time_slot} testId={`notification-reschedule-button-${item.id}`} />
+                      )}
+                    </div>
+                  );
+                })()}
                 </div>
               ))
             )}

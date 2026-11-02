@@ -1,11 +1,12 @@
 """Shared service-request helpers: datetime normalisation and status changes that notify the customer."""
 
-from datetime import timezone
+from datetime import timedelta, timezone
 
 from fastapi import HTTPException
 
 from lib.db import db
 from models.service import (
+    WARRANTY_DAYS,
     CLOSED_STATUSES,
     STATUS_LABELS,
     Notification,
@@ -38,7 +39,13 @@ def normalise_request(document: dict) -> ServiceRequest:
     document["status_history"] = [
         {**event, "at": _aware(event.get("at"))} for event in document.get("status_history", [])
     ]
-    for field in ("presence_confirmed_at",):
+    if document.get("warranty_claim"):
+        document["warranty_claim"] = {**document["warranty_claim"], "at": _aware(document["warranty_claim"].get("at"))}
+    if document.get("status") == "completed":
+        done = [event for event in document.get("status_history", []) if event.get("status") == "completed"]
+        if done:
+            document["warranty_until"] = _aware(done[-1]["at"]) + timedelta(days=WARRANTY_DAYS)
+    for field in ("presence_confirmed_at", "customer_rescheduled_at"):
         if document.get(field):
             document[field] = _aware(document[field])
     if document.get("live_eta"):
@@ -109,3 +116,15 @@ async def notify(current: ServiceRequest, title: str, message: str, kind: str = 
         kind=kind,
     )
     await db.notifications.insert_one(notification.model_dump())
+
+
+async def verify_signature(user: dict, signature_photo_id: str | None, skip_reason: str) -> dict:
+    """Field technicians must capture the customer's signature or say why they couldn't."""
+    if signature_photo_id:
+        if await db.photos.count_documents({"id": signature_photo_id}) == 0:
+            raise HTTPException(status_code=400, detail="Tanda tangan tidak ditemukan, silakan ulangi")
+        return {"signature_photo_id": signature_photo_id, "signature_skip_reason": ""}
+    reason = skip_reason.strip()
+    if user["role"] != "operator" and len(reason) < 3:
+        raise HTTPException(status_code=400, detail="Minta tanda tangan pelanggan, atau tulis alasan bila tidak memungkinkan")
+    return {"signature_photo_id": None, "signature_skip_reason": reason}

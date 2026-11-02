@@ -17,8 +17,13 @@ from models.service import (
     SharedResult,
     StatusEvent,
     CLOSED_STATUSES,
+    TIME_SLOT_LABELS,
+    CustomerReschedule,
+    WarrantyClaimCreate,
+    WarrantyClaimInfo,
     utcnow,
 )
+from lib.dates import today_iso
 
 
 router = APIRouter(prefix="/services", tags=["services"])
@@ -185,4 +190,101 @@ async def confirm_presence(request_id: str) -> ServiceRequest:
         )
         if result.modified_count:
             await notify(current, "Kehadiran dikonfirmasi", "Terima kasih! Teknisi kami tahu Anda ada di rumah saat kunjungan.")
+    return public_view(await find_request_or_404(request_id))
+
+
+CUSTOMER_RESCHEDULABLE = {"pending", "accepted", "assigned"}
+
+
+def _human_date(iso: str) -> str:
+    months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+    year, month, day = iso.split("-")
+    return f"{int(day)} {months[int(month) - 1]} {year}"
+
+
+@requests_router.post("/{request_id}/reschedule", response_model=ServiceRequest)
+async def customer_reschedule(request_id: str, payload: CustomerReschedule) -> ServiceRequest:
+    """"Tidak bisa hadir": the customer moves the visit themselves. The technician stays on it unless
+    they already have another visit in that new slot, in which case it goes back to the operator."""
+    current = await find_request_or_404(request_id)
+    if current.status not in CUSTOMER_RESCHEDULABLE:
+        raise HTTPException(status_code=400, detail="Jadwal tidak bisa diubah karena teknisi sudah berangkat atau kunjungan sudah ditutup")
+    if payload.preferred_date < today_iso("Asia/Jakarta"):
+        raise HTTPException(status_code=400, detail="Pilih tanggal hari ini atau setelahnya")
+    if (payload.preferred_date, payload.time_slot) == (current.preferred_date, current.time_slot):
+        raise HTTPException(status_code=400, detail="Pilih jadwal yang berbeda dari jadwal sekarang")
+
+    now = utcnow()
+    fields: dict = {
+        "preferred_date": payload.preferred_date,
+        "time_slot": payload.time_slot,
+        "customer_rescheduled_at": now,
+        "presence_confirmed_at": None,
+        "updated_at": now,
+    }
+    released = False
+    if current.technician_id:
+        clash = await db.service_requests.count_documents({
+            "id": {"$ne": request_id},
+            "technician_id": current.technician_id,
+            "preferred_date": payload.preferred_date,
+            "time_slot": payload.time_slot,
+            "status": {"$nin": sorted(CLOSED_STATUSES)},
+        })
+        if clash:
+            released = True
+            fields.update(technician_id=None, technician_name=None)
+            if current.status == "assigned":
+                fields["status"] = "accepted"
+    update: dict = {"$set": fields}
+    if released and current.status == "assigned":
+        event = StatusEvent(status="accepted", label=STATUS_LABELS["accepted"], note="Dijadwal ulang pelanggan, menunggu teknisi pengganti", at=now)
+        update["$push"] = {"status_history": event.model_dump()}
+    await db.service_requests.update_one({"id": request_id}, update)
+    updated = await find_request_or_404(request_id)
+    when = f"{_human_date(payload.preferred_date)}, {TIME_SLOT_LABELS[payload.time_slot]}"
+    message = f"Kunjungan {updated.request_code} dipindah ke {when}."
+    message += " Kami sedang mencarikan teknisi yang tersedia." if released else (f" {updated.technician_name} tetap menangani." if updated.technician_name else "")
+    await notify(updated, "Jadwal berhasil diubah", message)
+    return public_view(updated)
+
+
+@requests_router.post("/{request_id}/warranty-claim", response_model=ServiceRequest)
+async def claim_warranty(request_id: str, payload: WarrantyClaimCreate) -> ServiceRequest:
+    """Within 30 days of completion: a free check-up visit, linked to the original job, for the operator to schedule."""
+    current = await find_request_or_404(request_id)
+    if current.status != "completed" or current.warranty_until is None:
+        raise HTTPException(status_code=400, detail="Garansi berlaku setelah servis selesai")
+    if utcnow() > current.warranty_until:
+        raise HTTPException(status_code=400, detail="Masa garansi 30 hari sudah berakhir")
+    if current.warranty_claim is not None:
+        raise HTTPException(status_code=409, detail="Garansi untuk servis ini sudah diklaim")
+    if payload.preferred_date < today_iso("Asia/Jakarta"):
+        raise HTTPException(status_code=400, detail="Pilih tanggal hari ini atau setelahnya")
+    description = payload.description.strip()
+    claim = ServiceRequest(
+        customer_name=current.customer_name,
+        phone=current.phone,
+        category_id=current.category_id,
+        category_name=current.category_name,
+        issue=f"Klaim garansi · {current.issue}"[:120],
+        address=current.address,
+        preferred_date=payload.preferred_date,
+        time_slot=payload.time_slot,
+        notes=f"Klaim garansi atas {current.request_code}: {description}"[:1000],
+        photo_ids=current.after_photo_ids or current.photo_ids,
+        status="pending",
+        status_history=[StatusEvent(status="pending", label=STATUS_LABELS["pending"], note=f"Klaim garansi untuk {current.request_code}")],
+        is_free=True,
+        is_warranty=True,
+        parent_request_id=current.id,
+    )
+    result = await db.service_requests.update_one(
+        {"id": request_id, "warranty_claim": None},
+        {"$set": {"warranty_claim": WarrantyClaimInfo(request_id=claim.id, request_code=claim.request_code, description=description).model_dump()}},
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=409, detail="Garansi untuk servis ini sudah diklaim")
+    await db.service_requests.insert_one(claim.model_dump())
+    await notify(current, "Klaim garansi diterima", f"Kunjungan cek gratis {claim.request_code} kami terima untuk {_human_date(claim.preferred_date)}. Operator akan segera mengonfirmasi teknisi.")
     return public_view(await find_request_or_404(request_id))

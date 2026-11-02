@@ -13,6 +13,7 @@ import {
   NotebookPen,
   Phone,
   KeyRound,
+  MapPinned,
   RefreshCw,
   Route,
   UsersRound,
@@ -30,7 +31,9 @@ import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
 import { DailyRecap } from "@/components/DailyRecap";
 import { DailyRoute } from "@/components/DailyRoute";
+import { LiveMap } from "@/components/LiveMap";
 import { LocationSharer } from "@/components/LocationSharer";
+import { EMPTY_SIGNATURE, SignaturePad, resolveSignature, signatureReady, type SignatureValue } from "@/components/SignaturePad";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, StarRow } from "@/components/ServiceRating";
@@ -117,6 +120,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
   const [assignee, setAssignee] = useState("");
   const [manualStatus, setManualStatus] = useState<RequestStatus | "">("");
   const [workNote, setWorkNote] = useState("");
+  const [signature, setSignature] = useState<SignatureValue>(EMPTY_SIGNATURE);
 
   const onSuccess = (message: string) => (updated: ServiceRequest) => {
     invalidate();
@@ -135,13 +139,14 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
     onError,
   });
   const changeStatus = useMutation({
-    mutationFn: (status: RequestStatus) => {
-      const payload: StatusUpdate = status === "completed" && workNote.trim() ? { status, work_note: workNote.trim() } : { status };
+    mutationFn: async (status: RequestStatus) => {
+      const payload: StatusUpdate = status === "completed" ? { status, work_note: workNote.trim(), ...(await resolveSignature(signature)) } : { status };
       return apiPost<ServiceRequest>(`/technician/requests/${requestId}/status`, payload);
     },
     onSuccess: (updated) => {
       setManualStatus("");
       setWorkNote("");
+      setSignature(EMPTY_SIGNATURE);
       onSuccess("Status diperbarui")(updated);
     },
     onError,
@@ -162,7 +167,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
   const next = NEXT_STEP[request.status];
   const completing = next?.status === "completed" || manualStatus === "completed";
   // Field technicians must say what they fixed; operators may close without a note.
-  const noteMissing = completing && !isOperator && workNote.trim().length < 3;
+  const noteMissing = completing && !isOperator && (workNote.trim().length < 3 || !signatureReady(signature, true));
 
   return (
     <Card className="animate-reveal-up border-slate-200 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.4)]" data-testid="technician-detail-panel">
@@ -206,6 +211,8 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
           <div className="rounded-xl border border-slate-200 p-4" data-testid="technician-detail-work-note">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Catatan pengerjaan</p>
             <p className="mt-1.5 whitespace-pre-line break-words text-sm text-slate-800">{request.work_note}</p>
+            {request.signature_photo_id && <img src={photoUrl(request.signature_photo_id)} alt="Tanda tangan pelanggan" className="mt-3 h-14 w-auto border-t border-slate-100 pt-2" data-testid="technician-detail-signature" />}
+            {request.signature_skip_reason && <p className="mt-2 text-xs text-amber-700" data-testid="technician-detail-signature-skipped">Tanpa tanda tangan: {request.signature_skip_reason}</p>}
           </div>
         )}
 
@@ -250,6 +257,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
                   <label htmlFor="work-note" className="text-sm font-semibold text-slate-700">Catatan pengerjaan {isOperator ? <span className="font-normal text-slate-400">(opsional)</span> : <span className="text-red-600">*</span>}</label>
                   <Textarea id="work-note" value={workNote} onChange={(event) => setWorkNote(event.target.value.slice(0, 1000))} placeholder="Contoh: Ganti kapasitor kipas & isi freon. Unit sudah dingin." className="mt-2 min-h-20" data-testid="technician-work-note-textarea" />
                   <p className="mt-1 text-xs text-slate-500">Pelanggan melihat catatan ini bersama foto hasil.</p>
+                  {!isOperator && <div className="mt-4"><SignaturePad value={signature} onChange={setSignature} testIdPrefix="technician-complete" /></div>}
                 </div>
               )}
               {next && (
@@ -283,7 +291,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
 export default function TechnicianDashboard() {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "accounts" | null>(null);
+  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "map" | "accounts" | null>(null);
   const [changingPassword, setChangingPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
@@ -352,7 +360,7 @@ export default function TechnicianDashboard() {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">{isOperator || !me.data ? "Operasional hari ini" : `Halo, ${me.data.name}`}</p>
-            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "accounts" ? "Akun teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "map" ? "Peta teknisi" : view === "accounts" ? "Akun teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
           </div>
           <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
         </div>
@@ -365,7 +373,7 @@ export default function TechnicianDashboard() {
         </div>
 
         <div className="mt-6 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
-          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
+          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["map", "Peta", MapPinned], ["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
             <button key={value} type="button" onClick={() => setView(value)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-[background-color,color] duration-150 sm:px-4", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
               <Icon className="size-4" />{label}
             </button>
@@ -375,6 +383,8 @@ export default function TechnicianDashboard() {
         {me.data && !isOperator && <LocationSharer />}
         {view === "route" ? (
           <div className="mt-5 space-y-5">{isOperator && <DailyRecap />}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+        ) : view === "map" && isOperator ? (
+          <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (
           <div className="mt-5"><AccountsPanel /></div>
         ) : view === "calendar" ? (
@@ -430,7 +440,8 @@ export default function TechnicianDashboard() {
                   <span className="flex items-center gap-1.5" data-testid={`queue-customer-${request.id}`}><UserRound className="size-3.5" />{request.customer_name}</span>
                   <span className="flex items-center gap-1.5" data-testid={`queue-schedule-${request.id}`}><CalendarDays className="size-3.5" />{formatDate(request.preferred_date)} · {request.time_slot}</span>
                   {request.technician_name && <span className="flex items-center gap-1.5" data-testid={`queue-technician-${request.id}`}><Wrench className="size-3.5" />{request.technician_name}</span>}
-                  {request.is_free && <span className="rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46]" data-testid={`queue-free-${request.id}`}>Kunjungan ulang gratis</span>}
+                  {request.is_free && <span className="rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46]" data-testid={`queue-free-${request.id}`}>{request.is_warranty ? "Klaim garansi" : "Kunjungan ulang gratis"}</span>}
+                  {request.customer_rescheduled_at && !["completed", "cancelled"].includes(request.status) && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800" data-testid={`queue-customer-rescheduled-${request.id}`}>Dijadwal ulang pelanggan</span>}
                   {request.photo_ids.length > 0 && <span className="flex items-center gap-1.5" data-testid={`queue-photos-${request.id}`}><ImageIcon className="size-3.5" />{request.photo_ids.length}</span>}
                   {request.rating && <span className="flex items-center gap-1.5" data-testid={`queue-rating-${request.id}`}><StarRow value={request.rating.stars} testId={`queue-rating-stars-${request.id}`} size="size-3" /></span>}
                   {isOperator && request.rating && request.rating.stars <= 2 && (

@@ -3,14 +3,16 @@ import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 
 import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
 import { EtaCard } from "@/components/EtaCard";
+import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
 import { PresenceButton } from "@/components/PresenceButton";
+import { WarrantyCard } from "@/components/WarrantyCard";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingDisplay, ServiceRatingForm } from "@/components/ServiceRating";
 import { ShareResultButton } from "@/components/ShareResultButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiGet } from "@/lib/api";
-import { TIME_SLOT_LABELS, formatDate, type ServiceRequest } from "@/lib/servis";
+import { TIME_SLOT_LABELS, formatDate, photoUrl, type ServiceRequest } from "@/lib/servis";
 
 export function RequestDetailDialog({ requestId, onClose }: { requestId: string | null; onClose: () => void }) {
   const detail = useQuery({
@@ -40,7 +42,7 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={request.status} testId="request-detail-status" />
-              {request.is_free && <span className="rounded-md bg-[#D1FAE5] px-2 py-0.5 text-xs font-bold text-[#065F46]" data-testid="request-detail-free-badge">Kunjungan ulang gratis</span>}
+              {request.is_free && <span className="rounded-md bg-[#D1FAE5] px-2 py-0.5 text-xs font-bold text-[#065F46]" data-testid="request-detail-free-badge">{request.is_warranty ? "Klaim garansi · gratis" : "Kunjungan ulang gratis"}</span>}
             </div>
             {request.return_visit && (
               <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm" data-testid="request-detail-return-visit">
@@ -52,7 +54,10 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
             {!["completed", "cancelled"].includes(request.status) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4" data-testid="request-detail-presence">
                 <p className="text-sm text-slate-700">{request.presence_confirmed_at ? "Teknisi tahu Anda ada di rumah saat kunjungan." : "Pastikan Anda ada di rumah saat kunjungan?"}</p>
-                <PresenceButton requestId={request.id} confirmed={Boolean(request.presence_confirmed_at)} testId="request-detail-presence-button" />
+                <div className="flex flex-wrap gap-2">
+                  <PresenceButton requestId={request.id} confirmed={Boolean(request.presence_confirmed_at)} testId="request-detail-presence-button" />
+                  {canCustomerReschedule(request.status) && <CustomerRescheduleButton requestId={request.id} currentDate={request.preferred_date} currentSlot={request.time_slot} testId="request-detail-reschedule-button" />}
+                </div>
               </div>
             )}
             <div className="grid gap-2.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
@@ -72,10 +77,17 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
               )
             )}
             {request.status === "completed" && <ShareResultButton key={`share-${request.id}`} request={request} />}
+            {request.status === "completed" && <WarrantyCard key={`warranty-${request.id}`} request={request} today={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date())} />}
             {request.work_note && (
               <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="request-detail-work-note">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Catatan pengerjaan</p>
                 <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-6 text-slate-800">{request.work_note}</p>
+                {request.signature_photo_id && (
+                  <div className="mt-3 border-t border-slate-100 pt-3">
+                    <p className="text-xs font-semibold text-slate-500">Ditandatangani pelanggan</p>
+                    <img src={photoUrl(request.signature_photo_id)} alt="Tanda tangan pelanggan" className="mt-1 h-16 w-auto" data-testid="request-detail-signature" />
+                  </div>
+                )}
               </div>
             )}
             <BeforeAfterPhotos beforeIds={request.photo_ids} afterIds={request.after_photo_ids} testIdPrefix="request-detail" />

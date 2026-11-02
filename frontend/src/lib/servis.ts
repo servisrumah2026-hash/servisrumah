@@ -49,6 +49,38 @@ export interface ComplaintFollowUp {
   at: string;
 }
 
+export interface WarrantyClaimInfo {
+  request_id: string;
+  request_code: string;
+  description: string;
+  at: string;
+}
+
+export interface WarrantyClaimCreate {
+  description: string;
+  preferred_date: string;
+  time_slot: TimeSlot;
+}
+
+export interface CustomerReschedule {
+  preferred_date: string;
+  time_slot: TimeSlot;
+}
+
+export interface LiveTechnician {
+  request_id: string;
+  request_code: string;
+  technician_id: string;
+  technician_name: string;
+  customer_name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  updated_at: string;
+  eta_seconds: number | null;
+  arrival_at: string | null;
+}
+
 export interface ReturnVisitInfo {
   request_id: string;
   request_code: string;
@@ -86,7 +118,13 @@ export interface ServiceRequest extends ServiceRequestCreate {
   share_token: string | null;
   complaint_followup: ComplaintFollowUp | null;
   is_free: boolean;
+  is_warranty: boolean;
   parent_request_id: string | null;
+  warranty_until: string | null;
+  warranty_claim: WarrantyClaimInfo | null;
+  customer_rescheduled_at: string | null;
+  signature_photo_id: string | null;
+  signature_skip_reason: string;
   return_visit: ReturnVisitInfo | null;
   presence_confirmed_at: string | null;
   work_note: string;
@@ -127,6 +165,8 @@ export interface StatusUpdate {
   status: RequestStatus;
   note?: string;
   work_note?: string;
+  signature_photo_id?: string | null;
+  signature_skip_reason?: string;
 }
 
 export interface TechnicianDayRecap {
@@ -283,6 +323,8 @@ export interface RouteLeg {
 export interface QuickComplete {
   photo_ids: string[];
   work_note: string;
+  signature_photo_id: string | null;
+  signature_skip_reason: string;
 }
 
 export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed";

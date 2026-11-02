@@ -8,7 +8,7 @@ from datetime import timedelta
 from lib.dates import today_iso
 from lib.eta import drive_estimate, needs_recompute
 from lib.db import db
-from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify
+from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify, verify_signature
 from models.service import (
     ACTIVE_STATUSES,
     AFTER_PHOTO_STATUSES,
@@ -16,6 +16,7 @@ from models.service import (
     MAX_AFTER_PHOTOS,
     DailyRecap,
     LocationUpdate,
+    LiveTechnician,
     QuickComplete,
     TechnicianDayRecap,
     ComplaintFollowUp,
@@ -197,9 +198,13 @@ async def update_status(request_id: str, payload: StatusUpdate, user: dict = Dep
     if payload.status in {"assigned", "on_the_way", "in_progress"} and not current.technician_id:
         raise HTTPException(status_code=400, detail="Tetapkan teknisi terlebih dahulu")
     work_note = payload.work_note.strip()
-    if payload.status == "completed" and user["role"] != "operator" and len(work_note) < 3:
-        raise HTTPException(status_code=400, detail="Tulis catatan pengerjaan singkat sebelum menyelesaikan")
-    extra = {"work_note": work_note} if payload.status == "completed" and work_note else None
+    extra = None
+    if payload.status == "completed":
+        if user["role"] != "operator" and len(work_note) < 3:
+            raise HTTPException(status_code=400, detail="Tulis catatan pengerjaan singkat sebelum menyelesaikan")
+        extra = await verify_signature(user, payload.signature_photo_id, payload.signature_skip_reason)
+        if work_note:
+            extra["work_note"] = work_note
     return await apply_status(current, payload.status, note=payload.note, extra=extra)
 
 
@@ -333,13 +338,40 @@ async def quick_complete(request_id: str, payload: QuickComplete, user: dict = D
     merged = list(dict.fromkeys(current.after_photo_ids + photo_ids))
     if len(merged) > MAX_AFTER_PHOTOS:
         raise HTTPException(status_code=400, detail=f"Maksimal {MAX_AFTER_PHOTOS} foto sesudah")
+    signature = await verify_signature(user, payload.signature_photo_id, payload.signature_skip_reason)
     await db.service_requests.update_one({"id": request_id}, {"$set": {"after_photo_ids": merged}})
     return await apply_status(
         current,
         "completed",
         note=f"Diselesaikan dari rute oleh {user['name']} · {len(photo_ids)} foto hasil",
-        extra={"work_note": payload.work_note.strip()},
+        extra={"work_note": payload.work_note.strip(), **signature},
     )
+
+
+@router.get("/live-map", response_model=list[LiveTechnician], dependencies=[Operator])
+async def live_map() -> list[LiveTechnician]:
+    """Technicians currently on the way with a shared position (operator map)."""
+    documents = await db.service_requests.find({"status": "on_the_way", "live_eta.lat": {"$exists": True}}).to_list(200)
+    items = []
+    for document in documents:
+        request = normalise_request(document)
+        live = request.live_eta
+        if live is None or not request.technician_id:
+            continue
+        items.append(LiveTechnician(
+            request_id=request.id,
+            request_code=request.request_code,
+            technician_id=request.technician_id,
+            technician_name=request.technician_name or "Teknisi",
+            customer_name=request.customer_name,
+            address=request.address,
+            lat=live.lat,
+            lng=live.lng,
+            updated_at=live.updated_at,
+            eta_seconds=live.eta_seconds,
+            arrival_at=live.arrival_at,
+        ))
+    return items
 
 
 @router.post("/requests/{request_id}/location", response_model=ServiceRequest)

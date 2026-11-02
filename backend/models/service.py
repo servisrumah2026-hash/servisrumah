@@ -108,6 +108,27 @@ class LocationUpdate(BaseModel):
     accuracy: float | None = Field(default=None, ge=0)
 
 
+WARRANTY_DAYS = 30
+
+
+class WarrantyClaimInfo(BaseModel):
+    request_id: str
+    request_code: str
+    description: str
+    at: datetime = Field(default_factory=utcnow)
+
+
+class WarrantyClaimCreate(BaseModel):
+    description: str = Field(min_length=5, max_length=1000)
+    preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time_slot: TimeSlot
+
+
+class CustomerReschedule(BaseModel):
+    preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time_slot: TimeSlot
+
+
 class ServiceRequest(ServiceRequestCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
@@ -121,7 +142,13 @@ class ServiceRequest(ServiceRequestCreate):
     share_token: str | None = None
     complaint_followup: ComplaintFollowUp | None = None
     is_free: bool = False
+    is_warranty: bool = False
     parent_request_id: str | None = None
+    warranty_until: datetime | None = None  # derived: completion time + 30 days (not stored)
+    warranty_claim: WarrantyClaimInfo | None = None
+    customer_rescheduled_at: datetime | None = None
+    signature_photo_id: str | None = None
+    signature_skip_reason: str = ""
     return_visit: ReturnVisitInfo | None = None
     presence_confirmed_at: datetime | None = None
     work_note: str = ""
@@ -169,6 +196,8 @@ class StatusUpdate(BaseModel):
     status: RequestStatus
     note: str = Field(default="", max_length=300)
     work_note: str = Field(default="", max_length=1000)
+    signature_photo_id: str | None = None
+    signature_skip_reason: str = Field(default="", max_length=300)
 
 
 class AssignTechnician(BaseModel):
@@ -269,6 +298,22 @@ class RouteLeg(BaseModel):
 class QuickComplete(BaseModel):
     photo_ids: list[str] = Field(min_length=1, max_length=MAX_AFTER_PHOTOS)
     work_note: str = Field(min_length=3, max_length=1000)
+    signature_photo_id: str | None = None
+    signature_skip_reason: str = Field(default="", max_length=300)
+
+
+class LiveTechnician(BaseModel):
+    request_id: str
+    request_code: str
+    technician_id: str
+    technician_name: str
+    customer_name: str
+    address: str
+    lat: float
+    lng: float
+    updated_at: datetime
+    eta_seconds: int | None = None
+    arrival_at: datetime | None = None
 
 
 class TechnicianDayRecap(BaseModel):
