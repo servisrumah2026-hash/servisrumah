@@ -1,15 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, verify_password
+from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
-from models.auth import LoginRequest, UserPublic
+from models.auth import ChangePassword, LoginRequest, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def to_public(user: dict) -> UserPublic:
     return UserPublic(
-        id=user["id"], email=user["email"], name=user["name"], role=user["role"], technician_id=user.get("technician_id")
+        id=user["id"],
+        email=user["email"],
+        name=user["name"],
+        role=user["role"],
+        technician_id=user.get("technician_id"),
+        must_change_password=bool(user.get("must_change_password", False)),
     )
 
 
@@ -18,6 +23,8 @@ async def login(payload: LoginRequest, response: Response) -> UserPublic:
     user = await db.users.find_one({"email": payload.email.strip().lower()})
     if user is None or not verify_password(payload.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Email atau kata sandi salah")
+    if user.get("active", True) is False:
+        raise HTTPException(status_code=403, detail="Akun ini sudah dinonaktifkan. Hubungi operator.")
     token = await create_session(user["id"])
     response.set_cookie(
         SESSION_COOKIE,
@@ -43,3 +50,20 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
 @router.get("/me", response_model=UserPublic)
 async def me(user: dict = Depends(get_current_user)) -> UserPublic:
     return to_public(user)
+
+
+@router.post("/change-password", response_model=UserPublic)
+async def change_password(
+    payload: ChangePassword, request: Request, user: dict = Depends(get_current_user)
+) -> UserPublic:
+    if not verify_password(payload.current_password, user["password_hash"]):
+        raise HTTPException(status_code=400, detail="Kata sandi saat ini salah")
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=400, detail="Kata sandi baru harus berbeda dari yang lama")
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"password_hash": hash_password(payload.new_password), "must_change_password": False}},
+    )
+    # Keep this device signed in; end every other session that knew the old password.
+    await db.sessions.delete_many({"user_id": user["id"], "token": {"$ne": request.cookies.get(SESSION_COOKIE)}})
+    return to_public({**user, "must_change_password": False})

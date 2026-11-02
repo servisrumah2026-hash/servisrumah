@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -79,6 +79,15 @@ export default function Home() {
     refetchInterval: 15000,
     retry: false,
   });
+  // Free return visits booked by the operator arrive linked to a known request: remember them on this device.
+  useEffect(() => {
+    const unknown = (requestsQuery.data ?? []).filter((request) => !myIds.includes(request.id));
+    if (unknown.length > 0) {
+      let next = myIds;
+      for (const request of unknown) next = addMyRequestId(request.id);
+      setMyIds(next);
+    }
+  }, [requestsQuery.data, myIds]);
   const categories = categoriesQuery.data ?? CATEGORY_FALLBACKS;
   const requests = useMemo(() => (requestsQuery.isError ? [] : requestsQuery.data ?? []), [requestsQuery.isError, requestsQuery.data]);
   const filteredRequests = useMemo(

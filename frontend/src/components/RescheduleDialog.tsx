@@ -48,7 +48,7 @@ export function RescheduleDialog({ request, technicians, onClose }: { request: S
           <label className="block text-sm font-semibold text-slate-700">Teknisi
             <select value={techId} onChange={(event) => setTechId(event.target.value)} className={fieldClass} data-testid="reschedule-technician-select">
               {!request.technician_id && <option value="">Belum ditugaskan</option>}
-              {technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
+              {technicians.filter((technician) => technician.active || technician.id === request.technician_id).map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
             </select>
           </label>
         </div>

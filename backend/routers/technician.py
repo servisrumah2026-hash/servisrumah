@@ -12,6 +12,9 @@ from models.service import (
     AfterPhotosUpdate,
     ComplaintFollowUp,
     FollowUpCreate,
+    ReturnVisitCreate,
+    ReturnVisitInfo,
+    StatusEvent,
     CalendarDay,
     CLOSED_STATUSES,
     RatingsOverview,
@@ -30,6 +33,15 @@ from models.service import (
 router = APIRouter(prefix="/technician", tags=["technician"], dependencies=[Depends(get_current_user)])
 Operator = Depends(require_operator)
 FIELD_STATUSES = {"on_the_way", "in_progress", "completed"}
+
+
+async def active_technician_or_error(technician_id: str) -> dict:
+    technician = await db.technicians.find_one({"id": technician_id})
+    if technician is None:
+        raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
+    if technician.get("active", True) is False:
+        raise HTTPException(status_code=400, detail="Teknisi ini sudah nonaktif")
+    return technician
 
 
 async def find_scoped_or_404(request_id: str, user: dict) -> ServiceRequest:
@@ -154,9 +166,7 @@ async def accept_request(request_id: str) -> ServiceRequest:
 @router.post("/requests/{request_id}/assign", response_model=ServiceRequest, dependencies=[Operator])
 async def assign_technician(request_id: str, payload: AssignTechnician) -> ServiceRequest:
     current = await find_request_or_404(request_id)
-    technician = await db.technicians.find_one({"id": payload.technician_id})
-    if technician is None:
-        raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
+    technician = await active_technician_or_error(payload.technician_id)
     if current.technician_id == technician["id"] and current.status == "assigned":
         raise HTTPException(status_code=400, detail="Teknisi ini sudah ditugaskan")
     return await apply_status(
@@ -208,9 +218,7 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
         raise HTTPException(status_code=400, detail="Permintaan ini sudah ditutup")
     technician = None
     if payload.technician_id:
-        technician = await db.technicians.find_one({"id": payload.technician_id})
-        if technician is None:
-            raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
+        technician = await active_technician_or_error(payload.technician_id)
     schedule_changed = (payload.preferred_date, payload.time_slot) != (current.preferred_date, current.time_slot)
     tech_changed = technician is not None and technician["id"] != current.technician_id
     if not schedule_changed and not tech_changed:
@@ -246,4 +254,56 @@ async def follow_up_complaint(request_id: str, payload: FollowUpCreate, user: di
         raise HTTPException(status_code=409, detail="Keluhan ini sudah ditindaklanjuti")
     followup = ComplaintFollowUp(note=payload.note.strip(), by_name=user["name"])
     await db.service_requests.update_one({"id": request_id}, {"$set": {"complaint_followup": followup.model_dump()}})
+    return await find_request_or_404(request_id)
+
+
+@router.post("/requests/{request_id}/return-visit", response_model=ServiceRequest)
+async def schedule_return_visit(request_id: str, payload: ReturnVisitCreate, user: dict = Depends(require_operator)) -> ServiceRequest:
+    """Free follow-up visit for a 1–2 star complaint: a new linked request the customer can track."""
+    current = await find_request_or_404(request_id)
+    if current.rating is None or current.rating.stars > 2:
+        raise HTTPException(status_code=400, detail="Kunjungan ulang gratis hanya untuk keluhan rating 1–2 bintang")
+    if current.return_visit is not None:
+        raise HTTPException(status_code=409, detail="Kunjungan ulang sudah dijadwalkan")
+    technician = await active_technician_or_error(payload.technician_id) if payload.technician_id else None
+
+    status = "assigned" if technician else "accepted"
+    history = [StatusEvent(status="pending", label=STATUS_LABELS["pending"], note=f"Kunjungan ulang gratis untuk {current.request_code}")]
+    history.append(StatusEvent(status="accepted", label=STATUS_LABELS["accepted"], note=f"Dijadwalkan oleh {user['name']}"))
+    if technician:
+        history.append(StatusEvent(status="assigned", label=STATUS_LABELS["assigned"], note=f"Ditugaskan ke {technician['name']}"))
+    notes = f"Kunjungan ulang gratis atas keluhan {current.request_code}." + (f" {payload.note.strip()}" if payload.note.strip() else "")
+    revisit = ServiceRequest(
+        customer_name=current.customer_name,
+        phone=current.phone,
+        category_id=current.category_id,
+        category_name=current.category_name,
+        issue=f"Kunjungan ulang · {current.issue}"[:120],
+        address=current.address,
+        preferred_date=payload.preferred_date,
+        time_slot=payload.time_slot,
+        notes=notes[:1000],
+        photo_ids=current.after_photo_ids or current.photo_ids,
+        status=status,
+        technician_id=technician["id"] if technician else None,
+        technician_name=technician["name"] if technician else None,
+        status_history=history,
+        is_free=True,
+        parent_request_id=current.id,
+    )
+    await db.service_requests.insert_one(revisit.model_dump())
+    info = ReturnVisitInfo(
+        request_id=revisit.id,
+        request_code=revisit.request_code,
+        preferred_date=revisit.preferred_date,
+        time_slot=revisit.time_slot,
+        technician_name=revisit.technician_name,
+    )
+    await db.service_requests.update_one({"id": current.id}, {"$set": {"return_visit": info.model_dump()}})
+    await notify(
+        current,
+        "Kunjungan ulang gratis dijadwalkan",
+        f"Kami mohon maaf. Kunjungan ulang gratis {revisit.request_code} dijadwalkan {_human_date(revisit.preferred_date)}, "
+        f"{TIME_SLOT_LABELS[revisit.time_slot]}{f' bersama {revisit.technician_name}' if revisit.technician_name else ''}.",
+    )
     return await find_request_or_404(request_id)

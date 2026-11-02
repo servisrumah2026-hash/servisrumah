@@ -76,6 +76,21 @@ class FollowUpCreate(BaseModel):
     note: str = Field(min_length=3, max_length=1000)
 
 
+class ReturnVisitInfo(BaseModel):
+    request_id: str
+    request_code: str
+    preferred_date: str
+    time_slot: TimeSlot
+    technician_name: str | None = None
+
+
+class ReturnVisitCreate(BaseModel):
+    preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time_slot: TimeSlot
+    technician_id: str | None = None
+    note: str = Field(default="", max_length=500)
+
+
 class ServiceRequest(ServiceRequestCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
@@ -88,6 +103,9 @@ class ServiceRequest(ServiceRequestCreate):
     rating: ServiceRating | None = None
     share_token: str | None = None
     complaint_followup: ComplaintFollowUp | None = None
+    is_free: bool = False
+    parent_request_id: str | None = None
+    return_visit: ReturnVisitInfo | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -123,6 +141,7 @@ class Technician(BaseModel):
     name: str
     phone: str
     specialty: str
+    active: bool = True
 
 
 class StatusUpdate(BaseModel):
@@ -192,3 +211,26 @@ class SharedResult(BaseModel):
     before_photo_ids: list[str]
     after_photo_ids: list[str]
     rating: ServiceRating | None
+
+
+class RouteDay(BaseModel):
+    date: str
+    today: str
+    technician_id: str
+    technician_name: str
+    stops: list[ServiceRequest]
+    optimized: bool
+    maps_enabled: bool
+    distance_meters: int | None = None
+    duration_seconds: int | None = None
+
+
+class RouteOrderUpdate(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    technician_id: str | None = None
+    request_ids: list[str] = Field(max_length=100)
+
+
+class RouteOptimize(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    technician_id: str | None = None

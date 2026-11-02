@@ -16,6 +16,7 @@ class UserPublic(BaseModel):
     name: str
     role: Role
     technician_id: str | None = None
+    must_change_password: bool = False
 
 
 class TechnicianAccount(BaseModel):
@@ -25,6 +26,7 @@ class TechnicianAccount(BaseModel):
     specialty: str
     user_id: str | None
     email: str | None
+    active: bool = True
 
 
 class AccountCreate(BaseModel):
@@ -38,3 +40,17 @@ class AccountCreate(BaseModel):
 class TemporaryPassword(BaseModel):
     email: str
     temporary_password: str
+
+
+class ChangePassword(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+class DeactivateAccount(BaseModel):
+    release_active_visits: bool = True
+
+
+class DeactivateResult(BaseModel):
+    account: TechnicianAccount
+    released_visits: int

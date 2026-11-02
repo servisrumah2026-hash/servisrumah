@@ -12,7 +12,9 @@ import {
   MapPin,
   NotebookPen,
   Phone,
+  KeyRound,
   RefreshCw,
+  Route,
   UsersRound,
   Search,
   UserRound,
@@ -24,7 +26,9 @@ import { toast } from "sonner";
 
 import { AccountsPanel } from "@/components/AccountsPanel";
 import { AfterPhotosManager } from "@/components/AfterPhotosManager";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
+import { DailyRoute } from "@/components/DailyRoute";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, StarRow } from "@/components/ServiceRating";
@@ -189,7 +193,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
           <div>
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Penilaian pelanggan</p>
             {request.rating ? <RatingDisplay rating={request.rating} testIdPrefix="technician-detail" /> : <p className="text-sm text-slate-400" data-testid="technician-detail-no-rating">Pelanggan belum memberi penilaian.</p>}
-            {isOperator && request.rating && request.rating.stars <= 2 && <div className="mt-3"><ComplaintFollowUpCard key={request.id} request={request} /></div>}
+            {isOperator && request.rating && request.rating.stars <= 2 && <div className="mt-3"><ComplaintFollowUpCard key={request.id} request={request} technicians={technicians} /></div>}
           </div>
         )}
 
@@ -211,7 +215,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
                 <div className="mt-2 flex gap-2">
                   <select id="assignee-select" value={assignee} onChange={(event) => setAssignee(event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="technician-assignee-select">
                     <option value="">Pilih teknisi...</option>
-                    {technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
+                    {technicians.filter((technician) => technician.active).map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
                   </select>
                   <Button type="button" onClick={() => assign.mutate(assignee)} disabled={!assignee || busy} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-assign-button">Tetapkan</Button>
                 </div>
@@ -250,7 +254,8 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
 export default function TechnicianDashboard() {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<"queue" | "calendar" | "accounts">("queue");
+  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "accounts" | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
@@ -262,6 +267,9 @@ export default function TechnicianDashboard() {
   const authed = Boolean(me.data) && !me.isError;
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
   const isOperator = me.data?.role === "operator";
+  // Field technicians land on today's route sheet; operators on the queue.
+  const view = viewChoice ?? (me.data && !isOperator ? "route" : "queue");
+  const mustChangePassword = Boolean(me.data?.must_change_password);
 
   const requests = useQuery({
     queryKey: ["technician-requests", filter, term, lowOnly],
@@ -305,6 +313,7 @@ export default function TechnicianDashboard() {
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm font-semibold text-slate-600 sm:inline" data-testid="technician-user-name">{me.data?.name ?? ""}</span>
+            <Button type="button" variant="ghost" size="lg" onClick={() => setChangingPassword(true)} className="px-2.5 text-slate-600" aria-label="Ganti kata sandi" data-testid="technician-change-password-button"><KeyRound className="size-4" /><span className="hidden md:inline">Ganti sandi</span></Button>
             <Button type="button" variant="outline" size="lg" onClick={() => endSession("/teknisi/login")} data-testid="technician-logout-button"><LogOut className="size-4" />Keluar</Button>
           </div>
         </div>
@@ -314,7 +323,7 @@ export default function TechnicianDashboard() {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">{isOperator || !me.data ? "Operasional hari ini" : `Halo, ${me.data.name}`}</p>
-            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "accounts" ? "Akun teknisi" : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "accounts" ? "Akun teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
           </div>
           <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
         </div>
@@ -327,14 +336,16 @@ export default function TechnicianDashboard() {
         </div>
 
         <div className="mt-6 flex w-fit items-center gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
-          {([["queue", "Antrean", ClipboardList], ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
+          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
             <button key={value} type="button" onClick={() => setView(value)} className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-[background-color,color] duration-150", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
               <Icon className="size-4" />{label}
             </button>
           ))}
         </div>
 
-        {view === "accounts" && isOperator ? (
+        {view === "route" ? (
+          <div className="mt-5"><DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+        ) : view === "accounts" && isOperator ? (
           <div className="mt-5"><AccountsPanel /></div>
         ) : view === "calendar" ? (
           <div className="mt-5"><TechnicianCalendar technicians={technicians.data ?? []} onOpen={selectRequest} canManage={isOperator} /></div>
@@ -389,6 +400,7 @@ export default function TechnicianDashboard() {
                   <span className="flex items-center gap-1.5" data-testid={`queue-customer-${request.id}`}><UserRound className="size-3.5" />{request.customer_name}</span>
                   <span className="flex items-center gap-1.5" data-testid={`queue-schedule-${request.id}`}><CalendarDays className="size-3.5" />{formatDate(request.preferred_date)} · {request.time_slot}</span>
                   {request.technician_name && <span className="flex items-center gap-1.5" data-testid={`queue-technician-${request.id}`}><Wrench className="size-3.5" />{request.technician_name}</span>}
+                  {request.is_free && <span className="rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46]" data-testid={`queue-free-${request.id}`}>Kunjungan ulang gratis</span>}
                   {request.photo_ids.length > 0 && <span className="flex items-center gap-1.5" data-testid={`queue-photos-${request.id}`}><ImageIcon className="size-3.5" />{request.photo_ids.length}</span>}
                   {request.rating && <span className="flex items-center gap-1.5" data-testid={`queue-rating-${request.id}`}><StarRow value={request.rating.stars} testId={`queue-rating-stars-${request.id}`} size="size-3" /></span>}
                   {isOperator && request.rating && request.rating.stars <= 2 && (
@@ -422,6 +434,7 @@ export default function TechnicianDashboard() {
         </>
         )}
       </div>
+      {me.data && <ChangePasswordDialog open={mustChangePassword || changingPassword} forced={mustChangePassword} onClose={() => setChangingPassword(false)} />}
     </main>
   );
 }

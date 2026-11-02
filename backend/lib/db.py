@@ -25,6 +25,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
         IndexModel([("preferred_date", ASCENDING), ("time_slot", ASCENDING)], name="date_slot"),
         IndexModel([("technician_id", ASCENDING), ("created_at", DESCENDING)], name="technician_created"),
+        IndexModel([("parent_request_id", ASCENDING)], name="parent_request", sparse=True),
         IndexModel([("rating.stars", ASCENDING)], name="rating_stars", sparse=True),
         IndexModel(
             [("share_token", ASCENDING)],
@@ -33,6 +34,7 @@ INDEXES: dict[str, list[IndexModel]] = {
             partialFilterExpression={"share_token": {"$type": "string"}},
         ),
     ],
+    "route_orders": [IndexModel([("technician_id", ASCENDING), ("date", ASCENDING)], name="technician_date", unique=True)],
     "notifications": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("request_id", ASCENDING), ("created_at", DESCENDING)], name="request_created"),

@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Loader2, Mail, Phone, UserPlus, Wrench } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Mail, Phone, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
-import type { AccountCreate, TechnicianAccount, TemporaryPassword } from "@/lib/servis";
+import { cn } from "@/lib/utils";
+import type { AccountCreate, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword } from "@/lib/servis";
 
 const EMPTY: AccountCreate = { name: "", phone: "", specialty: "", email: "", password: "" };
 const FIELDS: { key: keyof AccountCreate; label: string; type: string; placeholder: string }[] = [
@@ -29,6 +31,32 @@ export function AccountsPanel() {
   const [confirmReset, setConfirmReset] = useState<TechnicianAccount | null>(null);
   const [temp, setTemp] = useState<TemporaryPassword | null>(null);
   const [copied, setCopied] = useState(false);
+  const [deactivating, setDeactivating] = useState<TechnicianAccount | null>(null);
+  const [release, setRelease] = useState(true);
+  const refreshAll = () => {
+    for (const key of ["operator-accounts", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-request", "technician-route"]) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
+  const deactivate = useMutation({
+    mutationFn: ({ userId, payload }: { userId: string; payload: DeactivateAccount }) => apiPost<DeactivateResult>(`/operator/accounts/${userId}/deactivate`, payload),
+    onSuccess: (result) => {
+      refreshAll();
+      setDeactivating(null);
+      toast.success(`${result.account.name} dinonaktifkan`, {
+        description: result.released_visits > 0 ? `${result.released_visits} kunjungan aktif dilepas dan menunggu penugasan ulang` : "Tidak ada kunjungan yang dilepas",
+      });
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal dinonaktifkan")),
+  });
+  const activate = useMutation({
+    mutationFn: (userId: string) => apiPost<TechnicianAccount>(`/operator/accounts/${userId}/activate`),
+    onSuccess: (account) => {
+      refreshAll();
+      toast.success(`${account.name} aktif kembali`);
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal diaktifkan")),
+  });
 
   const create = useMutation({
     mutationFn: (payload: AccountCreate) => apiPost<TechnicianAccount>("/operator/accounts", payload),
@@ -77,17 +105,33 @@ export function AccountsPanel() {
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="accounts-list">
         {list.map((account) => (
-          <div key={account.technician_id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-[box-shadow] duration-200 hover:shadow-md" data-testid={`account-card-${account.technician_id}`}>
-            <p className="font-heading font-bold text-slate-900" data-testid={`account-name-${account.technician_id}`}>{account.name}</p>
+          <div key={account.technician_id} className={cn("rounded-xl border p-4 shadow-sm transition-[box-shadow,opacity] duration-200 hover:shadow-md", account.active ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50")} data-testid={`account-card-${account.technician_id}`}>
+            <div className="flex items-start justify-between gap-2">
+              <p className={cn("font-heading font-bold", account.active ? "text-slate-900" : "text-slate-500")} data-testid={`account-name-${account.technician_id}`}>{account.name}</p>
+              <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold", account.active ? "bg-[#D1FAE5] text-[#065F46]" : "bg-slate-200 text-slate-600")} data-testid={`account-status-${account.technician_id}`}>{account.active ? "Aktif" : "Nonaktif"}</span>
+            </div>
             <div className="mt-2 space-y-1 text-xs text-slate-500">
               <p className="flex items-center gap-1.5"><Wrench className="size-3.5" />{account.specialty}</p>
               <p className="flex items-center gap-1.5"><Phone className="size-3.5" />{account.phone}</p>
               <p className="flex items-center gap-1.5 font-semibold text-slate-700" data-testid={`account-email-${account.technician_id}`}><Mail className="size-3.5" />{account.email ?? "Belum punya login"}</p>
             </div>
             {account.user_id && (
-              <Button type="button" variant="outline" size="sm" onClick={() => setConfirmReset(account)} className="mt-3" data-testid={`account-reset-button-${account.technician_id}`}>
-                <KeyRound className="size-3.5" />Reset kata sandi
-              </Button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {account.active ? (
+                  <>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setConfirmReset(account)} data-testid={`account-reset-button-${account.technician_id}`}>
+                      <KeyRound className="size-3.5" />Reset kata sandi
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setRelease(true); setDeactivating(account); }} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid={`account-deactivate-button-${account.technician_id}`}>
+                      <UserX className="size-3.5" />Nonaktifkan
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" variant="outline" size="sm" onClick={() => account.user_id && activate.mutate(account.user_id)} disabled={activate.isPending} data-testid={`account-activate-button-${account.technician_id}`}>
+                    <UserCheck className="size-3.5" />Aktifkan kembali
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         ))}
@@ -128,11 +172,33 @@ export function AccountsPanel() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={deactivating !== null} onOpenChange={(open) => { if (!open) setDeactivating(null); }}>
+        <DialogContent className="sm:max-w-sm" data-testid="accounts-deactivate-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-lg font-bold">Nonaktifkan {deactivating?.name}?</DialogTitle>
+            <DialogDescription>Teknisi langsung keluar dan tidak bisa login lagi. Riwayat & rating tetap tersimpan, dan akun bisa diaktifkan kembali kapan saja.</DialogDescription>
+          </DialogHeader>
+          <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm" data-testid="accounts-deactivate-release-option">
+            <Checkbox checked={release} onCheckedChange={(value) => setRelease(Boolean(value))} className="mt-0.5" data-testid="accounts-deactivate-release-checkbox" />
+            <span>
+              <span className="font-semibold text-slate-800">Lepas kunjungan aktifnya</span>
+              <span className="mt-0.5 block text-xs text-slate-500">{release ? "Kunjungan jadi “belum ditugaskan” agar bisa ditugaskan ulang; pelanggan diberi tahu." : "Kunjungan tetap tercatat atas namanya; Anda memindahkannya sendiri."}</span>
+            </span>
+          </label>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeactivating(null)} data-testid="accounts-deactivate-cancel-button">Batal</Button>
+            <Button type="button" variant="destructive" disabled={deactivate.isPending} onClick={() => deactivating?.user_id && deactivate.mutate({ userId: deactivating.user_id, payload: { release_active_visits: release } })} data-testid="accounts-deactivate-confirm-button">
+              {deactivate.isPending && <Loader2 className="size-4 animate-spin" />}Nonaktifkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={temp !== null} onOpenChange={(open) => { if (!open) setTemp(null); }}>
         <DialogContent className="sm:max-w-sm" data-testid="accounts-temp-password-dialog">
           <DialogHeader>
             <DialogTitle className="font-heading text-lg font-bold">Kata sandi sementara</DialogTitle>
-            <DialogDescription>Hanya ditampilkan sekali. Teruskan ke teknisi untuk login dengan {temp?.email}.</DialogDescription>
+            <DialogDescription>Hanya ditampilkan sekali. Teruskan ke teknisi untuk login dengan {temp?.email}. Teknisi akan diminta membuat kata sandi baru saat login.</DialogDescription>
           </DialogHeader>
           <div className="flex items-center gap-2 rounded-lg bg-slate-100 p-3">
             <code className="min-w-0 flex-1 truncate font-mono text-base font-bold text-slate-900" data-testid="accounts-temp-password-value">{temp?.temporary_password}</code>

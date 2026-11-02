@@ -49,6 +49,21 @@ export interface ComplaintFollowUp {
   at: string;
 }
 
+export interface ReturnVisitInfo {
+  request_id: string;
+  request_code: string;
+  preferred_date: string;
+  time_slot: TimeSlot;
+  technician_name: string | null;
+}
+
+export interface ReturnVisitCreate {
+  preferred_date: string;
+  time_slot: TimeSlot;
+  technician_id: string | null;
+  note: string;
+}
+
 export interface FollowUpCreate {
   note: string;
 }
@@ -70,6 +85,9 @@ export interface ServiceRequest extends ServiceRequestCreate {
   rating: ServiceRating | null;
   share_token: string | null;
   complaint_followup: ComplaintFollowUp | null;
+  is_free: boolean;
+  parent_request_id: string | null;
+  return_visit: ReturnVisitInfo | null;
   created_at: string;
   updated_at: string;
 }
@@ -101,6 +119,7 @@ export interface Technician {
   name: string;
   phone: string;
   specialty: string;
+  active: boolean;
 }
 
 export interface DashboardSummary {
@@ -172,6 +191,54 @@ export interface TechnicianUser {
   name: string;
   role: Role;
   technician_id: string | null;
+  must_change_password: boolean;
+}
+
+export interface ChangePassword {
+  current_password: string;
+  new_password: string;
+}
+
+export interface DeactivateAccount {
+  release_active_visits: boolean;
+}
+
+export interface DeactivateResult {
+  account: TechnicianAccount;
+  released_visits: number;
+}
+
+export interface RouteDay {
+  date: string;
+  today: string;
+  technician_id: string;
+  technician_name: string;
+  stops: ServiceRequest[];
+  optimized: boolean;
+  maps_enabled: boolean;
+  distance_meters: number | null;
+  duration_seconds: number | null;
+}
+
+export interface RouteOrderUpdate {
+  date: string;
+  technician_id: string | null;
+  request_ids: string[];
+}
+
+export interface RouteOptimize {
+  date: string;
+  technician_id: string | null;
+}
+
+export const mapsSearchUrl = (address: string) =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+
+export function mapsDirectionsUrl(addresses: string[]) {
+  const [origin, ...rest] = addresses;
+  const destination = rest.length ? rest[rest.length - 1] : origin;
+  const waypoints = rest.slice(0, -1).join("|");
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=driving`;
 }
 
 export interface TechnicianAccount {
@@ -181,6 +248,7 @@ export interface TechnicianAccount {
   specialty: string;
   user_id: string | null;
   email: string | null;
+  active: boolean;
 }
 
 export interface AccountCreate {

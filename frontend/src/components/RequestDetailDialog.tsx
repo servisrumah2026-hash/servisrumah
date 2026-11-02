@@ -36,7 +36,16 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
         </DialogHeader>
         {request && (
           <div className="space-y-5">
-            <StatusBadge status={request.status} testId="request-detail-status" />
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={request.status} testId="request-detail-status" />
+              {request.is_free && <span className="rounded-md bg-[#D1FAE5] px-2 py-0.5 text-xs font-bold text-[#065F46]" data-testid="request-detail-free-badge">Kunjungan ulang gratis</span>}
+            </div>
+            {request.return_visit && (
+              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm" data-testid="request-detail-return-visit">
+                <p className="font-bold text-[#0F52BA]">Kunjungan ulang gratis dijadwalkan</p>
+                <p className="mt-1 text-slate-600">{request.return_visit.request_code} · {formatDate(request.return_visit.preferred_date)} · {TIME_SLOT_LABELS[request.return_visit.time_slot]}{request.return_visit.technician_name ? ` · ${request.return_visit.technician_name}` : ""}</p>
+              </div>
+            )}
             <div className="grid gap-2.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
               <p className="flex items-center gap-2" data-testid="request-detail-schedule"><CalendarDays className="size-4 text-slate-400" />{formatDate(request.preferred_date)} · {TIME_SLOT_LABELS[request.time_slot]}</p>
               <p className="flex items-start gap-2" data-testid="request-detail-address"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.address}</p>

@@ -81,7 +81,12 @@ async def get_service_requests(ids: str = Query(default="")) -> list[ServiceRequ
     request_ids = parse_ids(ids)
     if not request_ids:
         return []
-    documents = await db.service_requests.find({"id": {"$in": request_ids}}).sort("created_at", -1).to_list(50)
+    # Linked free return visits show up on the customer's device alongside the original request.
+    documents = (
+        await db.service_requests.find({"$or": [{"id": {"$in": request_ids}}, {"parent_request_id": {"$in": request_ids}}]})
+        .sort("created_at", -1)
+        .to_list(100)
+    )
     return [public_view(normalise_request(document)) for document in documents]
 
 

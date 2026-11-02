@@ -63,7 +63,7 @@ export function TechnicianCalendar({ technicians, onOpen, canManage }: { technic
       </div>
 
       {canManage && <div className="flex gap-2 overflow-x-auto pb-1" data-testid="calendar-workload">
-        {technicians.map((technician) => (
+        {technicians.filter((technician) => technician.active || loadFor(technician.id) > 0).map((technician) => (
           <button key={technician.id} type="button" onClick={() => setTechFilter(techFilter === technician.id ? "all" : technician.id)} className={cn("flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,border-color,color] duration-150", techFilter === technician.id ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")} data-testid={`calendar-workload-${technician.id}`}>
             <Wrench className="size-3.5" />{technician.name}<span className={cn("rounded px-1.5 py-0.5", techFilter === technician.id ? "bg-white/20" : "bg-slate-100")} data-testid={`calendar-workload-${technician.id}-count`}>{loadFor(technician.id)}</span>
           </button>

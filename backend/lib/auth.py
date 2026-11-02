@@ -62,6 +62,9 @@ async def get_current_user(request: Request) -> dict:
     user = await db.users.find_one({"id": session["user_id"], "role": {"$in": ["operator", "technician"]}})
     if user is None:
         raise HTTPException(status_code=401, detail="Akun tidak ditemukan")
+    if user.get("active", True) is False:
+        await db.sessions.delete_many({"user_id": user["id"]})
+        raise HTTPException(status_code=401, detail="Akun ini sudah dinonaktifkan")
     return user
 
 
