@@ -1,4 +1,5 @@
 import secrets
+from datetime import timezone
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
@@ -35,7 +36,7 @@ from lib.dates import today_iso
 
 
 from lib.staff_access import photo_url
-from models.service import TechnicianProfile
+from models.service import TechnicianProfile, TechnicianReview
 
 router = APIRouter(prefix="/services", tags=["services"])
 requests_router = APIRouter(prefix="/service-requests", tags=["service-requests"])
@@ -168,8 +169,19 @@ async def get_request_technician(request_id: str) -> TechnicianProfile | None:
     technician = await db.technicians.find_one({"id": current.technician_id}) or {}
     user = await db.users.find_one({"technician_id": current.technician_id, "role": "technician"}, {"photo_id": 1})
     stars = [d["rating"]["stars"] async for d in db.service_requests.find({"technician_id": current.technician_id, "rating.stars": {"$exists": True}}, {"rating.stars": 1})]
+    written = await db.service_requests.find({"technician_id": current.technician_id, "rating.review": {"$nin": ["", None]}},
+                                             {"rating": 1, "customer_name": 1}).sort("rating.created_at", -1).to_list(3)
+    reviews = [TechnicianReview(stars=d["rating"]["stars"], review=d["rating"]["review"], customer=short_name(d.get("customer_name", "")),
+                                created_at=d["rating"]["created_at"].replace(tzinfo=timezone.utc)) for d in written]
     return TechnicianProfile(name=technician.get("name") or current.technician_name or "Teknisi", specialty=technician.get("specialty", ""), photo_url=photo_url(user),
-                             avg_rating=round(sum(stars) / len(stars), 1) if stars else None, rating_count=len(stars))
+                             avg_rating=round(sum(stars) / len(stars), 1) if stars else None, rating_count=len(stars), reviews=reviews)
+
+
+def short_name(name: str) -> str:
+    parts = name.split()
+    if not parts:
+        return "Pelanggan"
+    return parts[0] if len(parts) == 1 else f"{parts[0]} {parts[-1][0].upper()}."
 
 
 @requests_router.post("/{request_id}/rating", response_model=ServiceRequest)

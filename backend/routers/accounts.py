@@ -2,7 +2,7 @@ import re
 import secrets
 import uuid
 
-from datetime import timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -20,6 +20,9 @@ async def _accounts() -> list[TechnicianAccount]:
     roster = await db.technicians.find().sort("name", 1).to_list(200)
     users = await db.users.find({"role": "technician"}).to_list(500)
     by_tech = {user.get("technician_id"): user for user in users}
+    now = datetime.now(timezone.utc)
+    locks = {d["email"]: d["locked_until"].replace(tzinfo=timezone.utc) async for d in db.login_attempts.find({"locked_until": {"$ne": None}})}
+    locks = {email: until for email, until in locks.items() if until > now}
     return [
         TechnicianAccount(
             technician_id=tech["id"],
@@ -31,6 +34,7 @@ async def _accounts() -> list[TechnicianAccount]:
             active=tech.get("active", True),
             max_per_slot=tech.get("max_per_slot", 3),
             photo_url=photo_url(by_tech.get(tech["id"])),
+            locked_until=locks.get(by_tech.get(tech["id"], {}).get("email", "")),
         )
         for tech in roster
     ]
@@ -102,6 +106,18 @@ async def create_account(payload: AccountCreate, request: Request, operator: dic
     wa_note = {"sent": "tautan login terkirim via WhatsApp", "skipped": "WhatsApp belum dihubungkan"}.get(whatsapp, f"WhatsApp gagal: {whatsapp}")
     await log_account_event(technician_id, payload.name.strip(), "created", operator, f"Login {email}; {wa_note}")
     return AccountCreated(account=await _account(technician_id), login_url=url, initial_password=password, whatsapp=whatsapp)
+
+
+@router.post("/technicians/{technician_id}/unlock", response_model=TechnicianAccount)
+async def unlock_technician(technician_id: str, operator: dict = Depends(require_operator)) -> TechnicianAccount:
+    """Lift the 10-minute login block early (and reset the wrong-password count)."""
+    user = await db.users.find_one({"technician_id": technician_id, "role": "technician"})
+    if user is None:
+        raise HTTPException(status_code=404, detail="Akun teknisi tidak ditemukan")
+    result = await db.login_attempts.delete_one({"email": user["email"]})
+    if result.deleted_count:
+        await log_account_event(technician_id, user["name"], "unlocked", operator, "Kunci login dibuka manual")
+    return await _account(technician_id)
 
 
 @router.put("/technicians/{technician_id}/photo", response_model=TechnicianAccount)

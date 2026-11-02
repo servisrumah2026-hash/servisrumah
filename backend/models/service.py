@@ -482,6 +482,13 @@ class LeaveResult(BaseModel):
     flagged: int  # visits returned to the queue as "Perlu teknisi baru"
 
 
+class TechnicianReview(BaseModel):
+    stars: int
+    review: str
+    customer: str  # first name + initial only, e.g. "Siti R."
+    created_at: datetime
+
+
 class TechnicianProfile(BaseModel):
     """What a customer sees about the technician on their visit — never the phone number."""
     name: str
@@ -489,3 +496,4 @@ class TechnicianProfile(BaseModel):
     photo_url: str | None
     avg_rating: float | None
     rating_count: int
+    reviews: list[TechnicianReview] = []  # three latest written reviews

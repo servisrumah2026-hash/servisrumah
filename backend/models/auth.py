@@ -31,6 +31,7 @@ class TechnicianAccount(BaseModel):
     active: bool = True
     max_per_slot: int = 3
     photo_url: str | None = None
+    locked_until: datetime | None = None  # set while login is blocked after too many wrong passwords
 
 
 class AccountCreate(BaseModel):
@@ -88,7 +89,7 @@ class DeactivateResult(BaseModel):
     reassigned_visits: int = 0  # of the released visits, how many went straight to another technician
 
 
-AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed"]
+AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed", "unlocked"]
 
 
 class CapacityUpdate(BaseModel):

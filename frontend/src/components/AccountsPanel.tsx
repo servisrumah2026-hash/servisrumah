@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Loader2, Mail, Phone, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
+import { Check, Copy, KeyRound, Lock, LockOpen, Loader2, Mail, Phone, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
@@ -70,6 +70,15 @@ export function AccountsPanel() {
     onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal diaktifkan")),
   });
 
+  const unlock = useMutation({
+    mutationFn: (technicianId: string) => apiPost<TechnicianAccount>(`/operator/accounts/technicians/${technicianId}/unlock`),
+    onSuccess: (account) => {
+      void queryClient.invalidateQueries({ queryKey: ["operator-accounts"] });
+      void queryClient.invalidateQueries({ queryKey: ["operator-account-events"] });
+      toast.success(`Kunci login ${account.name} dibuka`, { description: "Teknisi bisa langsung masuk lagi." });
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Kunci gagal dibuka")),
+  });
   const photo = useMutation({
     mutationFn: async ({ technicianId, file }: { technicianId: string; file: File }) =>
       apiPut<TechnicianAccount>(`/operator/accounts/technicians/${technicianId}/photo`, { photo_id: (await uploadPhoto(file)).id } satisfies PhotoUpdate),
@@ -147,6 +156,14 @@ export function AccountsPanel() {
               </label>
               <p className="flex items-center gap-1.5 font-semibold text-slate-700" data-testid={`account-email-${account.technician_id}`}><Mail className="size-3.5" />{account.email ?? "Belum punya login"}</p>
             </div>
+            {account.locked_until && new Date(account.locked_until) > new Date() && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2" data-testid={`account-locked-${account.technician_id}`}>
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800"><Lock className="size-3.5" />Login terkunci sampai {new Date(account.locked_until).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} (5x salah sandi)</p>
+                <Button type="button" size="sm" disabled={unlock.isPending} onClick={() => unlock.mutate(account.technician_id)} className="h-7 bg-amber-600 text-white hover:bg-amber-700" data-testid={`account-unlock-button-${account.technician_id}`}>
+                  {unlock.isPending && unlock.variables === account.technician_id ? <Loader2 className="size-3.5 animate-spin" /> : <LockOpen className="size-3.5" />}Buka kunci
+                </Button>
+              </div>
+            )}
             {account.user_id && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {account.active ? (

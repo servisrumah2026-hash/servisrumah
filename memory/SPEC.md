@@ -140,3 +140,5 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Login staf: 5 kali salah sandi (per email, dalam 30 menit) → `login_attempts.locked_until` = +10 menit, `POST /api/auth/login` membalas 429 "Akun dikunci…" (termasuk sandi benar) hingga waktu habis; pesan 401 menampilkan sisa percobaan. Login sukses menghapus hitungan.
 - Pelanggan: `GET /api/service-requests/{id}/technician` → TechnicianProfile (nama, keahlian, foto, rata-rata rating, jumlah ulasan; tanpa nomor HP) atau null bila belum ditugaskan/dibatalkan. Kartu `AssignedTechnicianCard` di dialog lacak pesanan.
 - Panel staf: tombol "Keluar" terlihat langsung di header (`header-logout-button`), selain di menu akun.
+- Buka kunci manual: `TechnicianAccount.locked_until` (dari login_attempts). Operator `POST /api/operator/accounts/technicians/{technician_id}/unlock` menghapus kunci & hitungan salah sandi, dicatat di riwayat akun (aksi `unlocked`). UI: kotak kuning "Login terkunci sampai …" + tombol "Buka kunci" di kartu akun teknisi.
+- Ulasan di kartu lacak: TechnicianProfile.reviews = 3 ulasan tertulis terbaru (bintang, teks, nama depan + inisial pelanggan, tanggal).

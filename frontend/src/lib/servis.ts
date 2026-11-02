@@ -64,6 +64,13 @@ export interface TechnicianPerformance {
   rating_count: number;
 }
 
+export interface TechnicianReview {
+  stars: number;
+  review: string;
+  customer: string;
+  created_at: string;
+}
+
 export interface PerformanceReport {
   days: number;
   technicians: TechnicianPerformance[];
@@ -723,7 +730,7 @@ export interface QuickComplete {
   signature_skip_reason: string;
 }
 
-export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed";
+export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed" | "unlocked";
 
 export interface AccountEvent {
   id: string;
@@ -742,6 +749,7 @@ export const ACCOUNT_ACTION_LABELS: Record<AccountAction, string> = {
   activated: "Diaktifkan kembali",
   password_changed: "Kata sandi diganti",
   capacity_changed: "Batas kunjungan diubah",
+  unlocked: "Kunci login dibuka",
 };
 
 export const formatKm = (meters: number) => `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
@@ -785,6 +793,7 @@ export interface TechnicianAccount {
   active: boolean;
   max_per_slot: number;
   photo_url: string | null;
+  locked_until: string | null;
 }
 
 export interface BusinessProfile {
@@ -1019,4 +1028,5 @@ export interface TechnicianProfile {
   photo_url: string | null;
   avg_rating: number | null;
   rating_count: number;
+  reviews: TechnicianReview[];
 }
