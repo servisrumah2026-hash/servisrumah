@@ -23,6 +23,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_at_desc"),
         IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
+        IndexModel([("preferred_date", ASCENDING), ("time_slot", ASCENDING)], name="date_slot"),
     ],
     "notifications": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),

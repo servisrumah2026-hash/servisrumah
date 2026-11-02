@@ -38,6 +38,8 @@ def normalise_request(document: dict) -> ServiceRequest:
     document["status_history"] = [
         {**event, "at": _aware(event.get("at"))} for event in document.get("status_history", [])
     ]
+    if document.get("rating"):
+        document["rating"] = {**document["rating"], "created_at": _aware(document["rating"].get("created_at"))}
     return ServiceRequest(**document)
 
 

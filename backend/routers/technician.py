@@ -1,10 +1,16 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.auth import get_current_technician
+from lib.dates import today_iso
 from lib.db import db
 from lib.service_requests import apply_status, find_request_or_404, normalise_request
 from models.service import (
     ACTIVE_STATUSES,
+    AFTER_PHOTO_STATUSES,
+    AfterPhotosUpdate,
+    CalendarDay,
     STATUS_LABELS,
     AssignTechnician,
     DashboardSummary,
@@ -35,14 +41,37 @@ async def get_technicians() -> list[Technician]:
 
 
 @router.get("/requests", response_model=list[ServiceRequest])
-async def get_requests(status: str | None = Query(default=None)) -> list[ServiceRequest]:
+async def get_requests(
+    status: str | None = Query(default=None),
+    q: str = Query(default="", max_length=100),
+) -> list[ServiceRequest]:
     query: dict = {}
+    term = q.strip()
+    if term:
+        pattern = {"$regex": re.escape(term), "$options": "i"}
+        digits = re.sub(r"\D", "", term)
+        clauses: list[dict] = [{field: pattern} for field in ("request_code", "customer_name", "phone", "category_name")]
+        if len(digits) >= 3 and digits != term:
+            clauses.append({"phone": {"$regex": re.escape(digits)}})
+        query["$or"] = clauses
     if status:
         if status not in STATUS_LABELS:
             raise HTTPException(status_code=400, detail="Status tidak dikenal")
         query["status"] = status
     documents = await db.service_requests.find(query).sort("created_at", -1).to_list(200)
     return [normalise_request(document) for document in documents]
+
+
+@router.get("/calendar", response_model=CalendarDay)
+async def get_calendar(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> CalendarDay:
+    today = today_iso("Asia/Jakarta")
+    day = date or today
+    documents = (
+        await db.service_requests.find({"preferred_date": day, "status": {"$ne": "cancelled"}})
+        .sort("created_at", 1)
+        .to_list(500)
+    )
+    return CalendarDay(date=day, today=today, requests=[normalise_request(document) for document in documents])
 
 
 @router.get("/requests/{request_id}", response_model=ServiceRequest)
@@ -84,3 +113,15 @@ async def update_status(request_id: str, payload: StatusUpdate) -> ServiceReques
     if payload.status in {"assigned", "on_the_way", "in_progress"} and not current.technician_id:
         raise HTTPException(status_code=400, detail="Tetapkan teknisi terlebih dahulu")
     return await apply_status(current, payload.status, note=payload.note)
+
+
+@router.put("/requests/{request_id}/after-photos", response_model=ServiceRequest)
+async def set_after_photos(request_id: str, payload: AfterPhotosUpdate) -> ServiceRequest:
+    current = await find_request_or_404(request_id)
+    if current.status not in AFTER_PHOTO_STATUSES:
+        raise HTTPException(status_code=400, detail="Foto sesudah bisa diunggah saat pengerjaan dimulai atau setelah selesai")
+    photo_ids = list(dict.fromkeys(payload.photo_ids))
+    if photo_ids and await db.photos.count_documents({"id": {"$in": photo_ids}}) != len(photo_ids):
+        raise HTTPException(status_code=400, detail="Sebagian foto tidak ditemukan, silakan unggah ulang")
+    await db.service_requests.update_one({"id": request_id}, {"$set": {"after_photo_ids": photo_ids}})
+    return await find_request_or_404(request_id)

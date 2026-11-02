@@ -54,6 +54,17 @@ class ServiceRequestCreate(BaseModel):
     photo_ids: list[str] = Field(default_factory=list, max_length=6)
 
 
+class ServiceRating(BaseModel):
+    stars: int = Field(ge=1, le=5)
+    review: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class RatingCreate(BaseModel):
+    stars: int = Field(ge=1, le=5)
+    review: str = Field(default="", max_length=1000)
+
+
 class ServiceRequest(ServiceRequestCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
@@ -62,6 +73,8 @@ class ServiceRequest(ServiceRequestCreate):
     technician_id: str | None = None
     technician_name: str | None = None
     status_history: list[StatusEvent] = Field(default_factory=list)
+    after_photo_ids: list[str] = Field(default_factory=list)
+    rating: ServiceRating | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -114,3 +127,17 @@ class DashboardSummary(BaseModel):
     completed: int
     cancelled: int
     total: int
+
+
+MAX_AFTER_PHOTOS = 5
+AFTER_PHOTO_STATUSES = {"in_progress", "completed"}
+
+
+class AfterPhotosUpdate(BaseModel):
+    photo_ids: list[str] = Field(max_length=MAX_AFTER_PHOTOS)
+
+
+class CalendarDay(BaseModel):
+    date: str
+    today: str
+    requests: list[ServiceRequest]

@@ -1,150 +1,269 @@
 {
-  "project_name": "ServisRumah - Household Appliance Service Booking SaaS MVP",
-  "design_concept": "Clean, trustworthy, approachable, and highly functional home-service booking UI with clear status tracking and visual proof of service reliability.",
-  "theme": {
-    "mode": "light",
-    "primary_archetype": "ORGANIC_TRUST_AND_PRECISION",
-    "color_palette": {
-      "primary": "#0F52BA",
-      "primary_hover": "#0B3C88",
-      "primary_light": "#EFF6FF",
-      "secondary": "#059669",
-      "secondary_hover": "#047857",
-      "accent_amber": "#D97706",
-      "accent_amber_light": "#FEF3C7",
-      "background_page": "#F8FAFC",
-      "surface_card": "#FFFFFF",
-      "surface_muted": "#F1F5F9",
-      "border_default": "#E2E8F0",
-      "border_strong": "#CBD5E1",
-      "text_primary": "#0F172A",
-      "text_secondary": "#475569",
-      "text_muted": "#64748B",
-      "status": {
-        "pending": {
-          "bg": "#FEF3C7",
-          "text": "#92400E",
-          "border": "#FDE68A"
-        },
-        "assigned": {
-          "bg": "#E0F2FE",
-          "text": "#075985",
-          "border": "#BAE6FD"
-        },
-        "in_progress": {
-          "bg": "#E0E7FF",
-          "text": "#3730A3",
-          "border": "#C7D2FE"
-        },
-        "completed": {
-          "bg": "#D1FAE5",
-          "text": "#065F46",
-          "border": "#A7F3D0"
-        },
-        "cancelled": {
-          "bg": "#FEE2E2",
-          "text": "#991B1B",
-          "border": "#FCA5A5"
-        }
-      }
-    }
+  "project_name": "ServisRumah",
+  "app_type": "hybrid_fullstack",
+  "language": "id-ID",
+  "design_context": {
+    "category": "Mobile/Web App - Home Appliance Service Platform",
+    "emotional_archetype": "Trust, Reliability, Speed & Operational Precision",
+    "tone": "Warm Professional, Direct, Clean & High-Trust Indonesian Utility",
+    "primary_theme": "Light mode default with slate neutrals and royal cobalt primary",
+    "dark_theme_support": true
   },
   "typography": {
-    "heading_font": "Plus Jakarta Sans, sans-serif",
-    "body_font": "Geist Variable, Inter, sans-serif",
-    "mono_font": "JetBrains Mono, monospace",
-    "scale": {
-      "h1": "text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight",
-      "h2": "text-2xl sm:text-3xl font-semibold tracking-tight",
-      "h3": "text-xl sm:text-2xl font-semibold",
-      "h4": "text-lg font-medium",
-      "body_lead": "text-base sm:text-lg text-slate-600 leading-relaxed",
-      "body": "text-sm sm:text-base text-slate-700 leading-normal",
-      "caption": "text-xs text-slate-500 uppercase tracking-wider font-semibold"
-    }
-  },
-  "spacing_and_layout": {
-    "container_max_width": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
-    "card_padding": "p-5 sm:p-6 lg:p-8",
-    "grid_gap": "gap-4 sm:gap-6 lg:gap-8",
-    "hero_section_padding": "py-10 sm:py-16 lg:py-20",
-    "border_radius": "rounded-2xl"
-  },
-  "key_features_and_flows": {
-    "service_categories": [
-      {
-        "id": "ac",
-        "name_id": "AC (Air Conditioner)",
-        "symptoms": ["Tidak Dingin", "Bocor Air", "Suara Bising", "Cuci AC / Maintenance", "Mati Total"],
-        "price_estimate": "Mulai dari Rp 75.000"
-      },
-      {
-        "id": "kulkas",
-        "name_id": "Kulkas (Refrigerator)",
-        "symptoms": ["Kurang Dingin", "Bocor / Bunga Es", "Lampu Mati", "Kompresor Bising", "Freon Habis"],
-        "price_estimate": "Mulai dari Rp 100.000"
-      },
-      {
-        "id": "mesin_cuci",
-        "name_id": "Mesin Cuci (Washing Machine)",
-        "symptoms": ["Tidak Mau Berputar", "Air Tidak Mengalir", "Bocor", "Suara Bergetar Kencang", "Modul Error"],
-        "price_estimate": "Mulai dari Rp 90.000"
-      },
-      {
-        "id": "kompor",
-        "name_id": "Kompor (Gas / Electric Stove)",
-        "symptoms": ["Api Merah / Kecil", "Pemantik Mati", "Bocor Gas", "Tersumbat", "Service Berkala"],
-        "price_estimate": "Mulai dari Rp 80.000"
-      },
-      {
-        "id": "lainnya",
-        "name_id": "Lainnya (Other Appliances)",
-        "symptoms": ["Microwave / Oven", "Dispenser Air", "Water Heater", "Pompa Air", "TV / Smart Device"],
-        "price_estimate": "Konsultasi awal gratis"
-      }
-    ],
-    "request_submission_form": {
-      "steps": [
-        "1. Pilih Kategori & Keluhan",
-        "2. Detail Lokasi & Alamat",
-        "3. Tanggal & Waktu Kunjungan",
-        "4. Konfirmasi & Kirim Pesanan"
-      ],
-      "fields": [
-        "Nama Lengkap Customer",
-        "Nomor WhatsApp / Telepon",
-        "Deskripsi Masalah / Catatan",
-        "Upload Foto / Gambar Alat (Opsional)",
-        "Alamat Lengkap & Patokan",
-        "Tanggal Kunjungan Preferensi",
-        "Slot Waktu (Pagi, Siang, Sore)"
-      ]
+    "fonts": {
+      "heading": "Plus Jakarta Sans Variable, sans-serif",
+      "body": "Geist Variable, sans-serif",
+      "mono": "JetBrains Mono, monospace"
     },
-    "tracking_dashboard": {
-      "status_stages": [
-        "Menunggu Konfirmasi",
-        "Teknisi Ditugaskan",
-        "Teknisi Dalam Perjalanan",
-        "Sedang Dikerjakan",
-        "Selesai & Pembayaran"
-      ]
+    "hierarchy": {
+      "h1": {
+        "tailwind_class": "text-4xl sm:text-5xl lg:text-6xl",
+        "font_weight": "font-bold",
+        "letter_spacing": "tracking-tight",
+        "usage": "Hero section title only"
+      },
+      "h2": {
+        "tailwind_class": "text-2xl sm:text-3xl lg:text-4xl",
+        "font_weight": "font-bold",
+        "letter_spacing": "tracking-tight",
+        "usage": "Main section headers, section titles"
+      },
+      "h3": {
+        "tailwind_class": "text-xl sm:text-2xl",
+        "font_weight": "font-bold",
+        "letter_spacing": "normal",
+        "usage": "Card titles, dialog headings, wizard step titles"
+      },
+      "h4": {
+        "tailwind_class": "text-lg sm:text-xl",
+        "font_weight": "font-semibold",
+        "letter_spacing": "normal",
+        "usage": "Sub-card headers, widget headers, queue item titles"
+      },
+      "body_large": {
+        "tailwind_class": "text-base sm:text-lg",
+        "line_height": "leading-7",
+        "usage": "Hero description, key intro text"
+      },
+      "body_normal": {
+        "tailwind_class": "text-sm sm:text-base",
+        "line_height": "leading-6",
+        "usage": "Form inputs, card text, general descriptions"
+      },
+      "caption": {
+        "tailwind_class": "text-xs",
+        "font_weight": "font-medium",
+        "usage": "Timestamps, badges, field helpers, overlines"
+      },
+      "overline": {
+        "tailwind_class": "text-xs uppercase font-bold tracking-[0.18em]",
+        "usage": "Category tags, section eyebrow labels"
+      }
     }
   },
-  "media_urls": {
-    "hero_banner": "https://images.unsplash.com/photo-1792799888905-8696bd32a11a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwyfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
-    "ac_service": "https://images.unsplash.com/photo-1792799881226-e841c0f9c125?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwzfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
-    "refrigerator_service": "https://images.unsplash.com/photo-1590762947451-ca27667fbb9b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHw0fHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
-    "washing_machine_service": "https://images.unsplash.com/photo-1597418048367-7dd01e4404ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzF8MHwxfHNlYXJjaHw0fHx3YXNoaW5nJTIwbWFjaGluZSUyMGtpdGNoZW4lMjBzdG92ZSUyMHJlcGFpciUyMHRlb2huaWNpYW58ZW58MHx8fHwxNzkzNTgxMTQ1fDA&ixlib=rb-4.1.0&q=85",
-    "stove_kitchen": "https://images.unsplash.com/photo-1556185781-a47769abb7ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzF8MHwxfHNlYXJjaHwxfHx3YXNoaW5nJTIwbWFjaGluZSUyMGtpdGNoZW4lMjBzdG92ZSUyMHJlcGFpciUyMHRlb2huaWNpYW58ZW58MHx8fHwxNzkzNTgxMTQ1fDA&ixlib=rb-4.1.0&q=85",
-    "technician_avatar_1": "https://images.unsplash.com/photo-1649768870222-17848797d6b4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTJ8MHwxfHNlYXJjaHwyfHxmcmllbmRseSUyMHRlY2huaWNpYW4lMjBob21lJTIwc2VydmljZSUyMHJlcGFpcm1hbiUyMHRvb2xzJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzkzNTgxMTM4fDA&ixlib=rb-4.1.0&q=85",
-    "technician_avatar_2": "https://images.unsplash.com/photo-1649769069590-268b0b994462?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTJ8MHwxfHNlYXJjaHwxfHxmcmllbmRseSUyMHRlY2huaWNpYW4lMjBob21lJTIwc2VydmljZSUyMHJlcGFpcm1hbiUyMHRvb2xzJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzkzNTgxMTM4fDA&ixlib=rb-4.1.0&q=85"
+  "colors": {
+    "primary": {
+      "brand_blue": "#0F52BA",
+      "brand_hover": "#0B3C88",
+      "brand_light": "#EFF6FF",
+      "brand_ring": "#93C5FD"
+    },
+    "secondary": {
+      "emerald_success": "#059669",
+      "emerald_light": "#D1FAE5",
+      "emerald_dark": "#065F46"
+    },
+    "neutrals": {
+      "bg_light": "#F8FAFC",
+      "bg_card": "#FFFFFF",
+      "bg_subtle": "#F1F5F9",
+      "border_default": "#E2E8F0",
+      "text_main": "#0F172A",
+      "text_muted": "#64748B",
+      "text_light": "#94A3B8"
+    },
+    "status_badges": {
+      "pending": {
+        "bg": "#FEF3C7",
+        "border": "#FDE68A",
+        "text": "#92400E",
+        "label": "Menunggu konfirmasi"
+      },
+      "accepted": {
+        "bg": "#EFF6FF",
+        "border": "#BFDBFE",
+        "text": "#0F52BA",
+        "label": "Dikonfirmasi"
+      },
+      "assigned": {
+        "bg": "#E0F2FE",
+        "border": "#BAE6FD",
+        "text": "#075985",
+        "label": "Teknisi ditugaskan"
+      },
+      "on_the_way": {
+        "bg": "#CCFBF1",
+        "border": "#99F6E4",
+        "text": "#115E59",
+        "label": "Teknisi dalam perjalanan"
+      },
+      "in_progress": {
+        "bg": "#E0E7FF",
+        "border": "#C7D2FE",
+        "text": "#3730A3",
+        "label": "Sedang dikerjakan"
+      },
+      "completed": {
+        "bg": "#D1FAE5",
+        "border": "#A7F3D0",
+        "text": "#065F46",
+        "label": "Selesai"
+      },
+      "cancelled": {
+        "bg": "#FEE2E2",
+        "border": "#FCA5A5",
+        "text": "#991B1B",
+        "label": "Dibatalkan"
+      }
+    }
   },
-  "instructions_to_main_agent": [
-    "Use standard React JS and Tailwind CSS for components in /src.",
-    "Ensure every interactive element (buttons, tabs, inputs, cards) has data-testid attributes, e.g., data-testid='category-ac-button', data-testid='service-request-form-submit'.",
-    "Provide preset sample requests in state (e.g., AC tidak dingin, Kulkas bocor) so the tracking and history cards look realistic immediately upon load.",
-    "Implement local storage persistence for customer requests so refreshing the page preserves submitted service bookings.",
-    "Include quick filter tabs on status tracking: 'Semua Status', 'Proses Active', 'Selesai'.",
-    "Ensure total mobile friendliness with smooth step wizard transitions, floating action button for quick WhatsApp/Call inquiry, and clear badge indicators."
-  ]
+  "layout_and_grids": {
+    "max_container_width": "max-w-7xl",
+    "padding": {
+      "mobile": "px-4 py-6",
+      "tablet": "px-6 py-10",
+      "desktop": "px-8 py-16"
+    },
+    "grid_modes": {
+      "marketing_hero": "grid grid-cols-1 lg:grid-cols-[1.02fr_0.98fr] gap-10 lg:gap-16 items-center",
+      "service_categories": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4",
+      "technician_dashboard": "grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-6 items-start",
+      "technician_summary": "grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4",
+      "technician_calendar_day": "grid grid-cols-1 md:grid-cols-3 gap-4"
+    },
+    "mobile_responsive_rules": {
+      "target_viewport": "390px",
+      "bottom_sheet_on_mobile": true,
+      "sticky_filters": true,
+      "photo_grid_columns": "grid-cols-3 sm:grid-cols-4",
+      "rating_stars_touch_target": "min size-10 (40px) per star icon for touch"
+    }
+  },
+  "phase_2_feature_blueprints": {
+    "1_search_queue": {
+      "component_name": "TechnicianQueueSearch",
+      "target_path": "/app/frontend/src/pages/TechnicianDashboard.tsx",
+      "user_flow": "Operator or technician types query in search input -> Filters queue in real-time by code, customer name, phone number, or service category -> Highlight search term or show match badge -> Clears with X icon button.",
+      "ui_components": ["Search Input with Search & X icons", "Category Dropdown Filter", "Status Tab Badges", "Empty Results State with 'Clear search' CTA"],
+      "data_testids": {
+        "search_input": "technician-queue-search-input",
+        "search_clear_button": "technician-queue-search-clear",
+        "category_filter": "technician-queue-category-select",
+        "search_results_count": "technician-queue-count"
+      }
+    },
+    "2_daily_technician_calendar": {
+      "component_name": "TechnicianDailyCalendar",
+      "target_path": "/app/frontend/src/components/TechnicianDailyCalendar.tsx",
+      "user_flow": "Operator opens 'Kalender' tab on /teknisi -> Selects date picker or uses prev/next date arrows -> Views column cards grouped by Technician (or time slots: Pagi, Siang, Sore) showing assigned visits with request code, customer address, and status -> Click item opens detail.",
+      "ui_components": ["Date Picker Navigation (Prev / Today / Next)", "Technician Select / Filter", "Time Slot Columns (Pagi 08-11, Siang 11-14, Sore 14-17)", "Visit Event Card with Status Indicator"],
+      "data_testids": {
+        "calendar_container": "technician-calendar-container",
+        "date_prev_button": "calendar-date-prev-button",
+        "date_next_button": "calendar-date-next-button",
+        "date_today_button": "calendar-date-today-button",
+        "date_picker_input": "calendar-date-input",
+        "technician_filter_select": "calendar-technician-filter",
+        "slot_pagi_column": "calendar-slot-pagi",
+        "slot_siang_column": "calendar-slot-siang",
+        "slot_sore_column": "calendar-slot-sore",
+        "calendar_event_card": "calendar-event-card-${request.id}"
+      }
+    },
+    "3_after_repair_photos": {
+      "component_name": "AfterRepairPhotoUploader",
+      "target_path": "/app/frontend/src/components/AfterRepairPhotoUploader.tsx",
+      "user_flow": "Technician opens request detail in /teknisi -> Navigates to 'Foto Sesudah Perbaikan' section -> Uploads up to 5 photos (max 5MB each) -> Sees instant image previews with delete button -> Submits or saves photo_ids.",
+      "ui_components": ["Photo Upload Zone with Drag/Drop or File Picker", "Before vs After Tab / Split View", "Thumbnail Grid with Lightbox Preview", "Upload Loader and File Validation"],
+      "data_testids": {
+        "after_photo_section": "after-photo-section",
+        "after_photo_uploader": "after-photo-uploader",
+        "after_photo_input": "after-photo-file-input",
+        "after_photo_add_button": "after-photo-add-button",
+        "after_photo_preview": "after-photo-preview-${index}",
+        "after_photo_remove": "after-photo-remove-${index}-button"
+      }
+    },
+    "4_customer_star_rating_and_review": {
+      "component_name": "ServiceRatingForm",
+      "target_path": "/app/frontend/src/components/ServiceRatingForm.tsx",
+      "user_flow": "Customer checks request detail on Home/Tracking or Detail Modal -> When status is 'completed', a prominent 'Beri Penilaian Servis' card appears -> Customer taps 1-5 stars with hover animation -> Writes optional review comment -> Submits rating -> Receives instant toast feedback and sees their submitted rating card with star badges & review text.",
+      "ui_components": ["Interactive 5-Star Rating Component with gold star icons (#F59E0B)", "Review Textarea with character counter", "Submitted Rating Card View with date & technician name", "Before-After Photo Gallery comparison"],
+      "data_testids": {
+        "rating_section": "rating-section",
+        "rating_star_button": "rating-star-${star}-button",
+        "rating_review_textarea": "rating-review-textarea",
+        "rating_submit_button": "rating-submit-button",
+        "rating_display": "rating-display-card",
+        "rating_stars_view": "rating-stars-value",
+        "rating_comment_view": "rating-comment-text"
+      }
+    }
+  },
+  "states_and_feedbacks": {
+    "loading": {
+      "component": "Skeleton text/card blocks with pulse animation (`animate-pulse bg-slate-200`) or Loader2 spinner",
+      "aria_label": "Memuat data..."
+    },
+    "empty": {
+      "component": "Dashed border rounded card (`border-dashed border-slate-300 bg-white p-8 text-center`) with relevant Lucide icon and clear call to action",
+      "action": "Clear filter or create request"
+    },
+    "error": {
+      "component": "Alert banner or toast error message with refresh button (`toast.error(apiErrorMessage(error))`)",
+      "recovery": "Retries failed API query gracefully without page crash"
+    }
+  },
+  "media": {
+    "hero_technician_image": {
+      "url": "https://images.unsplash.com/photo-1792799888905-8696bd32a11a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwyfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Teknisi ServisRumah sedang memperbaiki AC di rumah pelanggan"
+    },
+    "appliance_maintenance_image": {
+      "url": "https://images.unsplash.com/photo-1792799881226-e841c0f9c125?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwxfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwaG9tZSUyMHNlcnZpY2V8ZW58MHx8fHwxNzkzNTgzMzI3fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Perawatan dan perbaikan unit outdoor AC"
+    },
+    "modern_kitchen_appliances": {
+      "url": "https://images.unsplash.com/photo-1772476361206-958e402f98d3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjB3YXNoaW5nJTIwbWFjaGluZSUyMHJlZnJpZ2VyYXRvciUyMGtpdGNoZW4lMjBob21lfGVufDB8fHx8MTc5MzU4MzMzMHww&ixlib=rb-4.1.0&q=85",
+      "alt": "Servis kulkas dan mesin cuci modern"
+    }
+  },
+  "testing_and_qa_guidelines": {
+    "data_testid_rule": "ALL interactive components (buttons, inputs, select, links, tab buttons, photo remove buttons, star rating buttons) MUST have data-testid in kebab-case format.",
+    "key_testids": [
+      "site-header",
+      "brand-home-button",
+      "nav-services-button",
+      "nav-tracking-button",
+      "nav-technician-link",
+      "header-book-button",
+      "hero-section",
+      "hero-title",
+      "hero-book-button",
+      "hero-track-button",
+      "services-section",
+      "service-category-grid",
+      "request-section",
+      "request-wizard",
+      "tracking-section",
+      "tracking-filter-tabs",
+      "request-history-grid",
+      "technician-header",
+      "technician-queue-search-input",
+      "technician-calendar-container",
+      "after-photo-uploader",
+      "rating-section"
+    ]
+  },
+  "instructions_to_main_agent": "Implement Phase 2 features (Search Queue, Technician Daily Calendar, After-Repair Photos Upload, Customer Rating & Review) following the exact design tokens, Indonesian copy, component structures, and data-testid conventions specified in this document. Keep MVP wizard and technician auth fully functional."
 }

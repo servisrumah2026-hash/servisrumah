@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,13 +13,18 @@ import {
   NotebookPen,
   Phone,
   RefreshCw,
+  Search,
   UserRound,
   Wrench,
+  X,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { AfterPhotosManager } from "@/components/AfterPhotosManager";
 import { RequestTimeline } from "@/components/RequestTimeline";
+import { RatingDisplay, StarRow } from "@/components/ServiceRating";
+import { TechnicianCalendar } from "@/components/TechnicianCalendar";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,6 +73,7 @@ function useInvalidateQueue() {
     queryClient.invalidateQueries({ queryKey: ["technician-requests"] });
     queryClient.invalidateQueries({ queryKey: ["technician-summary"] });
     queryClient.invalidateQueries({ queryKey: ["technician-request"] });
+    queryClient.invalidateQueries({ queryKey: ["technician-calendar"] });
   };
 }
 
@@ -156,7 +162,7 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
         </div>
 
         <div>
-          <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"><ImageIcon className="size-3.5" />Foto kerusakan</p>
+          <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"><ImageIcon className="size-3.5" />Foto sebelum (kerusakan)</p>
           {request.photo_ids.length > 0 ? (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" data-testid="technician-detail-photos">
               {request.photo_ids.map((id, index) => (
@@ -169,6 +175,15 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
             <p className="text-sm text-slate-400" data-testid="technician-detail-no-photos">Pelanggan tidak melampirkan foto.</p>
           )}
         </div>
+
+        {request.status !== "cancelled" && <AfterPhotosManager request={request} />}
+
+        {request.status === "completed" && (
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Penilaian pelanggan</p>
+            {request.rating ? <RatingDisplay rating={request.rating} testIdPrefix="technician-detail" /> : <p className="text-sm text-slate-400" data-testid="technician-detail-no-rating">Pelanggan belum memberi penilaian.</p>}
+          </div>
+        )}
 
         <div className="space-y-4 rounded-xl border border-slate-200 p-4" data-testid="technician-actions">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Tindakan</p>
@@ -223,13 +238,26 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
 export default function TechnicianDashboard() {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<"queue" | "calendar">("queue");
+  const [search, setSearch] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTerm(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const me = useQuery({ queryKey: ["auth", "me"], queryFn: () => apiGet<TechnicianUser>("/auth/me"), retry: false });
   const authed = Boolean(me.data) && !me.isError;
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
 
   const requests = useQuery({
-    queryKey: ["technician-requests", filter],
-    queryFn: () => apiGet<ServiceRequest[]>(`/technician/requests${filter === "all" ? "" : `?status=${filter}`}`),
+    queryKey: ["technician-requests", filter, term],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (filter !== "all") params.set("status", filter);
+      if (term) params.set("q", term);
+      const qs = params.toString();
+      return apiGet<ServiceRequest[]>(`/technician/requests${qs ? `?${qs}` : ""}`);
+    },
     enabled: authed,
     refetchInterval: 20000,
   });
@@ -243,6 +271,7 @@ export default function TechnicianDashboard() {
 
   const selectRequest = (id: string) => {
     setSelectedId(id);
+    setView("queue");
     if (window.innerWidth < 1024) {
       window.setTimeout(() => document.getElementById("technician-detail-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
@@ -270,7 +299,7 @@ export default function TechnicianDashboard() {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">Operasional hari ini</p>
-            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">Antrean servis</h1>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "queue" ? "Antrean servis" : "Kalender teknisi"}</h1>
           </div>
           <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
         </div>
@@ -282,7 +311,36 @@ export default function TechnicianDashboard() {
           <SummaryCard label="Dibatalkan" value={stats?.cancelled} icon={XCircle} tone="bg-[#FEE2E2] text-[#991B1B]" testId="summary-cancelled" />
         </div>
 
-        <div className="mt-6 flex gap-1.5 overflow-x-auto pb-1" data-testid="technician-filter-tabs">
+        <div className="mt-6 flex w-fit items-center gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
+          {([["queue", "Antrean", ClipboardList], ["calendar", "Kalender", CalendarDays]] as const).map(([value, label, Icon]) => (
+            <button key={value} type="button" onClick={() => setView(value)} className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-[background-color,color] duration-150", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
+              <Icon className="size-4" />{label}
+            </button>
+          ))}
+        </div>
+
+        {view === "calendar" ? (
+          <div className="mt-5"><TechnicianCalendar technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+        ) : (
+        <>
+        <div className="relative mt-5" data-testid="technician-queue-search">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari kode, nama, nomor telepon, atau kategori..."
+            className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 text-sm shadow-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100 [&::-webkit-search-cancel-button]:hidden"
+            data-testid="technician-queue-search-input"
+          />
+          {search && (
+            <button type="button" onClick={() => setSearch("")} className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700" aria-label="Hapus pencarian" data-testid="technician-queue-search-clear">
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1" data-testid="technician-filter-tabs">
           {FILTERS.map((item) => (
             <button key={item.value} type="button" onClick={() => setFilter(item.value)} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", filter === item.value ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900")} data-testid={`technician-filter-${item.value}-button`}>
               {item.label}
@@ -290,7 +348,11 @@ export default function TechnicianDashboard() {
           ))}
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
+        <p className="mt-3 text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
+          {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}`}
+        </p>
+
+        <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
           <div className="min-w-0 space-y-3" data-testid="technician-queue">
             {queue.map((request) => (
               <button key={request.id} type="button" onClick={() => selectRequest(request.id)} className={cn("w-full rounded-xl border bg-white p-4 text-left shadow-sm transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md", selectedId === request.id ? "border-[#0F52BA] ring-2 ring-blue-100" : "border-slate-200")} data-testid={`queue-item-${request.id}`}>
@@ -306,13 +368,15 @@ export default function TechnicianDashboard() {
                   <span className="flex items-center gap-1.5" data-testid={`queue-schedule-${request.id}`}><CalendarDays className="size-3.5" />{formatDate(request.preferred_date)} · {request.time_slot}</span>
                   {request.technician_name && <span className="flex items-center gap-1.5" data-testid={`queue-technician-${request.id}`}><Wrench className="size-3.5" />{request.technician_name}</span>}
                   {request.photo_ids.length > 0 && <span className="flex items-center gap-1.5" data-testid={`queue-photos-${request.id}`}><ImageIcon className="size-3.5" />{request.photo_ids.length}</span>}
+                  {request.rating && <span className="flex items-center gap-1.5" data-testid={`queue-rating-${request.id}`}><StarRow value={request.rating.stars} testId={`queue-rating-stars-${request.id}`} size="size-3" /></span>}
                 </div>
               </button>
             ))}
             {queue.length === 0 && (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="technician-queue-empty">
                 <ClipboardList className="mx-auto size-8 text-slate-300" />
-                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : "Tidak ada permintaan di status ini"}</p>
+                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : "Tidak ada permintaan di status ini"}</p>
+                {term && !requests.isLoading && <Button type="button" variant="outline" onClick={() => setSearch("")} className="mt-4" data-testid="technician-queue-empty-clear-button">Hapus pencarian</Button>}
               </div>
             )}
           </div>
@@ -328,6 +392,8 @@ export default function TechnicianDashboard() {
             )}
           </div>
         </div>
+        </>
+        )}
       </div>
     </main>
   );

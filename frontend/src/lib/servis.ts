@@ -37,6 +37,17 @@ export interface ServiceRequestCreate {
   photo_ids: string[];
 }
 
+export interface ServiceRating {
+  stars: number;
+  review: string;
+  created_at: string;
+}
+
+export interface RatingCreate {
+  stars: number;
+  review: string;
+}
+
 export interface ServiceRequest extends ServiceRequestCreate {
   id: string;
   request_code: string;
@@ -45,6 +56,8 @@ export interface ServiceRequest extends ServiceRequestCreate {
   technician_id: string | null;
   technician_name: string | null;
   status_history: StatusEvent[];
+  after_photo_ids: string[];
+  rating: ServiceRating | null;
   created_at: string;
   updated_at: string;
 }
@@ -85,6 +98,19 @@ export interface DashboardSummary {
   cancelled: number;
   total: number;
 }
+
+export interface AfterPhotosUpdate {
+  photo_ids: string[];
+}
+
+export interface CalendarDay {
+  date: string;
+  today: string;
+  requests: ServiceRequest[];
+}
+
+export const MAX_AFTER_PHOTOS = 5;
+export const AFTER_PHOTO_STATUSES: RequestStatus[] = ["in_progress", "completed"];
 
 export interface TechnicianUser {
   id: string;

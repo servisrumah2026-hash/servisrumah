@@ -2,7 +2,15 @@ from fastapi import APIRouter, HTTPException, Query
 
 from lib.db import db
 from lib.service_requests import find_request_or_404, normalise_request
-from models.service import STATUS_LABELS, ServiceCategory, ServiceRequest, ServiceRequestCreate, StatusEvent
+from models.service import (
+    STATUS_LABELS,
+    RatingCreate,
+    ServiceCategory,
+    ServiceRating,
+    ServiceRequest,
+    ServiceRequestCreate,
+    StatusEvent,
+)
 
 
 router = APIRouter(prefix="/services", tags=["services"])
@@ -90,4 +98,20 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
 
 @requests_router.get("/{request_id}", response_model=ServiceRequest)
 async def get_service_request(request_id: str) -> ServiceRequest:
+    return await find_request_or_404(request_id)
+
+
+@requests_router.post("/{request_id}/rating", response_model=ServiceRequest)
+async def rate_service_request(request_id: str, payload: RatingCreate) -> ServiceRequest:
+    current = await find_request_or_404(request_id)
+    if current.status != "completed":
+        raise HTTPException(status_code=400, detail="Penilaian hanya bisa diberikan setelah servis selesai")
+    if current.rating is not None:
+        raise HTTPException(status_code=409, detail="Servis ini sudah dinilai")
+    rating = ServiceRating(stars=payload.stars, review=payload.review.strip())
+    result = await db.service_requests.update_one(
+        {"id": request_id, "rating": None}, {"$set": {"rating": rating.model_dump()}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=409, detail="Servis ini sudah dinilai")
     return await find_request_or_404(request_id)

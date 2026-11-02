@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 
+import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
 import { RequestTimeline } from "@/components/RequestTimeline";
+import { RatingDisplay, ServiceRatingForm } from "@/components/ServiceRating";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiGet } from "@/lib/api";
-import { TIME_SLOT_LABELS, formatDate, photoUrl, type ServiceRequest } from "@/lib/servis";
+import { TIME_SLOT_LABELS, formatDate, type ServiceRequest } from "@/lib/servis";
 
 export function RequestDetailDialog({ requestId, onClose }: { requestId: string | null; onClose: () => void }) {
   const detail = useQuery({
@@ -40,15 +42,17 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
               <p className="flex items-center gap-2" data-testid="request-detail-technician"><UserRound className="size-4 text-slate-400" />{request.technician_name ?? "Teknisi belum ditetapkan"}</p>
               {request.notes && <p className="flex items-start gap-2" data-testid="request-detail-notes"><NotebookPen className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.notes}</p>}
             </div>
-            {request.photo_ids.length > 0 && (
-              <div className="grid grid-cols-4 gap-2" data-testid="request-detail-photos">
-                {request.photo_ids.map((id, index) => (
-                  <a key={id} href={photoUrl(id)} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-lg border border-slate-200" data-testid={`request-detail-photo-${index}`}>
-                    <img src={photoUrl(id)} alt={`Foto kerusakan ${index + 1}`} className="size-full object-cover transition-transform duration-300 hover:scale-105" />
-                  </a>
-                ))}
-              </div>
+            {request.status === "completed" && (
+              request.rating ? (
+                <div>
+                  <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Penilaian Anda</p>
+                  <RatingDisplay rating={request.rating} testIdPrefix="request-detail" />
+                </div>
+              ) : (
+                <ServiceRatingForm key={request.id} request={request} />
+              )
             )}
+            <BeforeAfterPhotos beforeIds={request.photo_ids} afterIds={request.after_photo_ids} testIdPrefix="request-detail" />
             <div>
               <p className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Progres servis</p>
               <RequestTimeline request={request} testIdPrefix="request-detail" />
