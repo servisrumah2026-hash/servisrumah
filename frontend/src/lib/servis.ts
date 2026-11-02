@@ -29,6 +29,7 @@ export interface StatusEvent {
 export interface ServiceRequestCreate {
   customer_name: string;
   phone: string;
+  email: string; // optional — "" when not given
   category_id: string;
   issue: string;
   address: string;

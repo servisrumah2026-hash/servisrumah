@@ -33,6 +33,7 @@ type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "custo
 const INITIAL_FORM: BookingForm = {
   customer_name: "",
   phone: "",
+  email: "",
   category_id: "ac",
   issue: ISSUE_OPTIONS.ac[0],
   address: "",
@@ -108,6 +109,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
       if (form.customer_name.trim().length < 2 || form.phone.trim().length < 8 || form.address.trim().length < 10) {
         return toast.warning("Lengkapi nama, nomor telepon (min. 8 digit), dan alamat (min. 10 karakter)");
       }
+      if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) return toast.warning("Format email belum benar, atau kosongkan saja");
     }
     if (step === 3 && (!form.preferred_date || !form.time_slot)) return toast.warning("Pilih tanggal dan slot waktu kunjungan");
     setStep((current) => Math.min(current + 1, 4));
@@ -126,7 +128,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.time_slot) return;
-    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "", whatsapp_opt_in: whatsappOptIn });
+    createRequest.mutate({ ...form, email: form.email.trim().toLowerCase(), time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "", whatsapp_opt_in: whatsappOptIn });
   };
 
   if (submittedRequest) {
@@ -184,6 +186,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
               <div><h3 className="font-heading text-lg font-bold text-slate-950" data-testid="contact-step-title">Ke mana teknisi datang?</h3><p className="mt-1 text-sm text-slate-500" data-testid="contact-step-description">Kami gunakan data ini untuk konfirmasi jadwal.</p></div>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-name">Nama lengkap<Input id="customer-name" value={form.customer_name} onChange={(event) => updateField("customer_name", event.target.value)} placeholder="Contoh: Dimas Pratama" className="mt-2 h-11" data-testid="service-customer-name-input" /></label>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-phone">Nomor WhatsApp / telepon<Input id="customer-phone" type="tel" value={form.phone} onChange={(event) => updateField("phone", event.target.value)} placeholder="08xx xxxx xxxx" className="mt-2 h-11" data-testid="service-customer-phone-input" /></label>
+              <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-email">Email <span className="font-normal text-slate-400">(opsional)</span><Input id="customer-email" type="email" autoComplete="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} placeholder="nama@email.com" className="mt-2 h-11" data-testid="service-customer-email-input" /></label>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-address">Alamat lengkap & patokan<Textarea id="customer-address" value={form.address} onChange={(event) => updateField("address", event.target.value)} placeholder="Jalan, nomor rumah, kecamatan, dan patokan" className="mt-2 min-h-24" data-testid="service-address-input" /></label>
               <LocationShare value={location} onChange={setLocation} />
             </div>
@@ -204,7 +207,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
                 {[
                   ["alat", "Jenis alat", selectedCategory?.name ?? "-"],
                   ["keluhan", "Keluhan", form.issue],
-                  ["pelanggan", "Pelanggan", `${form.customer_name} · ${form.phone}`],
+                  ["pelanggan", "Pelanggan", `${form.customer_name} · ${form.phone}${form.email.trim() ? ` · ${form.email.trim()}` : ""}`],
                   ["kunjungan", "Kunjungan", form.preferred_date && form.time_slot ? `${formatDate(form.preferred_date)} · ${TIME_SLOT_LABELS[form.time_slot]}` : "-"],
                   ["alamat", "Alamat", form.address],
                   ["lokasi", "Lokasi peta", location ? "Titik GPS dibagikan" : "Tidak dibagikan"],

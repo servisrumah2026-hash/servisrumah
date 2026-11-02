@@ -9,6 +9,7 @@ import {
   ImageIcon,
   Inbox,
   LogOut,
+  Mail,
   MapPin,
   NotebookPen,
   Phone,
@@ -226,6 +227,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
         <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-2">
           <p className="flex items-center gap-2" data-testid="technician-detail-customer"><UserRound className="size-4 text-slate-400" />{request.customer_name}</p>
           <a href={`tel:${request.phone}`} className="flex items-center gap-2 font-semibold text-[#0F52BA] hover:underline" data-testid="technician-detail-phone"><Phone className="size-4" />{request.phone}</a>
+          {request.email && <a href={`mailto:${request.email}`} className="flex min-w-0 items-center gap-2 break-all font-semibold text-[#0F52BA] hover:underline sm:col-span-2" data-testid="technician-detail-email"><Mail className="size-4 shrink-0" />{request.email}</a>}
           <p className="flex items-center gap-2 sm:col-span-2" data-testid="technician-detail-schedule"><CalendarDays className="size-4 text-slate-400" />{formatDate(request.preferred_date)} · {TIME_SLOT_LABELS[request.time_slot]}</p>
           <p className="flex min-w-0 items-start gap-2 break-words sm:col-span-2" data-testid="technician-detail-address"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.address}</p>
           {request.notes && <p className="flex items-start gap-2 sm:col-span-2" data-testid="technician-detail-notes"><NotebookPen className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.notes}</p>}
@@ -354,11 +356,12 @@ export default function TechnicianDashboard() {
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
+  const [unrepliedOnly, setUnrepliedOnly] = useState(false);
   const [sort, setSort] = useState<QueueSort>("action");
   const [compact, setCompact] = useState(true);
   const [bulkIds, setBulkIds] = useState<string[]>([]);
   const toggleBulk = (id: string) => setBulkIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-  const queueKey = `${filter}|${term}|${lowOnly}|${sort}`;
+  const queueKey = `${filter}|${term}|${lowOnly}|${unrepliedOnly}|${sort}`;
   const [visibleState, setVisible] = useState({ key: queueKey, count: PAGE_SIZE });
   const visibleCount = visibleState.key === queueKey ? visibleState.count : PAGE_SIZE;
   useEffect(() => {
@@ -375,12 +378,13 @@ export default function TechnicianDashboard() {
   const mustChangePassword = Boolean(me.data?.must_change_password);
 
   const requests = useQuery({
-    queryKey: ["technician-requests", filter, term, lowOnly],
+    queryKey: ["technician-requests", filter, term, lowOnly, unrepliedOnly],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("status", filter);
       if (term) params.set("q", term);
       if (lowOnly) params.set("rating", "low");
+      else if (unrepliedOnly) params.set("rating", "unreplied");
       const qs = params.toString();
       return apiGet<ServiceRequest[]>(`/technician/requests${qs ? `?${qs}` : ""}`);
     },
@@ -484,7 +488,7 @@ export default function TechnicianDashboard() {
           <div className="mt-5 space-y-5"><LeavePanel isOperator={isOperator} technicians={technicians.data ?? []} /><TechnicianCalendar technicians={technicians.data ?? []} onOpen={selectRequest} canManage={isOperator} /></div>
         ) : (
         <>
-        {isOperator && <RatingsRecap lowOnly={lowOnly} onToggleLow={() => setLowOnly((value) => !value)} />}
+        {isOperator && <RatingsRecap lowOnly={lowOnly} onToggleLow={() => (setUnrepliedOnly(false), setLowOnly((value) => !value))} />}
 
         <div className="relative mt-5" data-testid="technician-queue-search">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -509,14 +513,17 @@ export default function TechnicianDashboard() {
               {item.label}
             </button>
           ))}
-          {isOperator && <button type="button" onClick={() => setLowOnly((value) => !value)} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", lowOnly ? "border-[#991B1B] bg-[#991B1B] text-white" : "border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2]")} data-testid="technician-filter-low-rating-button">
+          {isOperator && <button type="button" onClick={() => (setUnrepliedOnly(false), setLowOnly((value) => !value))} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", lowOnly ? "border-[#991B1B] bg-[#991B1B] text-white" : "border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2]")} data-testid="technician-filter-low-rating-button">
             Rating 1–2★
+          </button>}
+          {isOperator && <button type="button" onClick={() => { setUnrepliedOnly((value) => !value); setLowOnly(false); }} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", unrepliedOnly && !lowOnly ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-blue-200 bg-white text-[#0F52BA] hover:bg-blue-50")} data-testid="technician-filter-unreplied-button">
+            Belum dibalas
           </button>}
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
-            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : ""}`}
+            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : unrepliedOnly ? " · ulasan belum dibalas" : ""}`}
             <span className="ml-2 hidden font-normal text-slate-400 lg:inline">· tombol ↑ ↓ untuk berpindah</span>
           </p>
           <div className="flex items-center gap-2">
@@ -603,7 +610,7 @@ export default function TechnicianDashboard() {
             {queue.length === 0 && (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="technician-queue-empty">
                 <ClipboardList className="mx-auto size-8 text-slate-300" />
-                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : lowOnly ? "Tidak ada ulasan rating rendah" : "Tidak ada permintaan di status ini"}</p>
+                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : lowOnly ? "Tidak ada ulasan rating rendah" : unrepliedOnly ? "Semua ulasan sudah dibalas" : "Tidak ada permintaan di status ini"}</p>
                 {term && !requests.isLoading && <Button type="button" variant="outline" onClick={() => setSearch("")} className="mt-4" data-testid="technician-queue-empty-clear-button">Hapus pencarian</Button>}
               </div>
             )}

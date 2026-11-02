@@ -147,3 +147,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - `staff_alerts` (lib/staff_alerts.py): saat akun terkunci (5x salah sandi) dibuat alert `account_locked`. Teknisi → audiens operator (operator + super admin melihat); operator/super admin → audiens superadmin. `GET /api/staff-alerts` (operator/superadmin; 14 hari, `read`, `still_locked`), `POST /api/staff-alerts/read-all`. UI: lonceng di header (StaffAlertsBell, polling 20 dtk, toast untuk alert baru, tombol "Buka kunci" bila masih terkunci; dibaca saat panel ditutup).
 - Super admin: `OperatorAccount.locked_until` + `POST /api/superadmin/operators/{user_id}/unlock` (operator & super admin). Kotak "Terkunci sampai…" + "Buka kunci" di daftar operator.
 - Balasan ulasan: `ServiceRating.reply/reply_by_name/replied_at`; `PUT /api/technician/requests/{id}/rating-reply` {reply} (operator; kosong = hapus; balasan pertama → notifikasi pelanggan). Tampil di RatingDisplay (pelanggan, hasil bagikan, panel staf) dan di ulasan kartu teknisi (`TechnicianReview.reply`). Form "Balas ulasan" di detail pesanan panel operator.
+
+## Email pelanggan, template balasan, filter "Belum dibalas"
+- Form pesan (langkah kontak): kolom Email opsional (`ServiceRequestCreate.email`, "" bila kosong, divalidasi format). Tampil di detail pesanan staf (mailto) dan bisa dicari di antrean.
+- Template balasan cepat di form "Balas ulasan" (frontend `replyTemplates` di ServiceRating.tsx): 3 pilihan untuk 4–5★, 2 untuk 3★, 3 untuk 1–2★; memakai nama depan pelanggan, nama teknisi, kategori; sekali klik mengisi kotak (tetap bisa diedit).
+- Filter antrean "Belum dibalas" (operator): `GET /api/technician/requests?rating=unreplied` → pesanan berulasan tanpa balasan.

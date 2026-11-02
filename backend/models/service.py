@@ -97,6 +97,7 @@ class GeoPoint(BaseModel):
 class ServiceRequestCreate(BaseModel):
     customer_name: str = Field(min_length=2, max_length=100)
     phone: str = Field(min_length=8, max_length=25)
+    email: str = Field(default="", max_length=120, pattern=r"^$|^[^@\s]+@[^@\s]+\.[^@\s]+$")  # optional
     category_id: str
     issue: str = Field(min_length=2, max_length=120)
     address: str = Field(min_length=10, max_length=500)

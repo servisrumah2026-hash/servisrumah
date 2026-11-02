@@ -151,17 +151,20 @@ async def get_technicians() -> list[Technician]:
 async def get_requests(
     status: str | None = Query(default=None),
     q: str = Query(default="", max_length=100),
-    rating: str | None = Query(default=None, pattern="^low$"),
+    rating: str | None = Query(default=None, pattern="^(low|unreplied)$"),
     user: dict = Depends(get_current_user),
 ) -> list[ServiceRequest]:
     query: dict = scope_filter(user)
     if rating == "low":
         query["rating.stars"] = {"$lte": 2}
+    elif rating == "unreplied":
+        query["rating"] = {"$ne": None}
+        query["rating.reply"] = {"$in": [None, ""]}
     term = q.strip()
     if term:
         pattern = {"$regex": re.escape(term), "$options": "i"}
         digits = re.sub(r"\D", "", term)
-        clauses: list[dict] = [{field: pattern} for field in ("request_code", "customer_name", "phone", "category_name")]
+        clauses: list[dict] = [{field: pattern} for field in ("request_code", "customer_name", "phone", "email", "category_name")]
         if len(digits) >= 3 and digits != term:
             clauses.append({"phone": {"$regex": re.escape(digits)}})
         query["$or"] = clauses
