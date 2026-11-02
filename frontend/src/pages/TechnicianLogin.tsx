@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import { beginSession } from "@/lib/session";
 import { rememberStaffLoginPath } from "@/lib/staffLogin";
+import { InstallStaffApp } from "@/components/InstallStaffApp";
 import type { LoginGate, TechnicianUser } from "@/lib/servis";
 
 function greeting() {
@@ -94,6 +95,7 @@ export default function TechnicianLogin({ team }: { team?: LoginGate }) {
                   {login.isPending ? "Memeriksa..." : "Masuk"}
                 </Button>
               </form>
+              <div className="mt-5"><InstallStaffApp variant="banner" /></div>
             </CardContent>
           </Card>
         </div>

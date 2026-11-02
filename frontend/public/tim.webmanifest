@@ -1,0 +1,18 @@
+{
+  "id": "/teknisi",
+  "name": "ServisRumah Tim",
+  "short_name": "SR Tim",
+  "description": "Ruang kerja tim ServisRumah: antrean, rute, dan pembayaran untuk teknisi, operator, dan super admin.",
+  "start_url": "/teknisi?app=tim",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F1F5F9",
+  "theme_color": "#0F52BA",
+  "lang": "id",
+  "icons": [
+    { "src": "/tim-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/tim-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/tim-icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

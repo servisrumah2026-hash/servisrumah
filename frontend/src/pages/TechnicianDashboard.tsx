@@ -59,6 +59,7 @@ import { RatingDisplay, RatingReplyForm, StarRow } from "@/components/ServiceRat
 import { StaffAlertsBell } from "@/components/StaffAlertsBell";
 import { CustomerEmailCard } from "@/components/CustomerEmailCard";
 import { OwnerReportCard } from "@/components/OwnerReportCard";
+import { InstallStaffApp } from "@/components/InstallStaffApp";
 import { UnconfirmedVisitsCard } from "@/components/UnconfirmedVisitsCard";
 import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
@@ -445,6 +446,7 @@ export default function TechnicianDashboard() {
             <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">{me.data ? (isSuperAdmin ? "Super admin" : isOperator ? "Operator" : "Teknisi") : "Panel teknisi"}</span>
           </div>
           <div className="flex items-center gap-3">
+            {me.data && <InstallStaffApp />}
             {isOperator && <StaffAlertsBell isSuperAdmin={me.data?.role === "superadmin"} onShowUnreplied={() => { setView("queue"); setLowOnly(false); setFilter("all"); setUnrepliedOnly(true); }} />}
             {me.data && <AccountMenu user={me.data} onChangePassword={() => setChangingPassword(true)} />}
             {me.data && <Button type="button" variant="outline" size="lg" onClick={() => void endSession(staffLoginPath())} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid="header-logout-button"><LogOut className="size-4" /><span className="hidden sm:inline">Keluar</span></Button>}
