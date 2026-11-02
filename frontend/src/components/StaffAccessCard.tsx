@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiErrorMessage, apiGet, apiPut } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
+import { formatDateTime } from "@/lib/servis";
 import { rememberStaffLoginPath } from "@/lib/staffLogin";
 import type { StaffAccess, StaffAccessView } from "@/lib/servis";
 
@@ -37,6 +38,11 @@ export function StaffAccessCard() {
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Akses staf gagal disimpan")),
   });
+  const reopen = useMutation({
+    mutationFn: () => apiPost<StaffAccessView>("/superadmin/staff-access/reopen-secret"),
+    onSuccess: (view) => { queryClient.setQueryData(["staff-access"], view); toast.success("Alamat rahasia dibuka lagi", { description: "Tertutup otomatis lagi begitu subdomain staf dikunjungi." }); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal membuka alamat rahasia")),
+  });
   const cleaned = path.trim().toLowerCase();
   const cleanedHost = host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const hostOk = cleanedHost === "" || HOST.test(cleanedHost);
@@ -60,6 +66,14 @@ export function StaffAccessCard() {
         <Label htmlFor="staff-host">Subdomain khusus staf</Label>
         <Input id="staff-host" value={host} onChange={(event) => setHost(event.target.value)} placeholder="contoh: tim.servisrumah.com" className="bg-white" data-testid="staff-access-host-input" />
         <p className={hostOk ? "text-xs text-slate-500" : "text-xs text-red-700"} data-testid="staff-access-host-hint">
+          {access.data?.staff_host && (access.data.staff_host_live_at ? (
+            <span className="mb-1 flex flex-wrap items-center gap-2 font-semibold text-emerald-700" data-testid="staff-access-host-live">
+              Subdomain aktif sejak {formatDateTime(access.data.staff_host_live_at)} — login lewat alamat rahasia sudah ditutup di semua alamat.
+              <button type="button" onClick={() => reopen.mutate()} disabled={reopen.isPending} className="rounded border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold text-amber-800 transition-[background-color] duration-150 hover:bg-amber-50" data-testid="staff-access-reopen-button">Buka lagi alamat rahasia (darurat)</button>
+            </span>
+          ) : (
+            <span className="mb-1 block font-semibold text-amber-700" data-testid="staff-access-host-pending">Menunggu kunjungan pertama ke {access.data.staff_host}. Begitu subdomain bisa dibuka, alamat rahasia otomatis ditutup.</span>
+          ))}
           {hostOk ? "Bila diisi: login staf hanya terbuka di subdomain ini (langsung di halaman depannya). Di domain utama dan subdomain lain, halaman login tidak pernah tampil. Alamat pratinjau tetap memakai alamat rahasia di bawah sampai domain aktif." : "Tulis nama domain saja, misal tim.servisrumah.com"}
         </p>
       </div>

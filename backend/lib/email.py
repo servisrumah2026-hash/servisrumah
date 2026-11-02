@@ -191,6 +191,14 @@ async def _compose(request: ServiceRequest, kind: str) -> tuple[str, str]:
                  fee_line,
                  "Pantau status, teknisi yang ditugaskan, dan perkiraan tiba lewat tombol di bawah."]
         return f"Pesanan {request.request_code} diterima — {brand}", _layout(brand, f"Halo {name},", lines, "Lacak pesanan", track_url)
+    if kind == "visit_reminder":
+        who = (f"Teknisi kami, <strong>{escape(request.technician_name)}</strong>, akan datang" if request.technician_name
+               else "Teknisi kami akan datang (nama teknisi dikabarkan begitu ditetapkan)")
+        lines = [f"Mengingatkan jadwal servis <strong>{escape(request.category_name)}</strong> untuk pesanan <strong>{code}</strong> besok.",
+                 f"<strong>Jadwal:</strong> {escape(_slot_text(request))}<br><strong>Alamat:</strong> {escape(request.address)}",
+                 f"{who}. Mohon pastikan ada yang di rumah dan area alat mudah dijangkau.",
+                 "Perlu ganti jadwal? Buka halaman lacak pesanan lewat tombol di bawah."]
+        return f"Besok: kunjungan servis {request.request_code} — {brand}", _layout(brand, f"Halo {name},", lines, "Lihat pesanan", track_url)
     if kind == "balance_reminder":
         due = _rupiah(request.payment.balance_due or 0) if request.payment else _rupiah(0)
         lines = [f"Servis <strong>{escape(request.category_name)}</strong> untuk pesanan <strong>{code}</strong> sudah selesai, namun sisa tagihan <strong>{due}</strong> belum kami terima.",
@@ -207,7 +215,7 @@ async def _compose(request: ServiceRequest, kind: str) -> tuple[str, str]:
 
 
 EMAIL_KINDS = {"receipt_visit": "Kuitansi biaya kunjungan", "receipt_balance": "Kuitansi pelunasan", "proof": "Bukti servis",
-               "order_confirmation": "Konfirmasi pesanan", "balance_reminder": "Pengingat pelunasan"}
+               "order_confirmation": "Konfirmasi pesanan", "balance_reminder": "Pengingat pelunasan", "visit_reminder": "Pengingat jadwal kunjungan"}
 
 
 async def send_customer_document(request_id: str, kind: str) -> EmailLogEntry:

@@ -406,9 +406,18 @@ async def reset_reply_templates() -> ReplyTemplateSet:
     return ReplyTemplateSet(templates=DEFAULT_TEMPLATES)
 
 
+@router.post("/staff-access/reopen-secret", response_model=StaffAccessView)
+async def reopen_secret_path() -> StaffAccessView:
+    """Emergency: subdomain broke → let the secret path work again until the subdomain is visited anew."""
+    await db.settings.update_one({"key": "staff_access"}, {"$set": {"staff_host_live_at": None}})
+    return await staff_access()
+
+
 @router.get("/staff-access", response_model=StaffAccessView)
 async def staff_access() -> StaffAccessView:
-    return StaffAccessView(**(await get_staff_access()).model_dump(), login_url=await login_url())
+    from lib.staff_access import staff_host_live_at
+
+    return StaffAccessView(**(await get_staff_access()).model_dump(), login_url=await login_url(), staff_host_live_at=await staff_host_live_at())
 
 
 @router.put("/staff-access", response_model=StaffAccessView)
@@ -417,7 +426,11 @@ async def update_staff_access(payload: StaffAccess) -> StaffAccessView:
     if path in RESERVED_PATHS:
         raise HTTPException(status_code=400, detail="Alamat itu dipakai halaman lain, pilih yang lain")
     host = payload.staff_host.strip().lower() if payload.staff_host else None
-    await db.settings.update_one({"key": "staff_access"}, {"$set": {"login_path": path, "default_password": payload.default_password, "staff_host": host}}, upsert=True)
+    current = await get_staff_access()
+    fields = {"login_path": path, "default_password": payload.default_password, "staff_host": host}
+    if host != current.staff_host:
+        fields["staff_host_live_at"] = None  # new subdomain must prove itself again before the secret path closes
+    await db.settings.update_one({"key": "staff_access"}, {"$set": fields}, upsert=True)
     return await staff_access()
 
 

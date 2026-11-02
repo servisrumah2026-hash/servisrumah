@@ -22,12 +22,12 @@ export default function StaffLoginGate() {
   const path = useLocation().pathname.replace(/^\/+|\/+$/g, "");
   const gate = useLoginGate(path);
   if (gate.isPending) return <main className="min-h-screen bg-[#F1F5F9]" data-testid="login-gate-loading" />;
-  return gate.data?.allowed ? <TechnicianLogin /> : <Home />;
+  return gate.data?.allowed ? <TechnicianLogin team={gate.data.staff_host ? gate.data : undefined} /> : <Home />;
 }
 
 /** "/": on the staff subdomain it is the staff login; everywhere else the customer home page. */
 export function RootGate() {
   const gate = useLoginGate("");
   if (gate.isPending) return <main className="min-h-screen bg-white" data-testid="root-gate-loading" />;
-  return gate.data?.staff_host && gate.data.allowed ? <TechnicianLogin /> : <Home />;
+  return gate.data?.staff_host && gate.data.allowed ? <TechnicianLogin team={gate.data} /> : <Home />;
 }

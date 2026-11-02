@@ -1024,11 +1024,14 @@ export interface StaffAccess {
 
 export interface StaffAccessView extends StaffAccess {
   login_url: string;
+  staff_host_live_at: string | null;
 }
 
 export interface LoginGate {
   allowed: boolean;
   staff_host: boolean;
+  brand_name: string;
+  logo_url: string | null;
 }
 
 export interface TechnicianProfile {
@@ -1063,7 +1066,7 @@ export interface StaffAlertList {
   unreplied_reviews: number;
 }
 
-export type EmailKind = "receipt_visit" | "receipt_balance" | "proof" | "order_confirmation" | "balance_reminder";
+export type EmailKind = "receipt_visit" | "receipt_balance" | "proof" | "order_confirmation" | "balance_reminder" | "visit_reminder";
 
 export interface EmailLogEntry {
   kind: EmailKind;

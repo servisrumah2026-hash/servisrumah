@@ -117,6 +117,8 @@ async def resend_customer_email(request_id: str, payload: EmailResend) -> EmailL
     if payload.kind == "balance_reminder" and not (current.status == "completed" and current.payment and (current.payment.balance_due or 0) > 0
                                                    and (current.payment.balance is None or current.payment.balance.status != "paid")):
         raise HTTPException(status_code=400, detail="Tidak ada sisa tagihan yang perlu diingatkan")
+    if payload.kind == "visit_reminder" and current.status not in ("pending", "accepted", "assigned"):
+        raise HTTPException(status_code=400, detail="Pengingat jadwal hanya untuk kunjungan yang belum dimulai")
     if payload.kind == "proof" and current.status != "completed":
         raise HTTPException(status_code=400, detail="Bukti servis tersedia setelah servis selesai")
     if payload.kind in ("receipt_visit", "receipt_balance"):

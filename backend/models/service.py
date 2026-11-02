@@ -187,7 +187,7 @@ class CustomerReschedule(BaseModel):
     time_slot: TimeSlot
 
 
-EmailKind = Literal["receipt_visit", "receipt_balance", "proof", "order_confirmation", "balance_reminder"]
+EmailKind = Literal["receipt_visit", "receipt_balance", "proof", "order_confirmation", "balance_reminder", "visit_reminder"]
 
 
 class EmailLogEntry(BaseModel):
@@ -200,7 +200,7 @@ class EmailLogEntry(BaseModel):
 
 
 class EmailResend(BaseModel):
-    kind: Literal["receipt_visit", "receipt_balance", "proof", "order_confirmation", "balance_reminder"]
+    kind: Literal["receipt_visit", "receipt_balance", "proof", "order_confirmation", "balance_reminder", "visit_reminder"]
 
 
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"

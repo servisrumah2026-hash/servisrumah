@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import { formatDateTime, type EmailKind, type EmailLogEntry, type EmailResend, type ServiceRequest } from "@/lib/servis";
 
-const LABEL: Record<EmailKind, string> = { order_confirmation: "Konfirmasi pesanan", receipt_visit: "Kuitansi kunjungan", receipt_balance: "Kuitansi pelunasan", proof: "Bukti servis", balance_reminder: "Pengingat pelunasan" };
+const LABEL: Record<EmailKind, string> = { order_confirmation: "Konfirmasi pesanan", receipt_visit: "Kuitansi kunjungan", receipt_balance: "Kuitansi pelunasan", proof: "Bukti servis", balance_reminder: "Pengingat pelunasan", visit_reminder: "Pengingat jadwal" };
 
 /** Operator: documents emailed to the customer automatically, with a manual re-send per document. */
 export function CustomerEmailCard({ request }: { request: ServiceRequest }) {
@@ -24,6 +24,7 @@ export function CustomerEmailCard({ request }: { request: ServiceRequest }) {
   const balanceUnpaid = request.status === "completed" && (request.payment?.balance_due ?? 0) > 0 && request.payment?.balance?.status !== "paid";
   const available: EmailKind[] = [
     "order_confirmation",
+    ...(["pending", "accepted", "assigned"].includes(request.status) ? (["visit_reminder"] as const) : []),
     ...(request.payment?.visit?.status === "paid" ? (["receipt_visit"] as const) : []),
     ...(request.payment?.balance?.status === "paid" ? (["receipt_balance"] as const) : []),
     ...(request.status === "completed" ? (["proof"] as const) : []),
@@ -33,7 +34,7 @@ export function CustomerEmailCard({ request }: { request: ServiceRequest }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4" data-testid="customer-email-card">
       <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"><Mail className="size-4" />Email ke pelanggan</p>
-      <p className="mt-1 text-sm text-slate-600">Konfirmasi pesanan, kuitansi, bukti servis, dan pengingat pelunasan (maks. 3x) otomatis dikirim ke <span className="font-semibold text-slate-900">{request.email}</span>.</p>
+      <p className="mt-1 text-sm text-slate-600">Konfirmasi pesanan, pengingat jadwal H-1, kuitansi, bukti servis, dan pengingat pelunasan (maks. 3x) otomatis dikirim ke <span className="font-semibold text-slate-900">{request.email}</span>.</p>
       {available.length === 0 ? (
         <p className="mt-2 text-xs text-slate-400" data-testid="customer-email-none">Belum ada dokumen yang bisa dikirim (menunggu pembayaran atau servis selesai).</p>
       ) : (

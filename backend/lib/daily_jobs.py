@@ -1,4 +1,4 @@
-"""Daily 07.00 WIB job: payment reminders to customers (max 3: day 1, 3, 7 after completion) and the owner's summary of yesterday."""
+"""Daily 07.00 WIB job: tomorrow's visit reminders, payment reminders to customers (max 3: day 1, 3, 7 after completion) and the owner's summary of yesterday."""
 
 import logging
 from datetime import datetime, time, timedelta, timezone
@@ -45,6 +45,24 @@ async def send_balance_reminders(now: datetime | None = None) -> int:
         if now - _aware(done[-1]) < timedelta(days=REMINDER_DAYS[already]) - timedelta(hours=2):  # small slack so 07.00 runs aren't missed
             continue
         entry = await send_customer_document(request.id, "balance_reminder")
+        sent += entry.status == "sent"
+    return sent
+
+
+async def send_visit_reminders(now: datetime | None = None) -> int:
+    """Email customers whose visit is tomorrow (WIB) — once per order per visit date."""
+    from lib.email import send_customer_document
+
+    now = now or utcnow()
+    tomorrow = (now.astimezone(JAKARTA).date() + timedelta(days=1)).isoformat()
+    documents = await db.service_requests.find({"preferred_date": tomorrow, "status": {"$in": ["pending", "accepted", "assigned"]},
+                                                "email": {"$nin": ["", None]}}).to_list(1000)
+    sent = 0
+    for document in documents:
+        request = normalise_request(document)
+        if any(e.kind == "visit_reminder" and e.status == "sent" and now - _aware(e.at) < timedelta(hours=36) for e in request.email_log):
+            continue
+        entry = await send_customer_document(request.id, "visit_reminder")
         sent += entry.status == "sent"
     return sent
 
@@ -114,7 +132,8 @@ async def send_owner_summary(day: str | None = None, force: bool = False) -> Own
 async def run_daily(run_id: str) -> None:
     try:
         reminders = await send_balance_reminders()
+        visits = await send_visit_reminders()
         report = await send_owner_summary()
-        await db.cron_runs.update_one({"run_id": run_id}, {"$set": {"finished_at": utcnow(), "reminders": reminders, "report": report.last_status}})
+        await db.cron_runs.update_one({"run_id": run_id}, {"$set": {"finished_at": utcnow(), "reminders": reminders, "visit_reminders": visits, "report": report.last_status}})
     except Exception as exc:
         logger.exception("daily job failed: %s", exc)

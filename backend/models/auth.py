@@ -65,11 +65,14 @@ class StaffAccess(BaseModel):
 
 class StaffAccessView(StaffAccess):
     login_url: str
+    staff_host_live_at: datetime | None = None  # first visit seen on the staff subdomain → secret path closed everywhere
 
 
 class LoginGate(BaseModel):
     allowed: bool
     staff_host: bool = False  # this browser is on the staff subdomain: "/" is the staff login
+    brand_name: str = ""  # only filled on the staff subdomain (team-branded login page)
+    logo_url: str | None = None
 
 
 class TemporaryPassword(BaseModel):

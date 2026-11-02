@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from lib.audit import log_account_event
 from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
-from lib.staff_access import checked_photo_id, gate, get_staff_access, photo_url
+from lib.staff_access import checked_photo_id, gate, mark_staff_host_live, staff_host_live_at, get_staff_access, photo_url
 from models.auth import ChangePassword, LoginGate, LoginRequest, PhotoUpdate, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -80,10 +80,20 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
 
 
 @router.get("/login-gate", response_model=LoginGate)
-async def login_gate(path: str = "", host: str = "") -> LoginGate:
+async def login_gate(request: Request, path: str = "", host: str = "") -> LoginGate:
     """Public: should this host + path show the staff login? See lib.staff_access.gate."""
-    allowed, on_staff = gate(await get_staff_access(), host, path)
-    return LoginGate(allowed=allowed, staff_host=on_staff)
+    access = await get_staff_access()
+    allowed, on_staff = gate(access, host, path, live=await staff_host_live_at() is not None)
+    if not on_staff:
+        return LoginGate(allowed=allowed)
+    real_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower().split(":")[0]
+    if real_host == access.staff_host:  # only a genuine visit through the subdomain (not a spoofed ?host=) closes the secret path
+        await mark_staff_host_live()
+    from lib.business import get_business
+
+    business = await get_business()
+    return LoginGate(allowed=allowed, staff_host=True, brand_name=business.name,
+                     logo_url=f"/api/photos/{business.logo_photo_id}" if business.logo_photo_id else None)
 
 
 @router.put("/me/photo", response_model=UserPublic)
