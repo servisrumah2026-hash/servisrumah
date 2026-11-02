@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Star } from "lucide-react";
 
 import { UserAvatar } from "@/components/UserAvatar";
+import { ReplyBubble } from "@/components/ServiceRating";
 import { apiGet } from "@/lib/api";
 import { formatDate, type ServiceRequest, type TechnicianProfile } from "@/lib/servis";
 
@@ -40,6 +41,7 @@ export function AssignedTechnicianCard({ request }: { request: ServiceRequest })
               <span className="text-[11px] text-slate-400">{review.customer} · {formatDate(review.created_at.slice(0, 10))}</span>
             </div>
             <p className="mt-1 text-slate-700">“{review.review}”</p>
+            {review.reply && <ReplyBubble text={review.reply} at={null} testId={`assigned-technician-review-reply-${index}`} />}
           </li>
         ))}
       </ul>

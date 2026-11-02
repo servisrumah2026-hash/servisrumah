@@ -113,6 +113,9 @@ class ServiceRating(BaseModel):
     stars: int = Field(ge=1, le=5)
     review: str = ""
     created_at: datetime = Field(default_factory=utcnow)
+    reply: str | None = None  # the workshop's public answer
+    reply_by_name: str | None = None
+    replied_at: datetime | None = None
 
 
 class RatingCreate(BaseModel):
@@ -487,6 +490,7 @@ class TechnicianReview(BaseModel):
     review: str
     customer: str  # first name + initial only, e.g. "Siti R."
     created_at: datetime
+    reply: str | None = None
 
 
 class TechnicianProfile(BaseModel):
@@ -497,3 +501,25 @@ class TechnicianProfile(BaseModel):
     avg_rating: float | None
     rating_count: int
     reviews: list[TechnicianReview] = []  # three latest written reviews
+
+
+class RatingReply(BaseModel):
+    reply: str = Field(default="", max_length=1000)  # empty removes the reply
+
+
+class StaffAlert(BaseModel):
+    id: str
+    kind: Literal["account_locked"]
+    title: str
+    message: str
+    user_id: str | None
+    technician_id: str | None
+    role: str | None
+    read: bool
+    still_locked: bool  # False once the lock expired or someone unlocked it
+    created_at: datetime
+
+
+class StaffAlertList(BaseModel):
+    alerts: list[StaffAlert]
+    unread: int

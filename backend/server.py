@@ -29,6 +29,7 @@ from routers.superadmin import router as superadmin_router
 from routers.whatsapp_webhook import router as whatsapp_router
 from routers.routes import router as route_router
 from routers.team import router as team_router
+from routers.staff_alerts import router as staff_alerts_router
 from routers.technician import router as technician_router
 
 # Configure logging
@@ -68,6 +69,7 @@ api_router.include_router(notifications_router)
 api_router.include_router(auth_router)
 api_router.include_router(route_router)
 api_router.include_router(team_router)
+api_router.include_router(staff_alerts_router)
 api_router.include_router(technician_router)
 api_router.include_router(accounts_router)
 api_router.include_router(operator_router)

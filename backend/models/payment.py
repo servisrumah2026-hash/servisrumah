@@ -304,6 +304,7 @@ class OperatorAccount(BaseModel):
     active: bool
     must_change_password: bool
     photo_url: str | None = None
+    locked_until: datetime | None = None
 
 
 class OperatorCreate(BaseModel):

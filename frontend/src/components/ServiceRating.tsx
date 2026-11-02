@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Star } from "lucide-react";
+import { Loader2, MessageSquareReply, Pencil, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { apiErrorMessage, apiPost } from "@/lib/api";
+import { apiErrorMessage, apiPost, apiPut } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { formatDateTime, type RatingCreate, type ServiceRating, type ServiceRequest } from "@/lib/servis";
+import { formatDateTime, type RatingCreate, type RatingReply, type ServiceRating, type ServiceRequest } from "@/lib/servis";
 
 const STAR_LABELS = ["", "Sangat kurang", "Kurang", "Cukup", "Bagus", "Luar biasa"];
 const MAX_REVIEW = 1000;
@@ -35,7 +35,52 @@ export function RatingDisplay({ rating, testIdPrefix }: { rating: ServiceRating;
       <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-slate-700" data-testid={`${testIdPrefix}-rating-comment`}>
         {rating.review || <span className="italic text-slate-400">Tanpa ulasan tertulis.</span>}
       </p>
+      {rating.reply && <ReplyBubble text={rating.reply} at={rating.replied_at} testId={`${testIdPrefix}-rating-reply`} />}
     </div>
+  );
+}
+
+export function ReplyBubble({ text, at, testId }: { text: string; at: string | null; testId: string }) {
+  return (
+    <div className="mt-3 rounded-lg border-l-2 border-[#0F52BA] bg-white/80 px-3 py-2" data-testid={testId}>
+      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F52BA]"><MessageSquareReply className="size-3.5" />Balasan ServisRumah{at && <span className="font-normal normal-case tracking-normal text-slate-400">· {formatDateTime(at)}</span>}</p>
+      <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-700">{text}</p>
+    </div>
+  );
+}
+
+/** Operator: write, edit or remove the public reply to a customer's review. */
+export function RatingReplyForm({ request }: { request: ServiceRequest }) {
+  const queryClient = useQueryClient();
+  const current = request.rating?.reply ?? "";
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(current);
+  const save = useMutation({
+    mutationFn: (reply: string) => apiPut<ServiceRequest>(`/technician/requests/${request.id}/rating-reply`, { reply } satisfies RatingReply),
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries();
+      setEditing(false);
+      toast.success(updated.rating?.reply ? "Balasan disimpan — pelanggan mendapat notifikasi" : "Balasan dihapus");
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Balasan gagal disimpan")),
+  });
+  if (!request.rating) return null;
+  if (!editing) {
+    return (
+      <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => { setText(current); setEditing(true); }} data-testid="rating-reply-open-button">
+        {current ? <Pencil className="size-3.5" /> : <MessageSquareReply className="size-3.5" />}{current ? "Ubah balasan" : "Balas ulasan"}
+      </Button>
+    );
+  }
+  return (
+    <form className="mt-2 space-y-2" onSubmit={(event) => { event.preventDefault(); save.mutate(text.trim()); }} data-testid="rating-reply-form">
+      <Textarea value={text} onChange={(event) => setText(event.target.value.slice(0, MAX_REVIEW))} rows={3} placeholder="Tulis balasan yang sopan; tampil untuk pelanggan dan di kartu teknisi." data-testid="rating-reply-input" />
+      <div className="flex flex-wrap justify-end gap-2">
+        {current && <Button type="button" variant="ghost" size="sm" className="mr-auto text-red-700" disabled={save.isPending} onClick={() => save.mutate("")} data-testid="rating-reply-delete-button">Hapus balasan</Button>}
+        <Button type="button" variant="outline" size="sm" onClick={() => setEditing(false)} data-testid="rating-reply-cancel-button">Batal</Button>
+        <Button type="submit" size="sm" disabled={save.isPending || text.trim().length < 2} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="rating-reply-submit-button">{save.isPending && <Loader2 className="size-3.5 animate-spin" />}Kirim balasan</Button>
+      </div>
+    </form>
   );
 }
 

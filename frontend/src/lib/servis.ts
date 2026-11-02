@@ -69,6 +69,7 @@ export interface TechnicianReview {
   review: string;
   customer: string;
   created_at: string;
+  reply: string | null;
 }
 
 export interface PerformanceReport {
@@ -405,6 +406,7 @@ export interface OperatorAccount {
   active: boolean;
   must_change_password: boolean;
   photo_url: string | null;
+  locked_until: string | null;
 }
 
 export interface OperatorCreate {
@@ -434,6 +436,9 @@ export interface ServiceRating {
   stars: number;
   review: string;
   created_at: string;
+  reply: string | null;
+  reply_by_name: string | null;
+  replied_at: string | null;
 }
 
 export interface ComplaintFollowUp {
@@ -1029,4 +1034,26 @@ export interface TechnicianProfile {
   avg_rating: number | null;
   rating_count: number;
   reviews: TechnicianReview[];
+}
+
+export interface RatingReply {
+  reply: string;
+}
+
+export interface StaffAlert {
+  id: string;
+  kind: "account_locked";
+  title: string;
+  message: string;
+  user_id: string | null;
+  technician_id: string | null;
+  role: string | null;
+  read: boolean;
+  still_locked: boolean;
+  created_at: string;
+}
+
+export interface StaffAlertList {
+  alerts: StaffAlert[];
+  unread: number;
 }

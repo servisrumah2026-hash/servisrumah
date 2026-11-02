@@ -46,6 +46,10 @@ async def login(payload: LoginRequest, response: Response) -> UserPublic:
         failures = (attempt.get("failures", 0) if failures_fresh(attempt, now) else 0) + 1
         if failures >= MAX_FAILURES:
             await db.login_attempts.update_one({"email": email}, {"$set": {"failures": 0, "locked_until": now + LOCK_DURATION, "last_failed_at": now}}, upsert=True)
+            if user is not None:
+                from lib.staff_alerts import alert_account_locked
+
+                await alert_account_locked(user, now + LOCK_DURATION)
             raise HTTPException(status_code=429, detail=f"Terlalu banyak salah sandi. Akun dikunci {int(LOCK_DURATION.total_seconds() // 60)} menit.")
         await db.login_attempts.update_one({"email": email}, {"$set": {"failures": failures, "locked_until": None, "last_failed_at": now}}, upsert=True)
         left = MAX_FAILURES - failures

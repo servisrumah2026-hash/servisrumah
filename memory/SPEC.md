@@ -142,3 +142,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Panel staf: tombol "Keluar" terlihat langsung di header (`header-logout-button`), selain di menu akun.
 - Buka kunci manual: `TechnicianAccount.locked_until` (dari login_attempts). Operator `POST /api/operator/accounts/technicians/{technician_id}/unlock` menghapus kunci & hitungan salah sandi, dicatat di riwayat akun (aksi `unlocked`). UI: kotak kuning "Login terkunci sampai …" + tombol "Buka kunci" di kartu akun teknisi.
 - Ulasan di kartu lacak: TechnicianProfile.reviews = 3 ulasan tertulis terbaru (bintang, teks, nama depan + inisial pelanggan, tanggal).
+
+## Peringatan akun terkunci, buka kunci operator, balasan ulasan
+- `staff_alerts` (lib/staff_alerts.py): saat akun terkunci (5x salah sandi) dibuat alert `account_locked`. Teknisi → audiens operator (operator + super admin melihat); operator/super admin → audiens superadmin. `GET /api/staff-alerts` (operator/superadmin; 14 hari, `read`, `still_locked`), `POST /api/staff-alerts/read-all`. UI: lonceng di header (StaffAlertsBell, polling 20 dtk, toast untuk alert baru, tombol "Buka kunci" bila masih terkunci; dibaca saat panel ditutup).
+- Super admin: `OperatorAccount.locked_until` + `POST /api/superadmin/operators/{user_id}/unlock` (operator & super admin). Kotak "Terkunci sampai…" + "Buka kunci" di daftar operator.
+- Balasan ulasan: `ServiceRating.reply/reply_by_name/replied_at`; `PUT /api/technician/requests/{id}/rating-reply` {reply} (operator; kosong = hapus; balasan pertama → notifikasi pelanggan). Tampil di RatingDisplay (pelanggan, hasil bagikan, panel staf) dan di ulasan kartu teknisi (`TechnicianReview.reply`). Form "Balas ulasan" di detail pesanan panel operator.

@@ -14,6 +14,7 @@ from lib.auth import hash_password, require_superadmin
 from lib.db import db
 from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refund
 from lib.service_requests import find_request_or_404, normalise_request, notify
+from lib.staff_alerts import lock_map
 from lib.staff_access import RESERVED_PATHS, get_staff_access, login_url, photo_url
 from models.auth import StaffAccess, StaffAccessView, TemporaryPassword
 from models.service import ServiceRequest
@@ -357,6 +358,16 @@ def _operator(user: dict) -> OperatorAccount:
                            active=user.get("active", True), must_change_password=bool(user.get("must_change_password")), photo_url=photo_url(user))
 
 
+@router.post("/operators/{user_id}/unlock", response_model=OperatorAccount)
+async def unlock_operator(user_id: str) -> OperatorAccount:
+    """Lift an operator's (or another super admin's) 10-minute login block early."""
+    user = await db.users.find_one({"id": user_id, "role": {"$in": ["operator", "superadmin"]}})
+    if user is None:
+        raise HTTPException(status_code=404, detail="Akun operator tidak ditemukan")
+    await db.login_attempts.delete_one({"email": user["email"]})
+    return _operator(user)
+
+
 @router.get("/staff-access", response_model=StaffAccessView)
 async def staff_access() -> StaffAccessView:
     return StaffAccessView(**(await get_staff_access()).model_dump(), login_url=await login_url())
@@ -374,7 +385,8 @@ async def update_staff_access(payload: StaffAccess) -> StaffAccessView:
 @router.get("/operators", response_model=list[OperatorAccount])
 async def list_operators() -> list[OperatorAccount]:
     users = await db.users.find({"role": {"$in": ["operator", "superadmin"]}}).sort("name", 1).to_list(200)
-    return [_operator(user) for user in users]
+    locks = await lock_map([user["email"] for user in users])
+    return [_operator(user).model_copy(update={"locked_until": locks.get(user["email"])}) for user in users]
 
 
 @router.post("/operators", response_model=OperatorAccount)

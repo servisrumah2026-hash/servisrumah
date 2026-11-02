@@ -12,6 +12,7 @@ from lib.geocode import DISABLED_MESSAGE, geocode
 from lib.db import db
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify, verify_signature
 from models.service import (
+    RatingReply,
     ACTIVE_STATUSES,
     AFTER_PHOTO_STATUSES,
     AfterPhotosUpdate,
@@ -84,6 +85,22 @@ async def get_summary(user: dict = Depends(get_current_user)) -> DashboardSummar
         cancelled=await collection.count_documents({**scope, "status": "cancelled"}),
         total=await collection.count_documents(scope),
     )
+
+
+@router.put("/requests/{request_id}/rating-reply", response_model=ServiceRequest)
+async def reply_to_rating(request_id: str, payload: RatingReply, user: dict = Depends(require_operator)) -> ServiceRequest:
+    """Public answer to a customer's review; shown to the customer and on the technician card. Empty text removes it."""
+    current = await find_request_or_404(request_id)
+    if current.rating is None:
+        raise HTTPException(status_code=400, detail="Pesanan ini belum punya ulasan")
+    text = payload.reply.strip()
+    first_reply = not current.rating.reply
+    fields = {"rating.reply": text or None, "rating.reply_by_name": user["name"] if text else None, "rating.replied_at": utcnow() if text else None}
+    await db.service_requests.update_one({"id": request_id}, {"$set": fields})
+    updated = await find_request_or_404(request_id)
+    if text and first_reply:
+        await notify(updated, "Ulasan Anda dibalas", f"ServisRumah membalas ulasan Anda untuk {updated.request_code}: “{text[:120]}”")
+    return updated
 
 
 @router.get("/ratings", response_model=RatingsOverview, dependencies=[Operator])

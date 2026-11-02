@@ -1,7 +1,7 @@
 import { UserAvatar } from "@/components/UserAvatar";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, FileSpreadsheet, FlaskConical, Gift, Target, Ticket, Undo2, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { Banknote, FileSpreadsheet, FlaskConical, Gift, Target, Ticket, Undo2, KeyRound, Lock, LockOpen, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
 import { PromoReportCard, WinbackWhatsAppPanel } from "@/components/PromoInsights";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -382,6 +382,11 @@ export function OperatorsPanel() {
     onSuccess: (account) => { refresh(); toast.success(account.active ? "Akun diaktifkan" : "Akun dinonaktifkan"); },
     onError: onError("Status akun gagal diubah"),
   });
+  const unlock = useMutation({
+    mutationFn: (id: string) => apiPost<OperatorAccount>(`/superadmin/operators/${id}/unlock`),
+    onSuccess: (account) => { refresh(); toast.success(`Kunci login ${account.name} dibuka`); },
+    onError: onError("Kunci gagal dibuka"),
+  });
   const valid = form.name.trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim()) && (form.password === "" || form.password.length >= 8);
 
   return (
@@ -398,6 +403,12 @@ export function OperatorsPanel() {
               <div className="min-w-0">
               <p className="font-semibold text-slate-900">{account.name} <span className={`ml-1 rounded px-1.5 py-0.5 text-[11px] font-bold ${account.role === "superadmin" ? "bg-violet-100 text-violet-800" : "bg-blue-50 text-[#0F52BA]"}`}>{account.role === "superadmin" ? "Super admin" : "Operator"}</span>{!account.active && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-800">Nonaktif</span>}</p>
               <p className="text-xs text-slate-500">{account.email}{account.must_change_password ? " · wajib ganti sandi" : ""}</p>
+              {account.locked_until && new Date(account.locked_until) > new Date() && (
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-800" data-testid={`operator-locked-${account.id}`}>
+                  <Lock className="size-3.5" />Terkunci sampai {new Date(account.locked_until).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                  <Button type="button" size="sm" disabled={unlock.isPending} onClick={() => unlock.mutate(account.id)} className="h-6 bg-amber-600 px-2 text-white hover:bg-amber-700" data-testid={`operator-unlock-${account.id}`}><LockOpen className="size-3" />Buka kunci</Button>
+                </p>
+              )}
               </div>
             </div>
             {account.role === "operator" && (

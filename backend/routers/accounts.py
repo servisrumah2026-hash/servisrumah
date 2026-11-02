@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from lib.audit import log_account_event
 from lib.auth import hash_password, require_operator
 from lib.db import db
+from lib.staff_alerts import lock_map
 from lib.staff_access import checked_photo_id, get_staff_access, login_url, photo_url
 from models.auth import AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES
@@ -20,9 +21,7 @@ async def _accounts() -> list[TechnicianAccount]:
     roster = await db.technicians.find().sort("name", 1).to_list(200)
     users = await db.users.find({"role": "technician"}).to_list(500)
     by_tech = {user.get("technician_id"): user for user in users}
-    now = datetime.now(timezone.utc)
-    locks = {d["email"]: d["locked_until"].replace(tzinfo=timezone.utc) async for d in db.login_attempts.find({"locked_until": {"$ne": None}})}
-    locks = {email: until for email, until in locks.items() if until > now}
+    locks = await lock_map([user["email"] for user in users])
     return [
         TechnicianAccount(
             technician_id=tech["id"],
