@@ -23,7 +23,7 @@ function longDate(iso: string) {
   return new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 }
 
-export function TechnicianCalendar({ technicians, onOpen }: { technicians: Technician[]; onOpen: (id: string) => void }) {
+export function TechnicianCalendar({ technicians, onOpen, canManage }: { technicians: Technician[]; onOpen: (id: string) => void; canManage: boolean }) {
   const [date, setDate] = useState<string | null>(null);
   const [techFilter, setTechFilter] = useState("all");
   const [moving, setMoving] = useState<ServiceRequest | null>(null);
@@ -54,22 +54,22 @@ export function TechnicianCalendar({ technicians, onOpen }: { technicians: Techn
             <CalendarDays className="size-4 text-slate-400" />
             <input type="date" value={current ?? ""} onChange={(event) => event.target.value && setDate(event.target.value)} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="calendar-date-input" />
           </label>
-          <select value={techFilter} onChange={(event) => setTechFilter(event.target.value)} className="h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="calendar-technician-filter">
+          {canManage && <select value={techFilter} onChange={(event) => setTechFilter(event.target.value)} className="h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="calendar-technician-filter">
             <option value="all">Semua teknisi</option>
             {technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name}</option>)}
             <option value={UNASSIGNED}>Belum ditugaskan</option>
-          </select>
+          </select>}
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1" data-testid="calendar-workload">
+      {canManage && <div className="flex gap-2 overflow-x-auto pb-1" data-testid="calendar-workload">
         {technicians.map((technician) => (
           <button key={technician.id} type="button" onClick={() => setTechFilter(techFilter === technician.id ? "all" : technician.id)} className={cn("flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,border-color,color] duration-150", techFilter === technician.id ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")} data-testid={`calendar-workload-${technician.id}`}>
             <Wrench className="size-3.5" />{technician.name}<span className={cn("rounded px-1.5 py-0.5", techFilter === technician.id ? "bg-white/20" : "bg-slate-100")} data-testid={`calendar-workload-${technician.id}-count`}>{loadFor(technician.id)}</span>
           </button>
         ))}
         <span className="flex shrink-0 items-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800" data-testid="calendar-workload-unassigned">Belum ditugaskan · {loadFor(null)}</span>
-      </div>
+      </div>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {SLOTS.map((slot) => {
@@ -81,7 +81,7 @@ export function TechnicianCalendar({ technicians, onOpen }: { technicians: Techn
                 <span className="rounded-md bg-white px-2 py-0.5 text-xs font-bold text-slate-500 shadow-sm" data-testid={`calendar-slot-${slot}-count`}>{items.length}</span>
               </div>
               <div className="space-y-2.5">
-                {items.map((request) => <CalendarEvent key={request.id} request={request} onOpen={onOpen} onMove={setMoving} />)}
+                {items.map((request) => <CalendarEvent key={request.id} request={request} onOpen={onOpen} onMove={canManage ? setMoving : undefined} />)}
                 {items.length === 0 && (
                   <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400" data-testid={`calendar-slot-${slot}-empty`}>
                     {calendar.isLoading ? "Memuat..." : calendar.isError ? "Jadwal belum bisa dimuat" : "Tidak ada kunjungan"}
@@ -97,8 +97,8 @@ export function TechnicianCalendar({ technicians, onOpen }: { technicians: Techn
   );
 }
 
-function CalendarEvent({ request, onOpen, onMove }: { request: ServiceRequest; onOpen: (id: string) => void; onMove: (request: ServiceRequest) => void }) {
-  const movable = !CLOSED_STATUSES.includes(request.status);
+function CalendarEvent({ request, onOpen, onMove }: { request: ServiceRequest; onOpen: (id: string) => void; onMove?: (request: ServiceRequest) => void }) {
+  const movable = onMove !== undefined && !CLOSED_STATUSES.includes(request.status);
   return (
     <div className="rounded-lg border border-slate-200 bg-white shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md" data-testid={`calendar-event-card-${request.id}`}>
       <button type="button" onClick={() => onOpen(request.id)} className="w-full p-3 pb-2 text-left" data-testid={`calendar-event-open-${request.id}`}>
@@ -115,7 +115,7 @@ function CalendarEvent({ request, onOpen, onMove }: { request: ServiceRequest; o
           <Wrench className="size-3.5 shrink-0" />{request.technician_name ?? "Belum ditugaskan"}
         </p>
         {movable && (
-          <button type="button" onClick={() => onMove(request)} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-600 transition-[background-color,color] duration-150 hover:bg-blue-50 hover:text-[#0F52BA]" data-testid={`calendar-event-move-${request.id}`}>
+          <button type="button" onClick={() => onMove?.(request)} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-600 transition-[background-color,color] duration-150 hover:bg-blue-50 hover:text-[#0F52BA]" data-testid={`calendar-event-move-${request.id}`}>
             Geser<MoveRight className="size-3.5" />
           </button>
         )}

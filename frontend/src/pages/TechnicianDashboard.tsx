@@ -13,6 +13,7 @@ import {
   NotebookPen,
   Phone,
   RefreshCw,
+  UsersRound,
   Search,
   UserRound,
   Wrench,
@@ -21,7 +22,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { AccountsPanel } from "@/components/AccountsPanel";
 import { AfterPhotosManager } from "@/components/AfterPhotosManager";
+import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, StarRow } from "@/components/ServiceRating";
@@ -61,6 +64,8 @@ const FILTERS: { value: QueueFilter; label: string }[] = [
 
 // Field statuses an operator can set by hand; "pending" is the creation state only.
 const MANUAL_STATUSES: RequestStatus[] = ["accepted", "on_the_way", "in_progress", "completed", "cancelled"];
+// Field technicians may only move their own job forward on site.
+const FIELD_STATUSES: RequestStatus[] = ["on_the_way", "in_progress", "completed"];
 
 const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: string }>> = {
   assigned: { status: "on_the_way", label: "Tandai teknisi berangkat" },
@@ -93,7 +98,7 @@ function SummaryCard({ label, value, icon: Icon, tone, testId }: { label: string
   );
 }
 
-function RequestDetailPanel({ requestId, technicians }: { requestId: string; technicians: Technician[] }) {
+function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId: string; technicians: Technician[]; isOperator: boolean }) {
   const invalidate = useInvalidateQueue();
   const detail = useQuery({
     queryKey: ["technician-request", requestId],
@@ -184,6 +189,7 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
           <div>
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Penilaian pelanggan</p>
             {request.rating ? <RatingDisplay rating={request.rating} testIdPrefix="technician-detail" /> : <p className="text-sm text-slate-400" data-testid="technician-detail-no-rating">Pelanggan belum memberi penilaian.</p>}
+            {isOperator && request.rating && request.rating.stars <= 2 && <div className="mt-3"><ComplaintFollowUpCard key={request.id} request={request} /></div>}
           </div>
         )}
 
@@ -193,11 +199,12 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
             <p className="text-sm text-slate-500" data-testid="technician-actions-closed">Permintaan sudah ditutup — tidak ada tindakan lanjutan.</p>
           ) : (
             <>
-              {request.status === "pending" && (
+              {isOperator && request.status === "pending" && (
                 <Button type="button" onClick={() => accept.mutate()} disabled={busy} className="h-10 w-full bg-[#059669] hover:bg-[#047857]" data-testid="technician-accept-button">
                   <CheckCircle2 className="size-4" /> Terima permintaan
                 </Button>
               )}
+              {isOperator ? (
               <div>
                 <label htmlFor="assignee-select" className="text-sm font-semibold text-slate-700">Teknisi bertugas</label>
                 <p className="text-xs text-slate-500" data-testid="technician-current-assignee">Saat ini: {request.technician_name ?? "belum ada"}</p>
@@ -209,6 +216,9 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
                   <Button type="button" onClick={() => assign.mutate(assignee)} disabled={!assignee || busy} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-assign-button">Tetapkan</Button>
                 </div>
               </div>
+              ) : (
+                <p className="text-xs text-slate-500" data-testid="technician-field-hint">Penugasan dan jadwal diatur operator. Anda dapat memperbarui progres pekerjaan dan foto hasil.</p>
+              )}
               {next && (
                 <Button type="button" onClick={() => changeStatus.mutate(next.status)} disabled={busy} className="h-10 w-full bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-next-status-button">
                   {next.label}
@@ -219,7 +229,7 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
                 <div className="mt-2 flex gap-2">
                   <select id="manual-status-select" value={manualStatus} onChange={(event) => setManualStatus(event.target.value as RequestStatus | "")} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="technician-status-select">
                     <option value="">Pilih status...</option>
-                    {MANUAL_STATUSES.filter((status) => status !== request.status).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
+                    {(isOperator ? MANUAL_STATUSES : FIELD_STATUSES).filter((status) => status !== request.status).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
                   </select>
                   <Button type="button" variant="outline" onClick={() => manualStatus && changeStatus.mutate(manualStatus)} disabled={!manualStatus || busy} className="h-10" data-testid="technician-status-update-button">Perbarui</Button>
                 </div>
@@ -240,7 +250,7 @@ function RequestDetailPanel({ requestId, technicians }: { requestId: string; tec
 export default function TechnicianDashboard() {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<"queue" | "calendar">("queue");
+  const [view, setView] = useState<"queue" | "calendar" | "accounts">("queue");
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
@@ -251,6 +261,7 @@ export default function TechnicianDashboard() {
   const me = useQuery({ queryKey: ["auth", "me"], queryFn: () => apiGet<TechnicianUser>("/auth/me"), retry: false });
   const authed = Boolean(me.data) && !me.isError;
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
+  const isOperator = me.data?.role === "operator";
 
   const requests = useQuery({
     queryKey: ["technician-requests", filter, term, lowOnly],
@@ -290,7 +301,7 @@ export default function TechnicianDashboard() {
               <span className="flex size-9 items-center justify-center rounded-xl bg-[#0F52BA] text-white"><Wrench className="size-5" /></span>
               <span className="hidden font-heading text-lg font-bold sm:inline">Servis<span className="text-[#0F52BA]">Rumah</span></span>
             </Link>
-            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">Panel teknisi</span>
+            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">{me.data ? (isOperator ? "Operator" : "Teknisi") : "Panel teknisi"}</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm font-semibold text-slate-600 sm:inline" data-testid="technician-user-name">{me.data?.name ?? ""}</span>
@@ -302,8 +313,8 @@ export default function TechnicianDashboard() {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">Operasional hari ini</p>
-            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "queue" ? "Antrean servis" : "Kalender teknisi"}</h1>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">{isOperator || !me.data ? "Operasional hari ini" : `Halo, ${me.data.name}`}</p>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "accounts" ? "Akun teknisi" : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
           </div>
           <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
         </div>
@@ -316,18 +327,20 @@ export default function TechnicianDashboard() {
         </div>
 
         <div className="mt-6 flex w-fit items-center gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
-          {([["queue", "Antrean", ClipboardList], ["calendar", "Kalender", CalendarDays]] as const).map(([value, label, Icon]) => (
+          {([["queue", "Antrean", ClipboardList], ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
             <button key={value} type="button" onClick={() => setView(value)} className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-[background-color,color] duration-150", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
               <Icon className="size-4" />{label}
             </button>
           ))}
         </div>
 
-        {view === "calendar" ? (
-          <div className="mt-5"><TechnicianCalendar technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+        {view === "accounts" && isOperator ? (
+          <div className="mt-5"><AccountsPanel /></div>
+        ) : view === "calendar" ? (
+          <div className="mt-5"><TechnicianCalendar technicians={technicians.data ?? []} onOpen={selectRequest} canManage={isOperator} /></div>
         ) : (
         <>
-        <RatingsRecap lowOnly={lowOnly} onToggleLow={() => setLowOnly((value) => !value)} />
+        {isOperator && <RatingsRecap lowOnly={lowOnly} onToggleLow={() => setLowOnly((value) => !value)} />}
 
         <div className="relative mt-5" data-testid="technician-queue-search">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -352,9 +365,9 @@ export default function TechnicianDashboard() {
               {item.label}
             </button>
           ))}
-          <button type="button" onClick={() => setLowOnly((value) => !value)} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", lowOnly ? "border-[#991B1B] bg-[#991B1B] text-white" : "border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2]")} data-testid="technician-filter-low-rating-button">
+          {isOperator && <button type="button" onClick={() => setLowOnly((value) => !value)} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", lowOnly ? "border-[#991B1B] bg-[#991B1B] text-white" : "border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2]")} data-testid="technician-filter-low-rating-button">
             Rating 1–2★
-          </button>
+          </button>}
         </div>
 
         <p className="mt-3 text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
@@ -378,6 +391,11 @@ export default function TechnicianDashboard() {
                   {request.technician_name && <span className="flex items-center gap-1.5" data-testid={`queue-technician-${request.id}`}><Wrench className="size-3.5" />{request.technician_name}</span>}
                   {request.photo_ids.length > 0 && <span className="flex items-center gap-1.5" data-testid={`queue-photos-${request.id}`}><ImageIcon className="size-3.5" />{request.photo_ids.length}</span>}
                   {request.rating && <span className="flex items-center gap-1.5" data-testid={`queue-rating-${request.id}`}><StarRow value={request.rating.stars} testId={`queue-rating-stars-${request.id}`} size="size-3" /></span>}
+                  {isOperator && request.rating && request.rating.stars <= 2 && (
+                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold", request.complaint_followup ? "bg-[#D1FAE5] text-[#065F46]" : "bg-[#FEE2E2] text-[#991B1B]")} data-testid={`queue-followup-${request.id}`}>
+                      {request.complaint_followup ? "Sudah ditindaklanjuti" : "Perlu tindak lanjut"}
+                    </span>
+                  )}
                 </div>
               </button>
             ))}
@@ -392,7 +410,7 @@ export default function TechnicianDashboard() {
 
           <div id="technician-detail-anchor" className="min-w-0 scroll-mt-20 lg:sticky lg:top-24">
             {selectedId ? (
-              <RequestDetailPanel key={selectedId} requestId={selectedId} technicians={technicians.data ?? []} />
+              <RequestDetailPanel key={selectedId} requestId={selectedId} technicians={technicians.data ?? []} isOperator={isOperator} />
             ) : (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center" data-testid="technician-detail-placeholder">
                 <p className="font-heading font-bold text-slate-800">Pilih permintaan dari antrean</p>

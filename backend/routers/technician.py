@@ -2,7 +2,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from lib.auth import get_current_technician
+from lib.auth import get_current_user, require_operator, scope_filter
 from lib.dates import today_iso
 from lib.db import db
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify
@@ -10,6 +10,8 @@ from models.service import (
     ACTIVE_STATUSES,
     AFTER_PHOTO_STATUSES,
     AfterPhotosUpdate,
+    ComplaintFollowUp,
+    FollowUpCreate,
     CalendarDay,
     CLOSED_STATUSES,
     RatingsOverview,
@@ -25,22 +27,33 @@ from models.service import (
     utcnow,
 )
 
-router = APIRouter(prefix="/technician", tags=["technician"], dependencies=[Depends(get_current_technician)])
+router = APIRouter(prefix="/technician", tags=["technician"], dependencies=[Depends(get_current_user)])
+Operator = Depends(require_operator)
+FIELD_STATUSES = {"on_the_way", "in_progress", "completed"}
+
+
+async def find_scoped_or_404(request_id: str, user: dict) -> ServiceRequest:
+    """Technicians may only open requests assigned to them; others look like they don't exist."""
+    current = await find_request_or_404(request_id)
+    if user["role"] != "operator" and current.technician_id != user.get("technician_id"):
+        raise HTTPException(status_code=404, detail="Permintaan servis tidak ditemukan")
+    return current
 
 
 @router.get("/summary", response_model=DashboardSummary)
-async def get_summary() -> DashboardSummary:
+async def get_summary(user: dict = Depends(get_current_user)) -> DashboardSummary:
     collection = db.service_requests
+    scope = scope_filter(user)
     return DashboardSummary(
-        pending=await collection.count_documents({"status": "pending"}),
-        active=await collection.count_documents({"status": {"$in": ACTIVE_STATUSES}}),
-        completed=await collection.count_documents({"status": "completed"}),
-        cancelled=await collection.count_documents({"status": "cancelled"}),
-        total=await collection.count_documents({}),
+        pending=await collection.count_documents({**scope, "status": "pending"}),
+        active=await collection.count_documents({**scope, "status": {"$in": ACTIVE_STATUSES}}),
+        completed=await collection.count_documents({**scope, "status": "completed"}),
+        cancelled=await collection.count_documents({**scope, "status": "cancelled"}),
+        total=await collection.count_documents(scope),
     )
 
 
-@router.get("/ratings", response_model=RatingsOverview)
+@router.get("/ratings", response_model=RatingsOverview, dependencies=[Operator])
 async def get_ratings_overview() -> RatingsOverview:
     rows = await db.service_requests.aggregate([
         {"$match": {"rating.stars": {"$gte": 1}}},
@@ -50,6 +63,9 @@ async def get_ratings_overview() -> RatingsOverview:
             "sum": {"$sum": "$rating.stars"},
             "count": {"$sum": 1},
             "low": {"$sum": {"$cond": [{"$lte": ["$rating.stars", 2]}, 1, 0]}},
+            "low_open": {"$sum": {"$cond": [
+                {"$and": [{"$lte": ["$rating.stars", 2]}, {"$not": [{"$ifNull": ["$complaint_followup", False]}]}]}, 1, 0,
+            ]}},
         }},
     ]).to_list(200)
     by_id = {row["_id"]: row for row in rows}
@@ -70,6 +86,7 @@ async def get_ratings_overview() -> RatingsOverview:
         average=round(sum(row["sum"] for row in rows) / total, 2) if total else None,
         count=total,
         low_count=sum(row["low"] for row in rows),
+        low_open_count=sum(row["low_open"] for row in rows),
         technicians=technicians,
     )
 
@@ -85,8 +102,9 @@ async def get_requests(
     status: str | None = Query(default=None),
     q: str = Query(default="", max_length=100),
     rating: str | None = Query(default=None, pattern="^low$"),
+    user: dict = Depends(get_current_user),
 ) -> list[ServiceRequest]:
-    query: dict = {}
+    query: dict = scope_filter(user)
     if rating == "low":
         query["rating.stars"] = {"$lte": 2}
     term = q.strip()
@@ -106,11 +124,14 @@ async def get_requests(
 
 
 @router.get("/calendar", response_model=CalendarDay)
-async def get_calendar(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> CalendarDay:
+async def get_calendar(
+    date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    user: dict = Depends(get_current_user),
+) -> CalendarDay:
     today = today_iso("Asia/Jakarta")
     day = date or today
     documents = (
-        await db.service_requests.find({"preferred_date": day, "status": {"$ne": "cancelled"}})
+        await db.service_requests.find({**scope_filter(user), "preferred_date": day, "status": {"$ne": "cancelled"}})
         .sort("created_at", 1)
         .to_list(500)
     )
@@ -118,11 +139,11 @@ async def get_calendar(date: str | None = Query(default=None, pattern=r"^\d{4}-\
 
 
 @router.get("/requests/{request_id}", response_model=ServiceRequest)
-async def get_request(request_id: str) -> ServiceRequest:
-    return await find_request_or_404(request_id)
+async def get_request(request_id: str, user: dict = Depends(get_current_user)) -> ServiceRequest:
+    return await find_scoped_or_404(request_id, user)
 
 
-@router.post("/requests/{request_id}/accept", response_model=ServiceRequest)
+@router.post("/requests/{request_id}/accept", response_model=ServiceRequest, dependencies=[Operator])
 async def accept_request(request_id: str) -> ServiceRequest:
     current = await find_request_or_404(request_id)
     if current.status != "pending":
@@ -130,7 +151,7 @@ async def accept_request(request_id: str) -> ServiceRequest:
     return await apply_status(current, "accepted", note="Permintaan diterima operator")
 
 
-@router.post("/requests/{request_id}/assign", response_model=ServiceRequest)
+@router.post("/requests/{request_id}/assign", response_model=ServiceRequest, dependencies=[Operator])
 async def assign_technician(request_id: str, payload: AssignTechnician) -> ServiceRequest:
     current = await find_request_or_404(request_id)
     technician = await db.technicians.find_one({"id": payload.technician_id})
@@ -147,8 +168,10 @@ async def assign_technician(request_id: str, payload: AssignTechnician) -> Servi
 
 
 @router.post("/requests/{request_id}/status", response_model=ServiceRequest)
-async def update_status(request_id: str, payload: StatusUpdate) -> ServiceRequest:
-    current = await find_request_or_404(request_id)
+async def update_status(request_id: str, payload: StatusUpdate, user: dict = Depends(get_current_user)) -> ServiceRequest:
+    current = await find_scoped_or_404(request_id, user)
+    if user["role"] != "operator" and payload.status not in FIELD_STATUSES:
+        raise HTTPException(status_code=403, detail="Teknisi hanya bisa memperbarui status perjalanan, pengerjaan, dan selesai")
     if payload.status == "pending":
         raise HTTPException(status_code=400, detail="Status tidak bisa dikembalikan ke menunggu konfirmasi")
     if payload.status == current.status:
@@ -159,8 +182,10 @@ async def update_status(request_id: str, payload: StatusUpdate) -> ServiceReques
 
 
 @router.put("/requests/{request_id}/after-photos", response_model=ServiceRequest)
-async def set_after_photos(request_id: str, payload: AfterPhotosUpdate) -> ServiceRequest:
-    current = await find_request_or_404(request_id)
+async def set_after_photos(
+    request_id: str, payload: AfterPhotosUpdate, user: dict = Depends(get_current_user)
+) -> ServiceRequest:
+    current = await find_scoped_or_404(request_id, user)
     if current.status not in AFTER_PHOTO_STATUSES:
         raise HTTPException(status_code=400, detail="Foto sesudah bisa diunggah saat pengerjaan dimulai atau setelah selesai")
     photo_ids = list(dict.fromkeys(payload.photo_ids))
@@ -176,7 +201,7 @@ def _human_date(iso: str) -> str:
     return f"{int(day)} {months[int(month) - 1]} {year}"
 
 
-@router.post("/requests/{request_id}/reschedule", response_model=ServiceRequest)
+@router.post("/requests/{request_id}/reschedule", response_model=ServiceRequest, dependencies=[Operator])
 async def reschedule_request(request_id: str, payload: RescheduleRequest) -> ServiceRequest:
     current = await find_request_or_404(request_id)
     if current.status in CLOSED_STATUSES:
@@ -209,4 +234,16 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
         await db.service_requests.update_one({"id": request_id}, {"$set": {**extra, "updated_at": utcnow()}})
         current = await find_request_or_404(request_id)
         await notify(current, "Teknisi diganti", f"{technician['name']} kini menangani permintaan {current.request_code}.")
+    return await find_request_or_404(request_id)
+
+
+@router.post("/requests/{request_id}/follow-up", response_model=ServiceRequest)
+async def follow_up_complaint(request_id: str, payload: FollowUpCreate, user: dict = Depends(require_operator)) -> ServiceRequest:
+    current = await find_request_or_404(request_id)
+    if current.rating is None or current.rating.stars > 2:
+        raise HTTPException(status_code=400, detail="Tindak lanjut hanya untuk ulasan rating 1–2 bintang")
+    if current.complaint_followup is not None:
+        raise HTTPException(status_code=409, detail="Keluhan ini sudah ditindaklanjuti")
+    followup = ComplaintFollowUp(note=payload.note.strip(), by_name=user["name"])
+    await db.service_requests.update_one({"id": request_id}, {"$set": {"complaint_followup": followup.model_dump()}})
     return await find_request_or_404(request_id)

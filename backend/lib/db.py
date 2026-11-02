@@ -24,6 +24,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("created_at", DESCENDING)], name="created_at_desc"),
         IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
         IndexModel([("preferred_date", ASCENDING), ("time_slot", ASCENDING)], name="date_slot"),
+        IndexModel([("technician_id", ASCENDING), ("created_at", DESCENDING)], name="technician_created"),
         IndexModel([("rating.stars", ASCENDING)], name="rating_stars", sparse=True),
         IndexModel(
             [("share_token", ASCENDING)],
@@ -41,10 +42,12 @@ INDEXES: dict[str, list[IndexModel]] = {
     "users": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("email", ASCENDING)], name="email", unique=True),
+        IndexModel([("role", ASCENDING), ("technician_id", ASCENDING)], name="role_technician"),
     ],
     "sessions": [
         IndexModel([("token", ASCENDING)], name="token", unique=True),
         IndexModel([("expires_at", ASCENDING)], name="expires_ttl", expireAfterSeconds=0),
+        IndexModel([("user_id", ASCENDING)], name="user_id"),
     ],
 }
 

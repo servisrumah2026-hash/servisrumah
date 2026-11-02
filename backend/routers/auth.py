@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_technician, verify_password
+from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, verify_password
 from lib.db import db
 from models.auth import LoginRequest, UserPublic
 
@@ -8,7 +8,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def to_public(user: dict) -> UserPublic:
-    return UserPublic(id=user["id"], email=user["email"], name=user["name"], role=user["role"])
+    return UserPublic(
+        id=user["id"], email=user["email"], name=user["name"], role=user["role"], technician_id=user.get("technician_id")
+    )
 
 
 @router.post("/login", response_model=UserPublic)
@@ -39,5 +41,5 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
 
 
 @router.get("/me", response_model=UserPublic)
-async def me(user: dict = Depends(get_current_technician)) -> UserPublic:
+async def me(user: dict = Depends(get_current_user)) -> UserPublic:
     return to_public(user)

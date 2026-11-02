@@ -33,6 +33,7 @@ export function RatingsRecap({ lowOnly, onToggleLow }: { lowOnly: boolean; onTog
           data-testid="ratings-recap-low-button"
         >
           <AlertTriangle className="size-3.5" />Rating rendah (1–2★) · {data?.low_count ?? 0}
+          {(data?.low_open_count ?? 0) > 0 && <span className={cn("rounded px-1.5 py-0.5", lowOnly ? "bg-white/20" : "bg-white")} data-testid="ratings-recap-low-open">{data?.low_open_count} perlu tindak lanjut</span>}
         </button>
       </div>
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">

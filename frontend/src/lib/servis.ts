@@ -43,6 +43,16 @@ export interface ServiceRating {
   created_at: string;
 }
 
+export interface ComplaintFollowUp {
+  note: string;
+  by_name: string;
+  at: string;
+}
+
+export interface FollowUpCreate {
+  note: string;
+}
+
 export interface RatingCreate {
   stars: number;
   review: string;
@@ -59,6 +69,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   after_photo_ids: string[];
   rating: ServiceRating | null;
   share_token: string | null;
+  complaint_followup: ComplaintFollowUp | null;
   created_at: string;
   updated_at: string;
 }
@@ -128,6 +139,7 @@ export interface RatingsOverview {
   average: number | null;
   count: number;
   low_count: number;
+  low_open_count: number;
   technicians: TechnicianRatingSummary[];
 }
 
@@ -152,11 +164,36 @@ export const shareUrl = (token: string) => `${window.location.origin}/hasil/${to
 export const MAX_AFTER_PHOTOS = 5;
 export const AFTER_PHOTO_STATUSES: RequestStatus[] = ["in_progress", "completed"];
 
+export type Role = "operator" | "technician";
+
 export interface TechnicianUser {
   id: string;
   email: string;
   name: string;
-  role: string;
+  role: Role;
+  technician_id: string | null;
+}
+
+export interface TechnicianAccount {
+  technician_id: string;
+  name: string;
+  phone: string;
+  specialty: string;
+  user_id: string | null;
+  email: string | null;
+}
+
+export interface AccountCreate {
+  name: string;
+  phone: string;
+  specialty: string;
+  email: string;
+  password: string;
+}
+
+export interface TemporaryPassword {
+  email: string;
+  temporary_password: string;
 }
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {

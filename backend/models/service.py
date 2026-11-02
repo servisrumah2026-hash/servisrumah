@@ -66,6 +66,16 @@ class RatingCreate(BaseModel):
     review: str = Field(default="", max_length=1000)
 
 
+class ComplaintFollowUp(BaseModel):
+    note: str
+    by_name: str
+    at: datetime = Field(default_factory=utcnow)
+
+
+class FollowUpCreate(BaseModel):
+    note: str = Field(min_length=3, max_length=1000)
+
+
 class ServiceRequest(ServiceRequestCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
@@ -77,6 +87,7 @@ class ServiceRequest(ServiceRequestCreate):
     after_photo_ids: list[str] = Field(default_factory=list)
     rating: ServiceRating | None = None
     share_token: str | None = None
+    complaint_followup: ComplaintFollowUp | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -163,6 +174,7 @@ class RatingsOverview(BaseModel):
     average: float | None
     count: int
     low_count: int
+    low_open_count: int
     technicians: list[TechnicianRatingSummary]
 
 

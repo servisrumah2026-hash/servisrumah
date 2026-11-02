@@ -61,6 +61,11 @@ CATEGORIES = [
 CATEGORY_BY_ID = {category.id: category for category in CATEGORIES}
 
 
+def public_view(request: ServiceRequest) -> ServiceRequest:
+    """Customer-facing copy: the operator's internal complaint note stays in the operator panel."""
+    return request.model_copy(update={"complaint_followup": None})
+
+
 def parse_ids(raw: str) -> list[str]:
     return [value for value in (part.strip() for part in raw.split(",")) if value][:50]
 
@@ -77,7 +82,7 @@ async def get_service_requests(ids: str = Query(default="")) -> list[ServiceRequ
     if not request_ids:
         return []
     documents = await db.service_requests.find({"id": {"$in": request_ids}}).sort("created_at", -1).to_list(50)
-    return [normalise_request(document) for document in documents]
+    return [public_view(normalise_request(document)) for document in documents]
 
 
 @requests_router.post("", response_model=ServiceRequest)
@@ -103,7 +108,7 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
 
 @requests_router.get("/{request_id}", response_model=ServiceRequest)
 async def get_service_request(request_id: str) -> ServiceRequest:
-    return await find_request_or_404(request_id)
+    return public_view(await find_request_or_404(request_id))
 
 
 @requests_router.post("/{request_id}/rating", response_model=ServiceRequest)
@@ -119,7 +124,7 @@ async def rate_service_request(request_id: str, payload: RatingCreate) -> Servic
     )
     if result.modified_count == 0:
         raise HTTPException(status_code=409, detail="Servis ini sudah dinilai")
-    return await find_request_or_404(request_id)
+    return public_view(await find_request_or_404(request_id))
 
 
 @requests_router.post("/{request_id}/share", response_model=ShareLink)
