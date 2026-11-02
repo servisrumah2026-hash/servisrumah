@@ -98,6 +98,7 @@ STATUS_TEMPLATES = {
     # env override, default name, body variables (must match the approved Utility template order)
     "on_the_way": ("WHATSAPP_TEMPLATE_ON_THE_WAY", "status_on_the_way"),   # {{1}} nama, {{2}} teknisi, {{3}} kode, {{4}} link lacak
     "completed": ("WHATSAPP_TEMPLATE_COMPLETED", "status_completed"),       # {{1}} nama, {{2}} kode, {{3}} link bukti PDF
+    "estimate": ("WHATSAPP_TEMPLATE_ESTIMATE", "estimate_ready"),          # {{1}} nama, {{2}} kode, {{3}} total, {{4}} sisa bayar — isi template: "Balas SETUJU atau TOLAK"
 }
 
 
@@ -121,11 +122,48 @@ async def send_status_update(request_id: str, kind: str) -> None:
         else:
             app_url = os.environ.get("APP_URL", "").rstrip("/")
             first = request.customer_name.split(" ")[0]
-            values = ([first, request.technician_name or "Teknisi kami", request.request_code, f"{app_url}/#tracking-section"] if kind == "on_the_way"
-                      else [first, request.request_code, f"{app_url}/api/service-requests/{request.id}/proof.pdf"])
+            if kind == "on_the_way":
+                values = [first, request.technician_name or "Teknisi kami", request.request_code, f"{app_url}/#tracking-section"]
+            elif kind == "estimate":
+                estimate, payment = request.payment.estimate, request.payment
+                remaining = max(estimate.total - estimate.discount - estimate.promo_discount - payment.visit_fee, 0)
+                values = [first, request.request_code, idr(estimate.total), idr(remaining)]
+            else:
+                values = [first, request.request_code, f"{app_url}/api/service-requests/{request.id}/proof.pdf"]
             async with httpx.AsyncClient(timeout=20) as client:
                 message_id, error = await send_template(client, request.phone, status_template(kind), values)
             entry = WaLogEntry(kind=kind, status="sent" if message_id else "failed", detail=error, message_id=message_id)
         await db.service_requests.update_one({"id": request_id}, {"$push": {"wa_log": entry.model_dump()}})
     except Exception as exc:  # background task: log, never crash the request
         logger.exception("whatsapp status update failed: %s", exc)
+
+
+def idr(value: int) -> str:
+    return "Rp " + f"{value:,}".replace(",", ".")
+
+
+async def send_text(phone: str, text: str) -> str:
+    """Free-form reply — only valid inside the 24h window opened by the customer's own message."""
+    if not whatsapp_configured() or wa_number(phone) is None:
+        return "skipped"
+    url = f"https://graph.facebook.com/{GRAPH_VERSION}/{os.environ['WHATSAPP_PHONE_NUMBER_ID'].strip()}/messages"
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(url, json={"messaging_product": "whatsapp", "to": wa_number(phone), "type": "text", "text": {"body": text}},
+                                         headers={"Authorization": f"Bearer {os.environ['WHATSAPP_ACCESS_TOKEN'].strip()}"})
+        return "sent" if response.is_success else f"failed {response.status_code}"
+    except httpx.HTTPError as exc:
+        logger.error("whatsapp text: %s", exc)
+        return "failed"
+
+
+def spawn(coro) -> None:
+    """Fire-and-forget with a kept reference."""
+    import asyncio
+
+    task = asyncio.create_task(coro)
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+_TASKS: set = set()

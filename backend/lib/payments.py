@@ -173,6 +173,10 @@ async def mark_paid(request_id: str, kind: str, method: str, paid_at: datetime |
     rupiah = "Rp " + f"{amount:,}".replace(",", ".")
     if kind == "visit" and current.status == "awaiting_payment":
         current = await apply_status(current, "pending", note=f"Biaya kunjungan {rupiah} dibayar")
+        from lib.auto_assign import auto_assign
+
+        await auto_assign(current.id)
+        current = await find_request_or_404(current.id)
     label = "biaya kunjungan" if kind == "visit" else "pelunasan"
     via = f" via {method}" if method else ""
     await notify(current, f"Kuitansi {label}", f"Pembayaran {label} {rupiah} untuk {current.request_code} diterima{via}. Unduh kuitansi untuk arsip Anda.",

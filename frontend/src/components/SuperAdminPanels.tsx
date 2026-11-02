@@ -66,6 +66,14 @@ function VisitFeeCard() {
         </div>
       </div>
       <div className="lg:col-span-2">
+        <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Gift className="size-4 text-violet-600" />Tugaskan otomatis</p>
+        <p className="mt-1 text-sm text-slate-500">Begitu biaya kunjungan diterima, sistem langsung menugaskan teknisi dengan skor tertinggi (keahlian, slot kosong, jarak, tingkat selesai). Bila tidak ada yang mencapai skor minimum, pesanan tetap di antrean untuk operator.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <label className="flex h-10 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={current.auto_assign_enabled} onChange={(event) => set({ auto_assign_enabled: event.target.checked })} className="size-4 accent-violet-600" data-testid="auto-assign-enabled-checkbox" />Aktif</label>
+          <div className="space-y-1.5"><Label htmlFor="auto-assign-score-input">Skor minimum (0–100)</Label><Input id="auto-assign-score-input" inputMode="numeric" value={String(current.auto_assign_min_score)} onChange={(event) => set({ auto_assign_min_score: Math.min(num(event.target.value), 100) })} className="h-10 w-28" data-testid="auto-assign-score-input" /></div>
+        </div>
+      </div>
+      <div className="lg:col-span-2">
         <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Ticket className="size-4 text-emerald-600" />Hadiah kangen otomatis</p>
         <p className="mt-1 text-sm text-slate-500">Pelanggan setia yang lama tidak memesan menerima kode promo pribadi (sekali pakai, khusus nomornya) lewat notifikasi aplikasi.</p>
         <div className="mt-2 flex flex-wrap items-end gap-3">

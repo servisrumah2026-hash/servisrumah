@@ -235,6 +235,8 @@ class PaymentSettings(BaseModel):
     winback_days: int = Field(default=60, ge=14, le=365)  # loyal customer idle this long gets a personal code
     winback_percent: int = Field(default=15, ge=1, le=90)
     winback_valid_days: int = Field(default=30, ge=1, le=180)
+    auto_assign_enabled: bool = True  # assign the top suggestion as soon as an order enters the queue
+    auto_assign_min_score: int = Field(default=60, ge=0, le=100)
 
 
 class LoyaltyStatus(BaseModel):

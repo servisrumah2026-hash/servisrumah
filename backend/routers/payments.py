@@ -253,6 +253,9 @@ async def send_estimate(request_id: str, payload: EstimateCreate, user: dict = D
     await db.service_requests.update_one({"id": request_id}, {"$set": {"payment.estimate": estimate.model_dump(), "updated_at": utcnow()}})
     refreshed = await find_request_or_404(request_id)
     revised = payment.estimate is not None
+    from lib.whatsapp import send_status_update, spawn
+
+    spawn(send_status_update(request_id, "estimate"))
     await notify(refreshed, "Rincian biaya diperbarui" if revised else "Rincian biaya dari teknisi",
                  f"Total {rupiah(estimate.total)}"
                  + (f", diskon pelanggan setia {percent}% (−{rupiah(estimate.discount)})" if estimate.discount else "")

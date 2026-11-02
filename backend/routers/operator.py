@@ -14,9 +14,10 @@ from lib.business import get_business
 from lib.db import db
 from lib.service_requests import normalise_request
 from lib.service_requests import apply_status, find_request_or_404
+from lib.performance import performance_report
 from lib.suggest import suggest_technicians
 from models.business import BulkAssign, BulkAssignResult, BulkSlotIssue, BusinessProfile, SlotLoad
-from models.service import TechnicianSuggestion, CLOSED_STATUSES, DEFAULT_MAX_PER_SLOT, STATUS_LABELS, TIME_SLOT_LABELS
+from models.service import PerformanceReport, TechnicianSuggestion, CLOSED_STATUSES, DEFAULT_MAX_PER_SLOT, STATUS_LABELS, TIME_SLOT_LABELS
 
 router = APIRouter(prefix="/operator", tags=["operator"], dependencies=[Depends(require_operator)])
 JAKARTA = ZoneInfo("Asia/Jakarta")
@@ -57,6 +58,11 @@ async def slot_load(
 
 
 BULK_ASSIGNABLE = {"pending", "accepted", "assigned"}
+
+
+@router.get("/technician-performance", response_model=PerformanceReport)
+async def technician_performance(days: int = Query(default=30, ge=7, le=365)) -> PerformanceReport:
+    return await performance_report(days)
 
 
 @router.get("/requests/{request_id}/suggestions", response_model=list[TechnicianSuggestion])

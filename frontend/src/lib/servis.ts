@@ -42,11 +42,31 @@ export interface ServiceRequestCreate {
 }
 
 export interface WaLogEntry {
-  kind: "on_the_way" | "completed";
-  status: "sent" | "failed" | "skipped";
+  kind: "on_the_way" | "completed" | "estimate" | "reply";
+  status: "sent" | "failed" | "skipped" | "received";
   detail: string;
   message_id: string | null;
   at: string;
+}
+
+export interface TechnicianPerformance {
+  technician_id: string;
+  name: string;
+  specialty: string;
+  active: boolean;
+  assigned: number;
+  completed: number;
+  cancelled: number;
+  completion_rate: number | null;
+  avg_travel_minutes: number | null;
+  on_time_rate: number | null;
+  avg_rating: number | null;
+  rating_count: number;
+}
+
+export interface PerformanceReport {
+  days: number;
+  technicians: TechnicianPerformance[];
 }
 
 export interface TechnicianSuggestion {
@@ -320,6 +340,8 @@ export interface PaymentSettings {
   winback_days: number;
   winback_percent: number;
   winback_valid_days: number;
+  auto_assign_enabled: boolean;
+  auto_assign_min_score: number;
 }
 
 export interface PaymentCheckout {
@@ -493,6 +515,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   work_note: string;
   live_eta: LiveEta | null;
   wa_log: WaLogEntry[];
+  auto_assigned_score: number | null;
   payment: PaymentInfo | null;
   created_at: string;
   updated_at: string;

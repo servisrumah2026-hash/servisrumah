@@ -47,8 +47,8 @@ class StatusEvent(BaseModel):
 
 
 class WaLogEntry(BaseModel):
-    kind: Literal["on_the_way", "completed"]
-    status: Literal["sent", "failed", "skipped"]
+    kind: Literal["on_the_way", "completed", "estimate", "reply"]
+    status: Literal["sent", "failed", "skipped", "received"]
     detail: str = ""
     message_id: str | None = None
     at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -65,6 +65,26 @@ class TechnicianSuggestion(BaseModel):
     distance_km: float | None
     distance_from: str  # "posisi langsung", "kunjungan lain hari itu", ""
     reasons: list[str]
+
+
+class TechnicianPerformance(BaseModel):
+    technician_id: str
+    name: str
+    specialty: str
+    active: bool
+    assigned: int
+    completed: int
+    cancelled: int
+    completion_rate: float | None  # completed / (completed + cancelled), None when nothing closed yet
+    avg_travel_minutes: float | None  # on_the_way → in_progress
+    on_time_rate: float | None  # arrived (in_progress) before the end of the booked slot
+    avg_rating: float | None
+    rating_count: int
+
+
+class PerformanceReport(BaseModel):
+    days: int
+    technicians: list[TechnicianPerformance]
 
 
 class GeoPoint(BaseModel):
@@ -188,6 +208,7 @@ class ServiceRequest(ServiceRequestCreate):
     work_note: str = ""
     live_eta: LiveEta | None = None
     wa_log: list["WaLogEntry"] = Field(default_factory=list)
+    auto_assigned_score: int | None = None  # set when the system picked the technician
     payment: PaymentInfo | None = None  # None for free visits (return visits, warranty claims) and legacy orders
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)

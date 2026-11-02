@@ -26,6 +26,7 @@ from routers.services import requests_router, router as services_router, shared_
 from routers.operator import router as operator_router
 from routers.payments import router as payments_router
 from routers.superadmin import router as superadmin_router
+from routers.whatsapp_webhook import router as whatsapp_router
 from routers.routes import router as route_router
 from routers.technician import router as technician_router
 
@@ -70,6 +71,7 @@ api_router.include_router(accounts_router)
 api_router.include_router(operator_router)
 api_router.include_router(payments_router)
 api_router.include_router(superadmin_router)
+api_router.include_router(whatsapp_router)
 
 
 # Define Models

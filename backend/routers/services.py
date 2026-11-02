@@ -143,6 +143,11 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
         status_history=[StatusEvent(status=first_status, label=STATUS_LABELS[first_status], note="Permintaan dibuat")],
     )
     await db.service_requests.insert_one(request.model_dump())
+    if request.status == "pending":
+        from lib.auto_assign import auto_assign
+
+        await auto_assign(request.id)
+        request = await find_request_or_404(request.id)
     return request
 
 

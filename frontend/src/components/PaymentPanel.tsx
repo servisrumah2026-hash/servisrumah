@@ -125,6 +125,7 @@ export function CustomerPaymentPanel({ request }: { request: ServiceRequest }) {
             {estimate.decision !== "declined" && <Row label="Sisa yang dibayar" value={formatRupiah(Math.max(estimate.total - estimate.discount - estimate.promo_discount - payment.visit_fee, 0))} strong testId="customer-estimate-balance" />}
           </div>
           {estimate.note && <p className="mt-2 text-xs text-slate-600" data-testid="customer-estimate-note">Catatan: {estimate.note}</p>}
+          {estimate.decision === "pending" && request.whatsapp_opt_in && <p className="mt-2 text-xs text-slate-500" data-testid="customer-estimate-wa-hint">Bisa juga dibalas <b>SETUJU</b> atau <b>TOLAK</b> lewat WhatsApp.</p>}
           {estimate.decision === "pending" && (
             <div className="mt-3 flex flex-wrap gap-2">
               <Button type="button" onClick={() => decide.mutate({ approve: true, reason: "" })} disabled={decide.isPending} className="h-9 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="customer-estimate-approve-button"><CheckCircle2 className="size-4" />Setujui & lanjutkan</Button>

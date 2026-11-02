@@ -37,7 +37,10 @@ async def _point_of(document: dict, allow_lookup: bool) -> tuple[float, float] |
 
 async def suggest_technicians(request: ServiceRequest) -> list[TechnicianSuggestion]:
     target = await _point_of(request.model_dump(), allow_lookup=True)
+    from lib.performance import completion_rates
+
     technicians = await db.technicians.find({"active": {"$ne": False}}).to_list(200)
+    reliability = await completion_rates()
     suggestions = []
     for tech in technicians:
         skill = skill_of(tech.get("specialty", ""), request.category_name)
@@ -59,9 +62,13 @@ async def suggest_technicians(request: ServiceRequest) -> list[TechnicianSuggest
         free = max(limit - taken, 0)
         capacity_score = 30 * free / limit if limit else 0
         distance_score = 10 if distance is None else 20 * max(0.0, 1 - distance / 25)
-        score = round(skill_score + capacity_score + distance_score - (40 if free == 0 else 0))
+        rate, closed = reliability.get(tech["id"], (None, 0))
+        reliability_score = 10 * rate if rate is not None and closed >= 3 else 5
+        score = round(skill_score + capacity_score * 0.9 + distance_score * 0.75 + reliability_score - (40 if free == 0 else 0))
         reasons = [{"match": f"Ahli {tech.get('specialty', '')}", "general": "Teknisi umum", "none": "Bukan keahlian utama"}[skill],
                    "Slot penuh" if free == 0 else f"Sisa {free} dari {limit} di slot ini"]
+        if rate is not None and closed >= 3:
+            reasons.append(f"Selesai {round(rate * 100)}% dari {closed} pekerjaan")
         if distance is not None:
             reasons.append(f"± {distance:.1f} km ({source})")
         suggestions.append(TechnicianSuggestion(technician_id=tech["id"], name=tech["name"], specialty=tech.get("specialty", ""), score=max(0, min(100, score)),

@@ -39,6 +39,7 @@ import { ProofButtons } from "@/components/ProofButtons";
 import { SlotWarning } from "@/components/SlotWarning";
 import { QuickAssign } from "@/components/QuickAssign";
 import { TechnicianSuggestions } from "@/components/TechnicianSuggestions";
+import { TechnicianPerformanceCard } from "@/components/TechnicianPerformanceCard";
 import { BulkAssignBar } from "@/components/BulkAssignBar";
 import { RouteToCustomerButton, StaffPaymentCard } from "@/components/StaffPaymentCard";
 import { FinancePanel, OperatorsPanel } from "@/components/SuperAdminPanels";
@@ -245,7 +246,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
             <p className="mb-1 font-bold uppercase tracking-[0.16em] text-slate-500">Kabar WhatsApp</p>
             {request.wa_log.map((entry, index) => (
               <p key={index} className={entry.status === "sent" ? "text-emerald-700" : entry.status === "failed" ? "text-red-700" : "text-slate-500"} data-testid={`technician-wa-log-${index}`}>
-                {entry.kind === "on_the_way" ? "Teknisi berangkat" : "Servis selesai"} · {entry.status === "sent" ? "terkirim" : entry.status === "failed" ? "gagal" : "tidak dikirim"}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
+                {{ on_the_way: "Teknisi berangkat", completed: "Servis selesai", estimate: "Rincian biaya", reply: "Balasan pelanggan" }[entry.kind]} · {{ sent: "terkirim", failed: "gagal", skipped: "tidak dikirim", received: "diterima" }[entry.status]}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
               </p>
             ))}
             {!request.whatsapp_opt_in && <p className="text-slate-500">Pelanggan tidak memilih kabar WhatsApp.</p>}
@@ -462,7 +463,7 @@ export default function TechnicianDashboard() {
 
         {me.data && !isOperator && <LocationSharer />}
         {view === "route" ? (
-          <div className="mt-5 space-y-5">{isOperator && <><DailyRecap /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+          <div className="mt-5 space-y-5">{isOperator && <><DailyRecap /><TechnicianPerformanceCard /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5"><FinancePanel /></div>
         ) : view === "operators" && isSuperAdmin ? (
@@ -545,6 +546,7 @@ export default function TechnicianDashboard() {
                       <p className="truncate text-sm font-bold text-slate-900" data-testid={`queue-title-${request.id}`}>{request.category_name} · {request.issue}</p>
                       <p className="truncate text-xs text-slate-500" data-testid={`queue-customer-${request.id}`}><span className="font-mono font-bold text-slate-400">{request.request_code}</span> · {request.customer_name} · {formatDate(request.preferred_date)} {request.time_slot}{request.technician_name ? ` · ${request.technician_name}` : ""}</p>
                     </div>
+                    {request.auto_assigned_score !== null && <span className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800" title={`Ditugaskan otomatis, skor ${request.auto_assigned_score}`} data-testid={`queue-auto-${request.id}`}>Otomatis</span>}
                     {isOperator && request.rating && request.rating.stars <= 2 && !request.complaint_followup && <span className="shrink-0 rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-bold text-[#991B1B]" data-testid={`queue-followup-${request.id}`}>Keluhan</span>}
                     <StatusBadge status={request.status} testId={`queue-status-${request.id}`} className="shrink-0" />
                   </div>
