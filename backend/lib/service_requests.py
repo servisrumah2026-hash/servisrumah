@@ -38,6 +38,14 @@ def normalise_request(document: dict) -> ServiceRequest:
     document["status_history"] = [
         {**event, "at": _aware(event.get("at"))} for event in document.get("status_history", [])
     ]
+    for field in ("presence_confirmed_at",):
+        if document.get(field):
+            document[field] = _aware(document[field])
+    if document.get("live_eta"):
+        document["live_eta"] = {
+            **document["live_eta"],
+            **{key: _aware(document["live_eta"].get(key)) for key in ("updated_at", "arrival_at", "eta_computed_at")},
+        }
     if document.get("complaint_followup"):
         document["complaint_followup"] = {**document["complaint_followup"], "at": _aware(document["complaint_followup"].get("at"))}
     if document.get("rating"):
@@ -70,6 +78,8 @@ async def apply_status(
     fields = dict(extra or {})
     now = utcnow()
     event = StatusEvent(status=status, label=STATUS_LABELS[status], note=note, at=now)
+    if status != "on_the_way":
+        fields["live_eta"] = None  # location sharing ends once the technician is no longer on the way
     await db.service_requests.update_one(
         {"id": current.id},
         {"$set": {"status": status, "updated_at": now, **fields}, "$push": {"status_history": event.model_dump()}},
@@ -89,12 +99,13 @@ async def apply_status(
     return await find_request_or_404(current.id)
 
 
-async def notify(current: ServiceRequest, title: str, message: str) -> None:
+async def notify(current: ServiceRequest, title: str, message: str, kind: str = "info") -> None:
     notification = Notification(
         request_id=current.id,
         request_code=current.request_code,
         status=current.status,
         title=title,
         message=message,
+        kind=kind,
     )
     await db.notifications.insert_one(notification.model_dump())

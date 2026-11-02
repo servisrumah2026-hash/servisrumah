@@ -2,6 +2,8 @@ import secrets
 
 from fastapi import APIRouter, HTTPException, Query
 
+from lib.service_requests import notify
+
 from lib.db import db
 from lib.service_requests import find_request_or_404, normalise_request
 from models.service import (
@@ -14,6 +16,8 @@ from models.service import (
     ShareLink,
     SharedResult,
     StatusEvent,
+    CLOSED_STATUSES,
+    utcnow,
 )
 
 
@@ -62,8 +66,11 @@ CATEGORY_BY_ID = {category.id: category for category in CATEGORIES}
 
 
 def public_view(request: ServiceRequest) -> ServiceRequest:
-    """Customer-facing copy: the operator's internal complaint note stays in the operator panel."""
-    return request.model_copy(update={"complaint_followup": None})
+    """Customer-facing copy: internal complaint note hidden; live position only while on the way."""
+    update: dict = {"complaint_followup": None}
+    if request.status != "on_the_way":
+        update["live_eta"] = None
+    return request.model_copy(update=update)
 
 
 def parse_ids(raw: str) -> list[str]:
@@ -164,3 +171,18 @@ async def get_shared_result(token: str) -> SharedResult:
         after_photo_ids=request.after_photo_ids,
         rating=request.rating,
     )
+
+
+@requests_router.post("/{request_id}/confirm-presence", response_model=ServiceRequest)
+async def confirm_presence(request_id: str) -> ServiceRequest:
+    """Customer taps "Saya ada di rumah": the technician sees the visit is confirmed. Idempotent."""
+    current = await find_request_or_404(request_id)
+    if current.status in CLOSED_STATUSES:
+        raise HTTPException(status_code=400, detail="Kunjungan ini sudah ditutup")
+    if current.presence_confirmed_at is None:
+        result = await db.service_requests.update_one(
+            {"id": request_id, "presence_confirmed_at": None}, {"$set": {"presence_confirmed_at": utcnow()}}
+        )
+        if result.modified_count:
+            await notify(current, "Kehadiran dikonfirmasi", "Terima kasih! Teknisi kami tahu Anda ada di rumah saat kunjungan.")
+    return public_view(await find_request_or_404(request_id))

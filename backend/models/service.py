@@ -91,6 +91,23 @@ class ReturnVisitCreate(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class LiveEta(BaseModel):
+    """Technician's last shared position while on the way, plus the Google drive-time estimate."""
+    lat: float
+    lng: float
+    updated_at: datetime
+    eta_seconds: int | None = None
+    distance_meters: int | None = None
+    arrival_at: datetime | None = None
+    eta_computed_at: datetime | None = None
+
+
+class LocationUpdate(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0)
+
+
 class ServiceRequest(ServiceRequestCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
@@ -106,6 +123,9 @@ class ServiceRequest(ServiceRequestCreate):
     is_free: bool = False
     parent_request_id: str | None = None
     return_visit: ReturnVisitInfo | None = None
+    presence_confirmed_at: datetime | None = None
+    work_note: str = ""
+    live_eta: LiveEta | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -117,6 +137,7 @@ class Notification(BaseModel):
     status: RequestStatus
     title: str
     message: str
+    kind: Literal["status", "reminder", "info"] = "status"
     read: bool = False
     created_at: datetime = Field(default_factory=utcnow)
 
@@ -147,6 +168,7 @@ class Technician(BaseModel):
 class StatusUpdate(BaseModel):
     status: RequestStatus
     note: str = Field(default="", max_length=300)
+    work_note: str = Field(default="", max_length=1000)
 
 
 class AssignTechnician(BaseModel):
@@ -246,6 +268,31 @@ class RouteLeg(BaseModel):
 
 class QuickComplete(BaseModel):
     photo_ids: list[str] = Field(min_length=1, max_length=MAX_AFTER_PHOTOS)
+    work_note: str = Field(min_length=3, max_length=1000)
+
+
+class TechnicianDayRecap(BaseModel):
+    technician_id: str
+    technician_name: str
+    active: bool
+    total: int
+    completed: int
+    pending: int
+    presence_confirmed: int
+    complaints: int
+    complaints_open: int
+
+
+class DailyRecap(BaseModel):
+    date: str
+    today: str
+    total: int
+    completed: int
+    pending: int
+    unassigned: int
+    complaints: int
+    complaints_open: int
+    technicians: list[TechnicianDayRecap]
 
 
 RouteDay.model_rebuild()

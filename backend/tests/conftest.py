@@ -45,3 +45,42 @@ async def aclient():
 
 
 # --- app-specific fixtures below this line ---
+
+
+class AuthedClient:
+    """Thin wrapper around httpx.Client that re-attaches the session cookie on every call.
+
+    The backend issues the session cookie with the `Secure` attribute. Browsers treat
+    `localhost` as a secure context so the cookie round-trips fine there, but httpx's
+    cookie jar enforces the flag literally against the plain-http base_url and drops it.
+    Passing the cookie explicitly on each request sidesteps that mismatch.
+    """
+
+    def __init__(self, client: httpx.Client, email: str, password: str):
+        self._client = client
+        login = client.post("/auth/login", json={"email": email, "password": password})
+        login.raise_for_status()
+        self._token = login.cookies.get("sr_session")
+
+    def _cookies(self, extra: dict | None) -> dict:
+        merged = {"sr_session": self._token}
+        if extra:
+            merged.update(extra)
+        return merged
+
+    def get(self, url: str, **kwargs):
+        kwargs["cookies"] = self._cookies(kwargs.pop("cookies", None))
+        return self._client.get(url, **kwargs)
+
+    def post(self, url: str, **kwargs):
+        kwargs["cookies"] = self._cookies(kwargs.pop("cookies", None))
+        return self._client.post(url, **kwargs)
+
+    def put(self, url: str, **kwargs):
+        kwargs["cookies"] = self._cookies(kwargs.pop("cookies", None))
+        return self._client.put(url, **kwargs)
+
+
+def login_as(client: httpx.Client, email: str, password: str) -> AuthedClient:
+    """Log in on the shared client and return a wrapper that keeps sending the session cookie."""
+    return AuthedClient(client, email, password)

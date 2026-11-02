@@ -3,7 +3,10 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from lib.auth import get_current_user, require_operator, scope_filter
+from datetime import timedelta
+
 from lib.dates import today_iso
+from lib.eta import drive_estimate, needs_recompute
 from lib.db import db
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify
 from models.service import (
@@ -11,7 +14,10 @@ from models.service import (
     AFTER_PHOTO_STATUSES,
     AfterPhotosUpdate,
     MAX_AFTER_PHOTOS,
+    DailyRecap,
+    LocationUpdate,
     QuickComplete,
+    TechnicianDayRecap,
     ComplaintFollowUp,
     FollowUpCreate,
     ReturnVisitCreate,
@@ -190,7 +196,11 @@ async def update_status(request_id: str, payload: StatusUpdate, user: dict = Dep
         raise HTTPException(status_code=400, detail="Status sudah sama")
     if payload.status in {"assigned", "on_the_way", "in_progress"} and not current.technician_id:
         raise HTTPException(status_code=400, detail="Tetapkan teknisi terlebih dahulu")
-    return await apply_status(current, payload.status, note=payload.note)
+    work_note = payload.work_note.strip()
+    if payload.status == "completed" and user["role"] != "operator" and len(work_note) < 3:
+        raise HTTPException(status_code=400, detail="Tulis catatan pengerjaan singkat sebelum menyelesaikan")
+    extra = {"work_note": work_note} if payload.status == "completed" and work_note else None
+    return await apply_status(current, payload.status, note=payload.note, extra=extra)
 
 
 @router.put("/requests/{request_id}/after-photos", response_model=ServiceRequest)
@@ -324,4 +334,68 @@ async def quick_complete(request_id: str, payload: QuickComplete, user: dict = D
     if len(merged) > MAX_AFTER_PHOTOS:
         raise HTTPException(status_code=400, detail=f"Maksimal {MAX_AFTER_PHOTOS} foto sesudah")
     await db.service_requests.update_one({"id": request_id}, {"$set": {"after_photo_ids": merged}})
-    return await apply_status(current, "completed", note=f"Diselesaikan dari rute oleh {user['name']} · {len(photo_ids)} foto hasil")
+    return await apply_status(
+        current,
+        "completed",
+        note=f"Diselesaikan dari rute oleh {user['name']} · {len(photo_ids)} foto hasil",
+        extra={"work_note": payload.work_note.strip()},
+    )
+
+
+@router.post("/requests/{request_id}/location", response_model=ServiceRequest)
+async def share_location(request_id: str, payload: LocationUpdate, user: dict = Depends(get_current_user)) -> ServiceRequest:
+    """Called every ~30 s by the technician's phone while on the way; ETA refreshed at most once a minute."""
+    current = await find_scoped_or_404(request_id, user)
+    if current.status != "on_the_way":
+        raise HTTPException(status_code=400, detail="Lokasi hanya dibagikan saat dalam perjalanan")
+    document = await db.service_requests.find_one({"id": request_id}, {"live_eta": 1})
+    previous = (document or {}).get("live_eta") or {}
+    now = utcnow()
+    live = {**previous, "lat": payload.lat, "lng": payload.lng, "updated_at": now}
+    if needs_recompute(previous):
+        estimate = await drive_estimate(payload.lat, payload.lng, current.address)
+        live["eta_computed_at"] = now
+        if estimate is None:
+            live.update(eta_seconds=None, distance_meters=None, arrival_at=None)
+        else:
+            seconds, meters = estimate
+            live.update(eta_seconds=seconds, distance_meters=meters, arrival_at=now + timedelta(seconds=seconds))
+    await db.service_requests.update_one({"id": request_id, "status": "on_the_way"}, {"$set": {"live_eta": live}})
+    return await find_request_or_404(request_id)
+
+
+@router.get("/daily-recap", response_model=DailyRecap, dependencies=[Operator])
+async def daily_recap(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> DailyRecap:
+    """Per-technician tally for one visit date: done, still pending, confirmed presence, complaints."""
+    today = today_iso("Asia/Jakarta")
+    day = date or today
+    documents = await db.service_requests.find({"preferred_date": day, "status": {"$ne": "cancelled"}}).to_list(1000)
+    roster = await db.technicians.find().sort("name", 1).to_list(200)
+
+    def tally(items: list[dict]) -> dict:
+        low = [item for item in items if (item.get("rating") or {}).get("stars", 5) <= 2]
+        return {
+            "total": len(items),
+            "completed": sum(item["status"] == "completed" for item in items),
+            "pending": sum(item["status"] != "completed" for item in items),
+            "presence_confirmed": sum(bool(item.get("presence_confirmed_at")) for item in items),
+            "complaints": len(low),
+            "complaints_open": sum(not item.get("complaint_followup") for item in low),
+        }
+
+    technicians = []
+    for tech in roster:
+        mine = [item for item in documents if item.get("technician_id") == tech["id"]]
+        if mine or tech.get("active", True):
+            technicians.append(
+                TechnicianDayRecap(technician_id=tech["id"], technician_name=tech["name"], active=tech.get("active", True), **tally(mine))
+            )
+    overall = tally(documents)
+    overall.pop("presence_confirmed")
+    return DailyRecap(
+        date=day,
+        today=today,
+        unassigned=sum(not item.get("technician_id") for item in documents),
+        technicians=technicians,
+        **overall,
+    )

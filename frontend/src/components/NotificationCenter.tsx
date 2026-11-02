@@ -5,15 +5,17 @@ import { Bell, BellOff, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { apiGet, apiPost } from "@/lib/api";
+import { PresenceButton } from "@/components/PresenceButton";
 import { cn } from "@/lib/utils";
 import { STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification } from "@/lib/servis";
 
 interface NotificationCenterProps {
   requestIds: string[];
   onOpenRequest: (requestId: string) => void;
+  confirmedIds?: string[];
 }
 
-export function NotificationCenter({ requestIds, onOpenRequest }: NotificationCenterProps) {
+export function NotificationCenter({ requestIds, onOpenRequest, confirmedIds = [] }: NotificationCenterProps) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const idsKey = requestIds.join(",");
@@ -95,12 +97,12 @@ export function NotificationCenter({ requestIds, onOpenRequest }: NotificationCe
               </div>
             ) : (
               items.map((item) => (
+                <div key={item.id} className="border-b border-slate-100">
                 <button
-                  key={item.id}
                   type="button"
                   onClick={() => openNotification(item)}
                   className={cn(
-                    "flex w-full gap-3 border-b border-slate-100 px-5 py-4 text-left transition-colors duration-150 hover:bg-slate-50",
+                    "flex w-full gap-3 px-5 py-4 text-left transition-colors duration-150 hover:bg-slate-50",
                     !item.read && "bg-blue-50/50",
                   )}
                   data-testid={`notification-item-${item.id}`}
@@ -117,6 +119,12 @@ export function NotificationCenter({ requestIds, onOpenRequest }: NotificationCe
                     </span>
                   </span>
                 </button>
+                {item.kind === "reminder" && (
+                  <div className={cn("px-5 pb-4 pl-[2.6rem]", !item.read && "bg-blue-50/50")}>
+                    <PresenceButton requestId={item.request_id} confirmed={confirmedIds.includes(item.request_id)} testId={`notification-presence-button-${item.id}`} />
+                  </div>
+                )}
+                </div>
               ))
             )}
           </div>

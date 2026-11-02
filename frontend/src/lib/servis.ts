@@ -88,6 +88,9 @@ export interface ServiceRequest extends ServiceRequestCreate {
   is_free: boolean;
   parent_request_id: string | null;
   return_visit: ReturnVisitInfo | null;
+  presence_confirmed_at: string | null;
+  work_note: string;
+  live_eta: LiveEta | null;
   created_at: string;
   updated_at: string;
 }
@@ -99,9 +102,59 @@ export interface ServiceNotification {
   status: RequestStatus;
   title: string;
   message: string;
+  kind: "status" | "reminder" | "info";
   read: boolean;
   created_at: string;
 }
+
+export interface LiveEta {
+  lat: number;
+  lng: number;
+  updated_at: string;
+  eta_seconds: number | null;
+  distance_meters: number | null;
+  arrival_at: string | null;
+  eta_computed_at: string | null;
+}
+
+export interface LocationUpdate {
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+}
+
+export interface StatusUpdate {
+  status: RequestStatus;
+  note?: string;
+  work_note?: string;
+}
+
+export interface TechnicianDayRecap {
+  technician_id: string;
+  technician_name: string;
+  active: boolean;
+  total: number;
+  completed: number;
+  pending: number;
+  presence_confirmed: number;
+  complaints: number;
+  complaints_open: number;
+}
+
+export interface DailyRecap {
+  date: string;
+  today: string;
+  total: number;
+  completed: number;
+  pending: number;
+  unassigned: number;
+  complaints: number;
+  complaints_open: number;
+  technicians: TechnicianDayRecap[];
+}
+
+export const formatTime = (iso: string) =>
+  new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date(iso));
 
 export interface MarkAllReadResult {
   updated: number;
@@ -229,6 +282,7 @@ export interface RouteLeg {
 
 export interface QuickComplete {
   photo_ids: string[];
+  work_note: string;
 }
 
 export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed";

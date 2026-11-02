@@ -28,13 +28,16 @@ import { AccountsPanel } from "@/components/AccountsPanel";
 import { AfterPhotosManager } from "@/components/AfterPhotosManager";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
+import { DailyRecap } from "@/components/DailyRecap";
 import { DailyRoute } from "@/components/DailyRoute";
+import { LocationSharer } from "@/components/LocationSharer";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, StarRow } from "@/components/ServiceRating";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { ApiError, apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 import { endSession } from "@/lib/session";
@@ -49,6 +52,7 @@ import {
   type DashboardSummary,
   type RequestStatus,
   type ServiceRequest,
+  type StatusUpdate,
   type Technician,
   type TechnicianUser,
 } from "@/lib/servis";
@@ -112,6 +116,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
   const request = detail.isError ? undefined : detail.data;
   const [assignee, setAssignee] = useState("");
   const [manualStatus, setManualStatus] = useState<RequestStatus | "">("");
+  const [workNote, setWorkNote] = useState("");
 
   const onSuccess = (message: string) => (updated: ServiceRequest) => {
     invalidate();
@@ -130,9 +135,13 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
     onError,
   });
   const changeStatus = useMutation({
-    mutationFn: (status: RequestStatus) => apiPost<ServiceRequest>(`/technician/requests/${requestId}/status`, { status }),
+    mutationFn: (status: RequestStatus) => {
+      const payload: StatusUpdate = status === "completed" && workNote.trim() ? { status, work_note: workNote.trim() } : { status };
+      return apiPost<ServiceRequest>(`/technician/requests/${requestId}/status`, payload);
+    },
     onSuccess: (updated) => {
       setManualStatus("");
+      setWorkNote("");
       onSuccess("Status diperbarui")(updated);
     },
     onError,
@@ -151,6 +160,9 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
 
   const closed = CLOSED_STATUSES.includes(request.status);
   const next = NEXT_STEP[request.status];
+  const completing = next?.status === "completed" || manualStatus === "completed";
+  // Field technicians must say what they fixed; operators may close without a note.
+  const noteMissing = completing && !isOperator && workNote.trim().length < 3;
 
   return (
     <Card className="animate-reveal-up border-slate-200 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.4)]" data-testid="technician-detail-panel">
@@ -161,7 +173,10 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
             <h2 className="mt-1 break-words font-heading text-xl font-bold text-slate-950" data-testid="technician-detail-title">{request.category_name} · {request.issue}</h2>
             <p className="mt-1 text-xs text-slate-500" data-testid="technician-detail-created">Masuk {formatDateTime(request.created_at)}</p>
           </div>
-          <StatusBadge status={request.status} testId="technician-detail-status" />
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <StatusBadge status={request.status} testId="technician-detail-status" />
+            {request.presence_confirmed_at && <span className="rounded-md bg-[#D1FAE5] px-2 py-0.5 text-[11px] font-bold text-[#065F46]" data-testid="technician-detail-presence">Pelanggan ada di rumah</span>}
+          </div>
         </div>
 
         <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-2">
@@ -186,6 +201,13 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
             <p className="text-sm text-slate-400" data-testid="technician-detail-no-photos">Pelanggan tidak melampirkan foto.</p>
           )}
         </div>
+
+        {request.work_note && (
+          <div className="rounded-xl border border-slate-200 p-4" data-testid="technician-detail-work-note">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Catatan pengerjaan</p>
+            <p className="mt-1.5 whitespace-pre-line break-words text-sm text-slate-800">{request.work_note}</p>
+          </div>
+        )}
 
         {request.status !== "cancelled" && <AfterPhotosManager request={request} />}
 
@@ -223,8 +245,15 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
               ) : (
                 <p className="text-xs text-slate-500" data-testid="technician-field-hint">Penugasan dan jadwal diatur operator. Anda dapat memperbarui progres pekerjaan dan foto hasil.</p>
               )}
+              {completing && (
+                <div>
+                  <label htmlFor="work-note" className="text-sm font-semibold text-slate-700">Catatan pengerjaan {isOperator ? <span className="font-normal text-slate-400">(opsional)</span> : <span className="text-red-600">*</span>}</label>
+                  <Textarea id="work-note" value={workNote} onChange={(event) => setWorkNote(event.target.value.slice(0, 1000))} placeholder="Contoh: Ganti kapasitor kipas & isi freon. Unit sudah dingin." className="mt-2 min-h-20" data-testid="technician-work-note-textarea" />
+                  <p className="mt-1 text-xs text-slate-500">Pelanggan melihat catatan ini bersama foto hasil.</p>
+                </div>
+              )}
               {next && (
-                <Button type="button" onClick={() => changeStatus.mutate(next.status)} disabled={busy} className="h-10 w-full bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-next-status-button">
+                <Button type="button" onClick={() => changeStatus.mutate(next.status)} disabled={busy || (next.status === "completed" && noteMissing)} className="h-10 w-full bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-next-status-button">
                   {next.label}
                 </Button>
               )}
@@ -235,7 +264,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
                     <option value="">Pilih status...</option>
                     {(isOperator ? MANUAL_STATUSES : FIELD_STATUSES).filter((status) => status !== request.status).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
                   </select>
-                  <Button type="button" variant="outline" onClick={() => manualStatus && changeStatus.mutate(manualStatus)} disabled={!manualStatus || busy} className="h-10" data-testid="technician-status-update-button">Perbarui</Button>
+                  <Button type="button" variant="outline" onClick={() => manualStatus && changeStatus.mutate(manualStatus)} disabled={!manualStatus || busy || (manualStatus === "completed" && noteMissing)} className="h-10" data-testid="technician-status-update-button">Perbarui</Button>
                 </div>
               </div>
             </>
@@ -343,8 +372,9 @@ export default function TechnicianDashboard() {
           ))}
         </div>
 
+        {me.data && !isOperator && <LocationSharer />}
         {view === "route" ? (
-          <div className="mt-5"><DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+          <div className="mt-5 space-y-5">{isOperator && <DailyRecap />}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : view === "accounts" && isOperator ? (
           <div className="mt-5"><AccountsPanel /></div>
         ) : view === "calendar" ? (

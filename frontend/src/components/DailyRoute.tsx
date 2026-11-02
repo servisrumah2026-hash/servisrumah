@@ -1,10 +1,12 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Camera, Car, CheckCircle2, Clock3, ExternalLink, Loader2, MapPin, Navigation, Phone, Route, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Car, Home, ImagePlus, Truck, CheckCircle2, Clock3, ExternalLink, Loader2, MapPin, Navigation, Phone, Route, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { MAX_PHOTO_BYTES } from "@/components/PhotoUploader";
 import { apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -79,20 +81,38 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
     reorder.mutate({ date: day.date, technician_id: techId, request_ids: ids });
   };
 
-  // One tap: pick/take a photo → upload → complete. The photo is required.
+  // Finish from the route: after photo + short work note, both required.
   const fileRef = useRef<HTMLInputElement>(null);
-  const [completingId, setCompletingId] = useState<string | null>(null);
+  const [completing, setCompleting] = useState<ServiceRequest | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [workNote, setWorkNote] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const closeComplete = () => {
+    setCompleting(null);
+    setPhotoFile(null);
+    setWorkNote("");
+  };
+  const depart = useMutation({
+    mutationFn: (id: string) => apiPost<ServiceRequest>(`/technician/requests/${id}/status`, { status: "on_the_way" }),
+    onMutate: (id) => setBusyId(id),
+    onSuccess: (updated) => {
+      for (const key of ["technician-route", "technician-requests", "technician-summary", "technician-calendar"]) queryClient.invalidateQueries({ queryKey: [key] });
+      toast.success(`Berangkat ke ${updated.customer_name} · lokasi Anda dibagikan untuk estimasi tiba`);
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Status belum bisa diperbarui")),
+    onSettled: () => setBusyId(null),
+  });
   const finish = useMutation({
-    mutationFn: async ({ id, file }: { id: string; file: File }) => {
+    mutationFn: async ({ id, file, note }: { id: string; file: File; note: string }) => {
       const form = new FormData();
       form.append("file", file);
       const photo = await apiUpload<PhotoUpload>("/photos", form);
-      const payload: QuickComplete = { photo_ids: [photo.id] };
+      const payload: QuickComplete = { photo_ids: [photo.id], work_note: note };
       return apiPost<ServiceRequest>(`/technician/requests/${id}/quick-complete`, payload);
     },
     onMutate: ({ id }) => setBusyId(id),
     onSuccess: (updated) => {
+      closeComplete();
       for (const key of ["technician-route", "technician-requests", "technician-summary", "technician-calendar"]) queryClient.invalidateQueries({ queryKey: [key] });
       queryClient.setQueryData(["technician-request", updated.id], updated);
       toast.success(`${updated.request_code} selesai · foto hasil terkirim ke pelanggan`);
@@ -100,18 +120,16 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
     onError: (error) => toast.error(apiErrorMessage(error, "Kunjungan belum bisa diselesaikan")),
     onSettled: () => setBusyId(null),
   });
-  const pickPhoto = (id: string) => {
-    setCompletingId(id);
-    fileRef.current?.click();
-  };
   const onPhoto = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !completingId) return;
+    if (!file) return;
     if (!file.type.startsWith("image/")) return void toast.error("File harus berupa gambar");
     if (file.size > MAX_PHOTO_BYTES) return void toast.error("Ukuran foto maksimal 5 MB");
-    finish.mutate({ id: completingId, file });
+    setPhotoFile(file);
   };
+  const previewUrl = useMemo(() => (photoFile ? URL.createObjectURL(photoFile) : null), [photoFile]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const legFor = (id: string) => day?.legs.find((leg) => leg.request_id === id);
 
   const activeStops = stops.filter((stop) => stop.status !== "completed");
@@ -176,6 +194,7 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
           const done = stop.status === "completed";
           const leg = legFor(stop.id);
           const finishable = ["assigned", "on_the_way", "in_progress"].includes(stop.status);
+          const departable = stop.status === "assigned" && !isOperator;
           return (
             <li key={stop.id} className={cn("flex gap-3 rounded-xl border bg-white p-3 shadow-sm transition-[border-color,opacity] duration-200 sm:p-4", done ? "border-slate-100 opacity-70" : "border-slate-200")} data-testid={`daily-route-stop-${stop.id}`}>
               <div className="flex flex-col items-center gap-1">
@@ -193,7 +212,9 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
                   </button>
                   <StatusBadge status={stop.status} testId={`daily-route-status-${stop.id}`} className="text-[10px]" />
                 </div>
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><Clock3 className="size-3.5" />{TIME_SLOT_LABELS[stop.time_slot]} · {stop.customer_name}</p>
+                <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-600"><Clock3 className="size-3.5" />{TIME_SLOT_LABELS[stop.time_slot]} · {stop.customer_name}
+                  {stop.presence_confirmed_at && <span className="inline-flex items-center gap-1 rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46]" data-testid={`daily-route-presence-${stop.id}`}><Home className="size-3" />Ada di rumah</span>}
+                </p>
                 {leg && leg.distance_meters !== null && (
                   <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 text-xs font-bold text-[#065F46]" data-testid={`daily-route-leg-${stop.id}`}>
                     <Car className="size-3.5" />{formatKm(leg.distance_meters)}{leg.duration_seconds !== null ? ` · ${Math.max(1, Math.round(leg.duration_seconds / 60))} menit` : ""} dari kunjungan sebelumnya
@@ -203,9 +224,14 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
                 <div className="mt-2 flex flex-wrap gap-2">
                   <a href={mapsSearchUrl(stop.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-[#0F52BA] transition-colors hover:bg-blue-100" data-testid={`daily-route-map-link-${stop.id}`}><ExternalLink className="size-3.5" />Peta</a>
                   <a href={`tel:${stop.phone}`} className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-200" data-testid={`daily-route-call-link-${stop.id}`}><Phone className="size-3.5" />{stop.phone}</a>
+                  {departable && (
+                    <button type="button" onClick={() => depart.mutate(stop.id)} disabled={busyId !== null} className="inline-flex items-center gap-1.5 rounded-md bg-[#0F52BA] px-2.5 py-1.5 text-xs font-bold text-white transition-[background-color,transform] duration-150 hover:bg-[#0B3C88] active:scale-95 disabled:opacity-60" data-testid={`daily-route-depart-${stop.id}`}>
+                      {busyId === stop.id && depart.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Truck className="size-3.5" />}Berangkat
+                    </button>
+                  )}
                   {finishable && (
-                    <button type="button" onClick={() => pickPhoto(stop.id)} disabled={busyId !== null} className="inline-flex items-center gap-1.5 rounded-md bg-[#059669] px-2.5 py-1.5 text-xs font-bold text-white transition-[background-color,transform] duration-150 hover:bg-[#047857] active:scale-95 disabled:opacity-60" data-testid={`daily-route-complete-${stop.id}`}>
-                      {busyId === stop.id ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}{busyId === stop.id ? "Mengirim..." : "Selesai + foto"}
+                    <button type="button" onClick={() => setCompleting(stop)} disabled={busyId !== null} className="inline-flex items-center gap-1.5 rounded-md bg-[#059669] px-2.5 py-1.5 text-xs font-bold text-white transition-[background-color,transform] duration-150 hover:bg-[#047857] active:scale-95 disabled:opacity-60" data-testid={`daily-route-complete-${stop.id}`}>
+                      {busyId === stop.id && finish.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}{busyId === stop.id && finish.isPending ? "Mengirim..." : "Selesai + foto"}
                     </button>
                   )}
                 </div>
@@ -214,6 +240,27 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
           );
         })}
       </ol>
+      <Dialog open={completing !== null} onOpenChange={(open) => { if (!open && !finish.isPending) closeComplete(); }}>
+        <DialogContent className="sm:max-w-md" data-testid="quick-complete-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-lg font-bold">Selesaikan {completing?.request_code}</DialogTitle>
+            <DialogDescription>Foto hasil dan catatan singkat wajib diisi. Pelanggan langsung melihat keduanya.</DialogDescription>
+          </DialogHeader>
+          <button type="button" onClick={() => fileRef.current?.click()} className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-500 transition-[border-color,background-color] duration-150 hover:border-[#059669] hover:bg-emerald-50" data-testid="quick-complete-photo-button">
+            {previewUrl ? <img src={previewUrl} alt="Foto hasil" className="absolute inset-0 size-full object-cover" data-testid="quick-complete-photo-preview" /> : <span className="flex flex-col items-center gap-2"><ImagePlus className="size-7" />Ambil foto hasil perbaikan</span>}
+          </button>
+          <div>
+            <label htmlFor="quick-work-note" className="text-sm font-semibold text-slate-700">Catatan pengerjaan <span className="text-red-600">*</span></label>
+            <Textarea id="quick-work-note" value={workNote} onChange={(event) => setWorkNote(event.target.value.slice(0, 1000))} placeholder="Contoh: Ganti termostat, kulkas sudah dingin kembali." className="mt-2 min-h-20" data-testid="quick-complete-note-textarea" />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeComplete} disabled={finish.isPending} data-testid="quick-complete-cancel-button">Batal</Button>
+            <Button type="button" onClick={() => completing && photoFile && finish.mutate({ id: completing.id, file: photoFile, note: workNote.trim() })} disabled={!photoFile || workNote.trim().length < 3 || finish.isPending} className="bg-[#059669] hover:bg-[#047857]" data-testid="quick-complete-submit-button">
+              {finish.isPending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}Tandai selesai
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {stops.length === 0 && (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="daily-route-empty">
           <Route className="mx-auto size-8 text-slate-300" />

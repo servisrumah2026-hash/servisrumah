@@ -42,6 +42,7 @@ async def ensure_visit_reminders(ids: list[str], now: datetime | None = None) ->
             request,
             f"Pengingat: kunjungan {when}",
             f"{request.category_name} · {request.request_code}:{who} {when}, {TIME_SLOT_LABELS[request.time_slot]}. Mohon pastikan ada orang di rumah.",
+            kind="reminder",
         )
 
 

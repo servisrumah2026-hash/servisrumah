@@ -1,0 +1,88 @@
+{
+  "passed": 15,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Konfirmasi kehadiran dari pengingat",
+      "name": "presence-confirmation-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Created today-dated request via API, assigned to tech-andi, seeded localStorage with its id. Opened bell -> reminder item's 'Saya ada di rumah' button -> item shows 'Kehadiran dikonfirmasi'. Opened the notification -> request-detail-dialog also shows request-detail-presence-button-confirmed. Logged in as andi -> Hari ini route -> daily-route-presence-{id} badge visible."
+    },
+    {
+      "criterion": "Konfirmasi kehadiran dari pengingat (public ingress)",
+      "name": "presence-confirmation-flow-preview",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Same flow re-run against https://fixit-home-14--6bbu8jx7.preview.emergentagent.com at 390x844: bell -> reminder item -> confirmed badge appears."
+    },
+    {
+      "criterion": "Konfirmasi kehadiran dari pengingat (API)",
+      "name": "test_tscheck_presence_confirmation.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/service-requests/{id}/confirm-presence 200, presence_confirmed_at set; second call still 200 (idempotent); GET /api/notifications?request_ids= contains 'Kehadiran dikonfirmasi' title; unknown id -> 404."
+    },
+    {
+      "criterion": "Catatan pengerjaan wajib untuk teknisi",
+      "name": "technician-work-note-required",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Andi route 'Hari ini' -> 'Selesai + foto' dialog: submit disabled with no photo/note, still disabled with note-only, enabled after photo+note -> submit -> dialog closes, GET confirms status completed & work_note stored. Second fixture via detail panel: selecting status 'completed' in technician-status-select kept technician-status-update-button disabled without a note; raw POST /status {status:completed} without work_note -> 400."
+    },
+    {
+      "criterion": "Catatan pengerjaan wajib untuk teknisi (API)",
+      "name": "test_tscheck_work_note_required.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Technician completing without work_note -> 400 'Tulis catatan pengerjaan...'; with note (>=3 chars) -> 200, work_note stored; operator completing without note -> 200 (optional for operator)."
+    },
+    {
+      "criterion": "Rekap harian operator",
+      "name": "operator-daily-recap",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Operator Rute tab shows daily-recap card with tiles Selesai/Tertunda/Belum ditugaskan/Keluhan and daily-recap-row-tech-andi with pending count; changing daily-recap-date-input to yesterday reloads heading with new date; technician GET /api/technician/daily-recap -> 403."
+    },
+    {
+      "criterion": "Rekap harian operator (API)",
+      "name": "test_tscheck_daily_recap.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Operator GET /api/technician/daily-recap?date= -> 200 with total/completed/pending/technicians[] (technician_id,name,total,completed,pending,presence_confirmed,complaints); technician role -> 403."
+    },
+    {
+      "criterion": "Estimasi tiba berbasis lokasi teknisi",
+      "name": "technician-eta-location-sharing",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Granted geolocation permission; andi presses Berangkat -> status badge 'dalam perjalanan' + location-sharer-active banner; observed POST /api/technician/requests/{id}/location -> 200 fired by the watcher. Customer detail dialog shows eta-card with eta-unavailable fallback text, eta-updated 'Lokasi diperbarui', eta-map-link. After status -> in_progress, API response live_eta is null."
+    },
+    {
+      "criterion": "Estimasi tiba berbasis lokasi teknisi (API)",
+      "name": "test_tscheck_location_eta.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST location while on_the_way -> 200, live_eta.lat set (eta_seconds/arrival_at null per spec_deviations: Routes API disabled); live_eta cleared after moving to in_progress; POST location while status != on_the_way -> 400."
+    },
+    {
+      "criterion": "Fitur lama tetap jalan",
+      "name": "operator-legacy-features-regression",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "At 390x844: Antrean search finds fixture by name, low-rating filter toggles queue-count text; Kalender shows fixture card, Geser dialog reschedules slot and closes; Akun tab shows accounts-panel + account-history; Rute tab renders. document.documentElement.scrollWidth-clientWidth <= 1 on every tab checked (no horizontal overflow)."
+    }
+  ],
+  "backend_suite": {
+    "status": "passed",
+    "evidence": "cd /app/backend && python -m pytest -q -p no:cacheprovider -> 13 passed in 4.45s (3 pre-existing + 4 new test files added this iteration: test_tscheck_presence_confirmation, test_tscheck_work_note_required, test_tscheck_daily_recap, test_tscheck_location_eta)."
+  },
+  "notes": [
+    "Backend session cookie is Set-Cookie ... Secure; httpx's cookie jar drops it on the plain-http base_url even though a real browser on localhost treats it as a secure context. Added an AuthedClient helper in tests/conftest.py (login_as) that re-attaches the cookie explicitly per request instead of relying on the jar — documented in the helper's docstring. This is a test-harness workaround, not an app bug (browsers are unaffected).",
+    "live_eta.eta_seconds/arrival_at are null in both the backend test and the browser check, matching spec_deviations (GOOGLE_MAPS_API_KEY present but Routes API not enabled) — not a bug; the customer-facing EtaCard fallback text was verified instead.",
+    "10 criteria-driven artifacts covered (5 UI-facing criteria x browser check, 4 of them also API-bearing with a matching backend test file, plus one duplicate browser run on the public preview ingress) across 5 acceptance_matrix criteria — all within the 8-criterion cap."
+  ]
+}

@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 
 import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
+import { EtaCard } from "@/components/EtaCard";
+import { PresenceButton } from "@/components/PresenceButton";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingDisplay, ServiceRatingForm } from "@/components/ServiceRating";
 import { ShareResultButton } from "@/components/ShareResultButton";
@@ -46,6 +48,13 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
                 <p className="mt-1 text-slate-600">{request.return_visit.request_code} · {formatDate(request.return_visit.preferred_date)} · {TIME_SLOT_LABELS[request.return_visit.time_slot]}{request.return_visit.technician_name ? ` · ${request.return_visit.technician_name}` : ""}</p>
               </div>
             )}
+            <EtaCard request={request} />
+            {!["completed", "cancelled"].includes(request.status) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4" data-testid="request-detail-presence">
+                <p className="text-sm text-slate-700">{request.presence_confirmed_at ? "Teknisi tahu Anda ada di rumah saat kunjungan." : "Pastikan Anda ada di rumah saat kunjungan?"}</p>
+                <PresenceButton requestId={request.id} confirmed={Boolean(request.presence_confirmed_at)} testId="request-detail-presence-button" />
+              </div>
+            )}
             <div className="grid gap-2.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
               <p className="flex items-center gap-2" data-testid="request-detail-schedule"><CalendarDays className="size-4 text-slate-400" />{formatDate(request.preferred_date)} · {TIME_SLOT_LABELS[request.time_slot]}</p>
               <p className="flex items-start gap-2" data-testid="request-detail-address"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.address}</p>
@@ -59,10 +68,16 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
                   <RatingDisplay rating={request.rating} testIdPrefix="request-detail" />
                 </div>
               ) : (
-                <ServiceRatingForm key={request.id} request={request} />
+                <ServiceRatingForm key={`rating-${request.id}`} request={request} />
               )
             )}
-            {request.status === "completed" && <ShareResultButton key={request.id} request={request} />}
+            {request.status === "completed" && <ShareResultButton key={`share-${request.id}`} request={request} />}
+            {request.work_note && (
+              <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="request-detail-work-note">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Catatan pengerjaan</p>
+                <p className="mt-1.5 whitespace-pre-line break-words text-sm leading-6 text-slate-800">{request.work_note}</p>
+              </div>
+            )}
             <BeforeAfterPhotos beforeIds={request.photo_ids} afterIds={request.after_photo_ids} testIdPrefix="request-detail" />
             <div>
               <p className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Progres servis</p>
