@@ -1,0 +1,72 @@
+{
+  "passed": 9,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Homepage categories and CTA",
+      "name": "test_tscheck_service_categories",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/services/categories -> 200; response contained AC, Kulkas, Mesin Cuci, Kompor, Lainnya."
+    },
+    {
+      "criterion": "Customer can submit service request",
+      "name": "test_tscheck_service_categories",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/service-requests -> 200; created tscheck fixture returned request_code SRV-... with status pending."
+    },
+    {
+      "criterion": "New request appears in tracking",
+      "name": "test_tscheck_service_requests",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/service-requests -> 200 followed by GET /api/service-requests -> 200; created id was returned with category Kulkas and status pending."
+    },
+    {
+      "criterion": "Homepage shows all service categories and CTA navigates to wizard",
+      "name": "homepage-services-cta",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Public preview URL rendered all five category cards; hero CTA opened Langkah 1 dari 4."
+    },
+    {
+      "criterion": "Wizard validates required fields",
+      "name": "service-request-validation",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Empty contact and schedule steps remained on the current step; filled required fields advanced to confirmation."
+    },
+    {
+      "criterion": "Customer can submit request and see success code/toast",
+      "name": "service-request-submit",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Completed 4-step UI flow; success card displayed SRV-xxxxxx and toast Permintaan servis berhasil dikirim."
+    },
+    {
+      "criterion": "Created request appears in tracking",
+      "name": "tracking-created-request",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Created request through UI; tracking notice showed the returned code and history rendered the created address/status."
+    },
+    {
+      "criterion": "Tracking status filters work",
+      "name": "tracking-status-filters",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Selesai tab showed only Selesai cards; Proses excluded Selesai/Dibatalkan; Semua restored the list."
+    },
+    {
+      "criterion": "Responsive mobile layout remains usable",
+      "name": "mobile-responsive-service-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "390x844 viewport showed header, CTA, wizard and tracking tabs with no horizontal document overflow."
+    }
+  ]
+}

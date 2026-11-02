@@ -1,0 +1,150 @@
+{
+  "project_name": "ServisRumah - Household Appliance Service Booking SaaS MVP",
+  "design_concept": "Clean, trustworthy, approachable, and highly functional home-service booking UI with clear status tracking and visual proof of service reliability.",
+  "theme": {
+    "mode": "light",
+    "primary_archetype": "ORGANIC_TRUST_AND_PRECISION",
+    "color_palette": {
+      "primary": "#0F52BA",
+      "primary_hover": "#0B3C88",
+      "primary_light": "#EFF6FF",
+      "secondary": "#059669",
+      "secondary_hover": "#047857",
+      "accent_amber": "#D97706",
+      "accent_amber_light": "#FEF3C7",
+      "background_page": "#F8FAFC",
+      "surface_card": "#FFFFFF",
+      "surface_muted": "#F1F5F9",
+      "border_default": "#E2E8F0",
+      "border_strong": "#CBD5E1",
+      "text_primary": "#0F172A",
+      "text_secondary": "#475569",
+      "text_muted": "#64748B",
+      "status": {
+        "pending": {
+          "bg": "#FEF3C7",
+          "text": "#92400E",
+          "border": "#FDE68A"
+        },
+        "assigned": {
+          "bg": "#E0F2FE",
+          "text": "#075985",
+          "border": "#BAE6FD"
+        },
+        "in_progress": {
+          "bg": "#E0E7FF",
+          "text": "#3730A3",
+          "border": "#C7D2FE"
+        },
+        "completed": {
+          "bg": "#D1FAE5",
+          "text": "#065F46",
+          "border": "#A7F3D0"
+        },
+        "cancelled": {
+          "bg": "#FEE2E2",
+          "text": "#991B1B",
+          "border": "#FCA5A5"
+        }
+      }
+    }
+  },
+  "typography": {
+    "heading_font": "Plus Jakarta Sans, sans-serif",
+    "body_font": "Geist Variable, Inter, sans-serif",
+    "mono_font": "JetBrains Mono, monospace",
+    "scale": {
+      "h1": "text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight",
+      "h2": "text-2xl sm:text-3xl font-semibold tracking-tight",
+      "h3": "text-xl sm:text-2xl font-semibold",
+      "h4": "text-lg font-medium",
+      "body_lead": "text-base sm:text-lg text-slate-600 leading-relaxed",
+      "body": "text-sm sm:text-base text-slate-700 leading-normal",
+      "caption": "text-xs text-slate-500 uppercase tracking-wider font-semibold"
+    }
+  },
+  "spacing_and_layout": {
+    "container_max_width": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "card_padding": "p-5 sm:p-6 lg:p-8",
+    "grid_gap": "gap-4 sm:gap-6 lg:gap-8",
+    "hero_section_padding": "py-10 sm:py-16 lg:py-20",
+    "border_radius": "rounded-2xl"
+  },
+  "key_features_and_flows": {
+    "service_categories": [
+      {
+        "id": "ac",
+        "name_id": "AC (Air Conditioner)",
+        "symptoms": ["Tidak Dingin", "Bocor Air", "Suara Bising", "Cuci AC / Maintenance", "Mati Total"],
+        "price_estimate": "Mulai dari Rp 75.000"
+      },
+      {
+        "id": "kulkas",
+        "name_id": "Kulkas (Refrigerator)",
+        "symptoms": ["Kurang Dingin", "Bocor / Bunga Es", "Lampu Mati", "Kompresor Bising", "Freon Habis"],
+        "price_estimate": "Mulai dari Rp 100.000"
+      },
+      {
+        "id": "mesin_cuci",
+        "name_id": "Mesin Cuci (Washing Machine)",
+        "symptoms": ["Tidak Mau Berputar", "Air Tidak Mengalir", "Bocor", "Suara Bergetar Kencang", "Modul Error"],
+        "price_estimate": "Mulai dari Rp 90.000"
+      },
+      {
+        "id": "kompor",
+        "name_id": "Kompor (Gas / Electric Stove)",
+        "symptoms": ["Api Merah / Kecil", "Pemantik Mati", "Bocor Gas", "Tersumbat", "Service Berkala"],
+        "price_estimate": "Mulai dari Rp 80.000"
+      },
+      {
+        "id": "lainnya",
+        "name_id": "Lainnya (Other Appliances)",
+        "symptoms": ["Microwave / Oven", "Dispenser Air", "Water Heater", "Pompa Air", "TV / Smart Device"],
+        "price_estimate": "Konsultasi awal gratis"
+      }
+    ],
+    "request_submission_form": {
+      "steps": [
+        "1. Pilih Kategori & Keluhan",
+        "2. Detail Lokasi & Alamat",
+        "3. Tanggal & Waktu Kunjungan",
+        "4. Konfirmasi & Kirim Pesanan"
+      ],
+      "fields": [
+        "Nama Lengkap Customer",
+        "Nomor WhatsApp / Telepon",
+        "Deskripsi Masalah / Catatan",
+        "Upload Foto / Gambar Alat (Opsional)",
+        "Alamat Lengkap & Patokan",
+        "Tanggal Kunjungan Preferensi",
+        "Slot Waktu (Pagi, Siang, Sore)"
+      ]
+    },
+    "tracking_dashboard": {
+      "status_stages": [
+        "Menunggu Konfirmasi",
+        "Teknisi Ditugaskan",
+        "Teknisi Dalam Perjalanan",
+        "Sedang Dikerjakan",
+        "Selesai & Pembayaran"
+      ]
+    }
+  },
+  "media_urls": {
+    "hero_banner": "https://images.unsplash.com/photo-1792799888905-8696bd32a11a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwyfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
+    "ac_service": "https://images.unsplash.com/photo-1792799881226-e841c0f9c125?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwzfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
+    "refrigerator_service": "https://images.unsplash.com/photo-1590762947451-ca27667fbb9b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHw0fHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85",
+    "washing_machine_service": "https://images.unsplash.com/photo-1597418048367-7dd01e4404ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzF8MHwxfHNlYXJjaHw0fHx3YXNoaW5nJTIwbWFjaGluZSUyMGtpdGNoZW4lMjBzdG92ZSUyMHJlcGFpciUyMHRlb2huaWNpYW58ZW58MHx8fHwxNzkzNTgxMTQ1fDA&ixlib=rb-4.1.0&q=85",
+    "stove_kitchen": "https://images.unsplash.com/photo-1556185781-a47769abb7ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzF8MHwxfHNlYXJjaHwxfHx3YXNoaW5nJTIwbWFjaGluZSUyMGtpdGNoZW4lMjBzdG92ZSUyMHJlcGFpciUyMHRlb2huaWNpYW58ZW58MHx8fHwxNzkzNTgxMTQ1fDA&ixlib=rb-4.1.0&q=85",
+    "technician_avatar_1": "https://images.unsplash.com/photo-1649768870222-17848797d6b4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTJ8MHwxfHNlYXJjaHwyfHxmcmllbmRseSUyMHRlY2huaWNpYW4lMjBob21lJTIwc2VydmljZSUyMHJlcGFpcm1hbiUyMHRvb2xzJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzkzNTgxMTM4fDA&ixlib=rb-4.1.0&q=85",
+    "technician_avatar_2": "https://images.unsplash.com/photo-1649769069590-268b0b994462?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTJ8MHwxfHNlYXJjaHwxfHxmcmllbmRseSUyMHRlY2huaWNpYW4lMjBob21lJTIwc2VydmljZSUyMHJlcGFpcm1hbiUyMHRvb2xzJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzkzNTgxMTM4fDA&ixlib=rb-4.1.0&q=85"
+  },
+  "instructions_to_main_agent": [
+    "Use standard React JS and Tailwind CSS for components in /src.",
+    "Ensure every interactive element (buttons, tabs, inputs, cards) has data-testid attributes, e.g., data-testid='category-ac-button', data-testid='service-request-form-submit'.",
+    "Provide preset sample requests in state (e.g., AC tidak dingin, Kulkas bocor) so the tracking and history cards look realistic immediately upon load.",
+    "Implement local storage persistence for customer requests so refreshing the page preserves submitted service bookings.",
+    "Include quick filter tabs on status tracking: 'Semua Status', 'Proses Active', 'Selesai'.",
+    "Ensure total mobile friendliness with smooth step wizard transitions, floating action button for quick WhatsApp/Call inquiry, and clear badge indicators."
+  ]
+}
