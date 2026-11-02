@@ -33,19 +33,17 @@ async def mark_staff_host_live() -> None:
 
 
 def gate(access: StaffAccess, host: str, path: str, live: bool = False) -> tuple[bool, bool]:
-    """(allowed, on_staff_host). With a staff subdomain set, the login opens only there; the rest of that brand domain
-    never shows it. Other hosts (preview, localhost) keep the secret path so nobody is locked out before DNS is live."""
+    """(allowed, on_staff_host). Staff subdomain → login at "/" there. Elsewhere only the secret path, and only until the
+    subdomain has been reached once (then it's the subdomain only)."""
     host = host.strip().lower().split(":")[0]
     wanted = path.strip("/").lower()
     secret = access.login_path or LEGACY_PATH
     staff = access.staff_host
     if staff and host == staff:
         return wanted in ("", LEGACY_PATH, secret), True
-    brand = staff.split(".", 1)[1] if staff and staff.count(".") >= 2 else staff
-    if brand and (host == brand or host.endswith("." + brand)):
+    if staff and live:  # subdomain proven reachable → secret path closed on every other address (main domain included)
         return False, False
-    if staff and live:  # subdomain proven reachable → secret path closed on every other address
-        return False, False
+    # Until the staff subdomain is live, the secret path keeps working everywhere (main domain too) so the team is never locked out.
     return wanted == secret, False
 
 
