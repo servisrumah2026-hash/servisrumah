@@ -48,7 +48,7 @@ export default function TechnicianLogin({ team }: { team?: LoginGate }) {
         <div className="pointer-events-none absolute -bottom-32 -left-24 size-96 rounded-full bg-white/10 blur-3xl" />
         {team ? (
           <span className="relative flex items-center gap-3" data-testid="technician-login-brand-link">
-            {team.logo_url ? <img src={team.logo_url} alt={`Logo ${brand}`} className="size-12 rounded-xl bg-white object-contain p-1" data-testid="team-login-logo" /> : <span className="flex size-12 items-center justify-center rounded-xl bg-white text-[#0F52BA]" data-testid="team-login-logo"><Wrench className="size-6" /></span>}
+            {team.logo_url ? <img src={team.logo_url} alt={`Logo ${brand}`} className="size-12 rounded-xl object-cover shadow-md ring-2 ring-white/30" data-testid="team-login-logo" /> : <span className="flex size-12 items-center justify-center rounded-xl bg-white text-[#0F52BA]" data-testid="team-login-logo"><Wrench className="size-6" /></span>}
             <span><span className="block font-heading text-xl font-bold">{brand}</span><span className="block text-xs font-semibold uppercase tracking-[0.2em] text-blue-200">Ruang kerja tim</span></span>
           </span>
         ) : (

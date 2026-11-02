@@ -93,7 +93,7 @@ async def login_gate(request: Request, path: str = "", host: str = "") -> LoginG
 
     business = await get_business()
     return LoginGate(allowed=allowed, staff_host=True, brand_name=business.name,
-                     logo_url=f"/api/photos/{business.logo_photo_id}" if business.logo_photo_id else None)
+                     logo_url=f"/api/photos/{business.logo_photo_id}" if business.logo_photo_id else "/logo.png")
 
 
 @router.put("/me/photo", response_model=UserPublic)

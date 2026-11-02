@@ -16,8 +16,10 @@ RESERVED_PATHS = {"teknisi", "hasil", "pembayaran", "bayar-simulasi", "api", "lo
 
 async def get_staff_access() -> StaffAccess:
     document = await db.settings.find_one({"key": "staff_access"}) or {}
-    return StaffAccess(login_path=document.get("login_path"), default_password=document.get("default_password") or DEFAULT_PASSWORD,
-                       staff_host=document.get("staff_host"))
+    # Env defaults so a fresh (production) database already uses the secret path + staff subdomain; DB values win once saved.
+    return StaffAccess(login_path=document.get("login_path", os.environ.get("STAFF_LOGIN_PATH") or None),
+                       default_password=document.get("default_password") or DEFAULT_PASSWORD,
+                       staff_host=document.get("staff_host", os.environ.get("STAFF_HOST") or None))
 
 
 async def staff_host_live_at():

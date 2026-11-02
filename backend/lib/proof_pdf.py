@@ -36,11 +36,18 @@ def _esc(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
 
 
-async def _image(photo_id: str, max_w: float, max_h: float) -> Image | None:
-    document = await db.photos.find_one({"id": photo_id})
-    if not document:
-        return None
-    data = bytes(document["data"])
+async def _image(photo_id: str | None, max_w: float, max_h: float) -> Image | None:
+    """A stored photo, or (photo_id None) the default ServisRumah logo file."""
+    if photo_id is None:
+        from lib.site import LOGO_FILE
+
+        with open(LOGO_FILE, "rb") as handle:
+            data = handle.read()
+    else:
+        document = await db.photos.find_one({"id": photo_id})
+        if not document:
+            return None
+        data = bytes(document["data"])
     try:
         width, height = ImageReader(io.BytesIO(data)).getSize()
     except Exception:  # unreadable / unsupported image: skip it rather than fail the whole proof
@@ -77,7 +84,7 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
         f"<font size=16 color='#0F52BA'><b>{_esc(business.name)}</b></font><br/>{_esc(business.address)}<br/>Telp. {_esc(business.phone)}",
         ParagraphStyle("contact", parent=styles["small"], leading=13),
     )
-    logo = await _image(business.logo_photo_id, 22 * mm, 22 * mm) if business.logo_photo_id else None
+    logo = await _image(business.logo_photo_id, 22 * mm, 22 * mm)
     title = Paragraph(f"<b>BUKTI SERVIS</b><br/><font size=11>{request.request_code}</font>", ParagraphStyle("doc", parent=styles["body"], alignment=2, fontSize=13, leading=17))
     header = Table([[logo, contact, title] if logo else [contact, title]], colWidths=[26 * mm, None, 50 * mm] if logo else [None, 55 * mm], hAlign="LEFT")
     header.setStyle(TableStyle([
@@ -179,7 +186,7 @@ async def build_receipt_pdf(request: ServiceRequest, kind: str) -> bytes:
     h2 = ParagraphStyle("h2", parent=base["Heading3"], fontSize=11, spaceBefore=8, spaceAfter=4)
     contact = Paragraph(f"<font size=16 color='#0F52BA'><b>{_esc(business.name)}</b></font><br/>{_esc(business.address)}<br/>Telp. {_esc(business.phone)}",
                         ParagraphStyle("contact", parent=small, leading=13))
-    logo = await _image(business.logo_photo_id, 22 * mm, 22 * mm) if business.logo_photo_id else None
+    logo = await _image(business.logo_photo_id, 22 * mm, 22 * mm)
     number = f"KW-{request.request_code.removeprefix('SRV-')}-{'K' if kind == 'visit' else 'P'}"
     title = Paragraph(f"<b>KUITANSI</b><br/><font size=11>{number}</font>", ParagraphStyle("doc", parent=body, alignment=2, fontSize=13, leading=17))
     header = Table([[logo, contact, title] if logo else [contact, title]], colWidths=[26 * mm, None, 50 * mm] if logo else [None, 55 * mm], hAlign="LEFT")

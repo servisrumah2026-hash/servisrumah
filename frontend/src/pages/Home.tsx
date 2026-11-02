@@ -3,7 +3,8 @@ import { LoyaltyCard } from "@/components/LoyaltyCard";
 import { PromoBanner } from "@/components/PromoBanner";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   ArrowRight,
   CalendarDays,
@@ -28,7 +29,7 @@ import { RequestWizard } from "@/components/RequestWizard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { apiGet } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   CATEGORY_FALLBACKS,
@@ -70,6 +71,7 @@ function RequestStatusCard({ request, onOpen }: { request: ServiceRequest; onOpe
 }
 
 export default function Home() {
+  const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<TrackingFilter>("all");
   const [myIds, setMyIds] = useState<string[]>(() => getMyRequestIds());
   const [openRequestId, setOpenRequestId] = useState<string | null>(null);
@@ -113,6 +115,22 @@ export default function Home() {
   const [searchParams, setSearchParams] = useSearchParams();
   const promoFromLink = searchParams.get("promo");
   const trackFromLink = searchParams.get("lacak");
+  const presenceFromLink = searchParams.get("hadir");
+  useEffect(() => {
+    // "Ya, saya ada di rumah" button in the H-1 reminder email: confirm presence, then open the order.
+    if (!presenceFromLink || !/^[0-9a-f-]{36}$/i.test(presenceFromLink)) return;
+    setMyIds(addMyRequestId(presenceFromLink));
+    setSearchParams({}, { replace: true });
+    apiPost<ServiceRequest>(`/service-requests/${presenceFromLink}/confirm-presence`)
+      .then((updated) => {
+        queryClient.setQueryData(["service-request", presenceFromLink], updated);
+        void queryClient.invalidateQueries({ queryKey: ["my-requests"] });
+        toast.success("Terima kasih! Kehadiran Anda sudah dikonfirmasi", { id: `presence-${presenceFromLink}`, description: `Teknisi akan datang sesuai jadwal pesanan ${updated.request_code}.` });
+      })
+      .catch((error: unknown) => toast.error(apiErrorMessage(error, "Konfirmasi kehadiran gagal")))
+      .finally(() => setOpenRequestId(presenceFromLink));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presenceFromLink]);
   useEffect(() => {
     // Tracking link from the confirmation / reminder email: remember the order on this device and open it.
     if (!trackFromLink || !/^[0-9a-f-]{36}$/i.test(trackFromLink)) return;

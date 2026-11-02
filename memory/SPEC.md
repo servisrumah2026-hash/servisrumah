@@ -170,3 +170,9 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Penutupan otomatis alamat rahasia: kunjungan asli ke subdomain staf (header Host/X-Forwarded-Host = staff_host, bukan ?host= palsu) menyetel `staff_access.staff_host_live_at` → setelah itu alamat rahasia ditolak di SEMUA host (termasuk pratinjau). Darurat: `POST /api/superadmin/staff-access/reopen-secret` (tombol di kartu akses staf). Ganti staff_host → live_at direset.
 - Halaman login di subdomain staf: tampilan tim (logo bisnis bila ada, sapaan "Selamat pagi/siang/sore/malam, Tim {brand}!", tanpa tautan ke beranda pelanggan). LoginGate berisi brand_name & logo_url hanya di staff host.
 - Pengingat jadwal H-1: cron 07.00 WIB juga mengirim email `visit_reminder` ke pelanggan yang kunjungannya besok (status pending/accepted/assigned, ada email; sekali per tanggal) berisi jadwal, alamat, nama teknisi. Bisa dikirim manual dari kartu email.
+
+## Konfirmasi hadir via email, logo, domain publik
+- Email pengingat H-1 punya 2 tombol: "Ya, saya ada di rumah" → `{site}/?hadir={id}` (Home memanggil `POST /api/service-requests/{id}/confirm-presence` yang sudah ada, toast, membuka dialog) dan "Perlu ganti jadwal" → `?lacak={id}`. Jadwal ulang oleh operator kini juga mereset `presence_confirmed_at`.
+- Logo bawaan: backend/assets/logo.png (dipakai PDF bila belum ada logo bisnis) dan frontend/public/logo.png (header email, login tim bila logo bisnis kosong). Logo bisnis yang diunggah (OperatorSettings) tetap diutamakan di PDF & login tim.
+- lib/site.py `public_site_url()`: tautan pelanggan (email, WA, kembali dari pembayaran) memakai env PUBLIC_SITE_URL=https://servisrumah.com; di pod pratinjau tetap host pratinjau.
+- Env bawaan akses staf untuk database baru (produksi): STAFF_HOST=tim.servisrumah.com, STAFF_LOGIN_PATH=masuk-tim-sr26 (nilai di DB menang setelah disimpan).

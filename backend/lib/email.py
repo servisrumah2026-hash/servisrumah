@@ -126,7 +126,9 @@ async def _send(to: str, subject: str, html: str) -> str:
 
 # ---------- templates ----------
 def _app_url() -> str:
-    return os.environ.get("APP_URL", "").rstrip("/")
+    from lib.site import public_site_url
+
+    return public_site_url()
 
 
 _MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
@@ -144,15 +146,20 @@ def _rupiah(amount: int) -> str:
 
 
 def _layout(brand: str, greeting: str, lines: list[str], button_label: str, button_url: str, footer_extra: str = "",
-            footer: str | None = None) -> str:
+            footer: str | None = None, second: tuple[str, str] | None = None, logo_url: str | None = None) -> str:
+    logo_url = logo_url or f"{_app_url()}/logo.png"
+    second_html = (f'<td style="padding-left:10px"><a href="{escape(second[1])}" style="display:inline-block;padding:11px 20px;border:1px solid #CBD5E1;border-radius:8px;'
+                   f'font-family:Arial,sans-serif;font-size:15px;font-weight:bold;color:#0F52BA;text-decoration:none">{escape(second[0])}</a></td>') if second else ""
     body = "".join(f'<p style="margin:0 0 12px;font-size:15px;line-height:22px;color:#334155">{line}</p>' for line in lines)
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F5F9;padding:24px 0"><tr><td align="center">'
         '<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #E2E8F0">'
-        f'<tr><td style="background:#0F52BA;border-radius:12px 12px 0 0;padding:18px 24px;font-family:Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff">{escape(brand)}</td></tr>'
+        f'<tr><td style="background:#0F52BA;border-radius:12px 12px 0 0;padding:16px 24px;font-family:Arial,sans-serif;font-size:18px;font-weight:bold;color:#ffffff">'
+        f'<img src="{escape(logo_url)}" width="36" height="36" alt="" style="vertical-align:middle;border-radius:8px;margin-right:10px;border:0">'
+        f'<span style="vertical-align:middle">{escape(brand)}</span></td></tr>'
         f'<tr><td style="padding:24px;font-family:Arial,sans-serif"><p style="margin:0 0 16px;font-size:16px;color:#0F172A">{greeting}</p>{body}'
         f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0"><tr><td style="background:#0F52BA;border-radius:8px">'
-        f'<a href="{escape(button_url)}" style="display:inline-block;padding:12px 22px;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">{escape(button_label)}</a></td></tr></table>'
+        f'<a href="{escape(button_url)}" style="display:inline-block;padding:12px 22px;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">{escape(button_label)}</a></td>{second_html}</tr></table>'
         f'<p style="margin:16px 0 0;font-size:12px;line-height:18px;color:#94A3B8">'
         f'{footer or f"Email ini dikirim otomatis oleh {escape(brand)} karena Anda mencantumkan alamat ini saat memesan servis. "}'
         f'{footer_extra}Kami tidak pernah meminta kata sandi atau data kartu lewat email.</p>'
@@ -198,7 +205,9 @@ async def _compose(request: ServiceRequest, kind: str) -> tuple[str, str]:
                  f"<strong>Jadwal:</strong> {escape(_slot_text(request))}<br><strong>Alamat:</strong> {escape(request.address)}",
                  f"{who}. Mohon pastikan ada yang di rumah dan area alat mudah dijangkau.",
                  "Perlu ganti jadwal? Buka halaman lacak pesanan lewat tombol di bawah."]
-        return f"Besok: kunjungan servis {request.request_code} — {brand}", _layout(brand, f"Halo {name},", lines, "Lihat pesanan", track_url)
+        lines[-1] = "Tekan <strong>Ya, saya ada di rumah</strong> agar teknisi tahu kunjungan aman dilakukan. Perlu ganti jadwal? Tekan tombol di sebelahnya."
+        return (f"Besok: kunjungan servis {request.request_code} — {brand}",
+                _layout(brand, f"Halo {name},", lines, "Ya, saya ada di rumah", f"{_app_url()}/?hadir={request.id}", second=("Perlu ganti jadwal", track_url)))
     if kind == "balance_reminder":
         due = _rupiah(request.payment.balance_due or 0) if request.payment else _rupiah(0)
         lines = [f"Servis <strong>{escape(request.category_name)}</strong> untuk pesanan <strong>{code}</strong> sudah selesai, namun sisa tagihan <strong>{due}</strong> belum kami terima.",

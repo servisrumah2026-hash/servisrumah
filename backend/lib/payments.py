@@ -76,7 +76,9 @@ async def xendit_refund(invoice: PaymentInvoice, reference: str) -> dict:
 
 
 def _app_url() -> str:
-    return os.environ.get("APP_URL", "").rstrip("/")
+    from lib.site import public_site_url
+
+    return public_site_url()
 
 
 def _aware(value: datetime | None) -> datetime | None:

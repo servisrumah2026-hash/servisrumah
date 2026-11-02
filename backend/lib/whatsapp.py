@@ -120,7 +120,9 @@ async def send_status_update(request_id: str, kind: str) -> None:
         elif not whatsapp_configured():
             entry = WaLogEntry(kind=kind, status="skipped", detail="WhatsApp belum dihubungkan")
         else:
-            app_url = os.environ.get("APP_URL", "").rstrip("/")
+            from lib.site import public_site_url
+
+            app_url = public_site_url()
             first = request.customer_name.split(" ")[0]
             if kind == "on_the_way":
                 values = [first, request.technician_name or "Teknisi kami", request.request_code, f"{app_url}/#tracking-section"]
