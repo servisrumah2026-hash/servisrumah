@@ -5,18 +5,24 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from lib.auth import get_current_technician
 from lib.dates import today_iso
 from lib.db import db
-from lib.service_requests import apply_status, find_request_or_404, normalise_request
+from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify
 from models.service import (
     ACTIVE_STATUSES,
     AFTER_PHOTO_STATUSES,
     AfterPhotosUpdate,
     CalendarDay,
+    CLOSED_STATUSES,
+    RatingsOverview,
+    RescheduleRequest,
+    TechnicianRatingSummary,
+    TIME_SLOT_LABELS,
     STATUS_LABELS,
     AssignTechnician,
     DashboardSummary,
     ServiceRequest,
     StatusUpdate,
     Technician,
+    utcnow,
 )
 
 router = APIRouter(prefix="/technician", tags=["technician"], dependencies=[Depends(get_current_technician)])
@@ -34,6 +40,40 @@ async def get_summary() -> DashboardSummary:
     )
 
 
+@router.get("/ratings", response_model=RatingsOverview)
+async def get_ratings_overview() -> RatingsOverview:
+    rows = await db.service_requests.aggregate([
+        {"$match": {"rating.stars": {"$gte": 1}}},
+        {"$group": {
+            "_id": "$technician_id",
+            "name": {"$first": "$technician_name"},
+            "sum": {"$sum": "$rating.stars"},
+            "count": {"$sum": 1},
+            "low": {"$sum": {"$cond": [{"$lte": ["$rating.stars", 2]}, 1, 0]}},
+        }},
+    ]).to_list(200)
+    by_id = {row["_id"]: row for row in rows}
+    roster = await db.technicians.find().sort("name", 1).to_list(100)
+    technicians = []
+    for technician in roster:
+        row = by_id.get(technician["id"], {})
+        count = row.get("count", 0)
+        technicians.append(TechnicianRatingSummary(
+            technician_id=technician["id"],
+            technician_name=technician["name"],
+            average=round(row["sum"] / count, 2) if count else None,
+            count=count,
+            low_count=row.get("low", 0),
+        ))
+    total = sum(row["count"] for row in rows)
+    return RatingsOverview(
+        average=round(sum(row["sum"] for row in rows) / total, 2) if total else None,
+        count=total,
+        low_count=sum(row["low"] for row in rows),
+        technicians=technicians,
+    )
+
+
 @router.get("/technicians", response_model=list[Technician])
 async def get_technicians() -> list[Technician]:
     documents = await db.technicians.find().sort("name", 1).to_list(100)
@@ -44,8 +84,11 @@ async def get_technicians() -> list[Technician]:
 async def get_requests(
     status: str | None = Query(default=None),
     q: str = Query(default="", max_length=100),
+    rating: str | None = Query(default=None, pattern="^low$"),
 ) -> list[ServiceRequest]:
     query: dict = {}
+    if rating == "low":
+        query["rating.stars"] = {"$lte": 2}
     term = q.strip()
     if term:
         pattern = {"$regex": re.escape(term), "$options": "i"}
@@ -124,4 +167,46 @@ async def set_after_photos(request_id: str, payload: AfterPhotosUpdate) -> Servi
     if photo_ids and await db.photos.count_documents({"id": {"$in": photo_ids}}) != len(photo_ids):
         raise HTTPException(status_code=400, detail="Sebagian foto tidak ditemukan, silakan unggah ulang")
     await db.service_requests.update_one({"id": request_id}, {"$set": {"after_photo_ids": photo_ids}})
+    return await find_request_or_404(request_id)
+
+
+def _human_date(iso: str) -> str:
+    months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+    year, month, day = iso.split("-")
+    return f"{int(day)} {months[int(month) - 1]} {year}"
+
+
+@router.post("/requests/{request_id}/reschedule", response_model=ServiceRequest)
+async def reschedule_request(request_id: str, payload: RescheduleRequest) -> ServiceRequest:
+    current = await find_request_or_404(request_id)
+    if current.status in CLOSED_STATUSES:
+        raise HTTPException(status_code=400, detail="Permintaan ini sudah ditutup")
+    technician = None
+    if payload.technician_id:
+        technician = await db.technicians.find_one({"id": payload.technician_id})
+        if technician is None:
+            raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
+    schedule_changed = (payload.preferred_date, payload.time_slot) != (current.preferred_date, current.time_slot)
+    tech_changed = technician is not None and technician["id"] != current.technician_id
+    if not schedule_changed and not tech_changed:
+        raise HTTPException(status_code=400, detail="Tidak ada perubahan jadwal")
+
+    if schedule_changed:
+        await db.service_requests.update_one(
+            {"id": request_id},
+            {"$set": {"preferred_date": payload.preferred_date, "time_slot": payload.time_slot, "updated_at": utcnow()}},
+        )
+        current = await find_request_or_404(request_id)
+        await notify(
+            current,
+            "Jadwal kunjungan diubah",
+            f"Kunjungan {current.request_code} dipindah ke {_human_date(payload.preferred_date)}, {TIME_SLOT_LABELS[payload.time_slot]}.",
+        )
+    if tech_changed and technician is not None:
+        extra = {"technician_id": technician["id"], "technician_name": technician["name"]}
+        if current.status in {"pending", "accepted"}:
+            return await apply_status(current, "assigned", note=f"Ditugaskan ke {technician['name']}", extra=extra)
+        await db.service_requests.update_one({"id": request_id}, {"$set": {**extra, "updated_at": utcnow()}})
+        current = await find_request_or_404(request_id)
+        await notify(current, "Teknisi diganti", f"{technician['name']} kini menangani permintaan {current.request_code}.")
     return await find_request_or_404(request_id)

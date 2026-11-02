@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, MapPin, UserRound, Wrench } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin, MoveRight, UserRound, Wrench } from "lucide-react";
 
+import { RescheduleDialog } from "@/components/RescheduleDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { TIME_SLOT_LABELS, type CalendarDay, type ServiceRequest, type Technician, type TimeSlot } from "@/lib/servis";
+import { CLOSED_STATUSES, TIME_SLOT_LABELS, type CalendarDay, type ServiceRequest, type Technician, type TimeSlot } from "@/lib/servis";
 
 const SLOTS: TimeSlot[] = ["pagi", "siang", "sore"];
 const UNASSIGNED = "unassigned";
@@ -25,6 +26,7 @@ function longDate(iso: string) {
 export function TechnicianCalendar({ technicians, onOpen }: { technicians: Technician[]; onOpen: (id: string) => void }) {
   const [date, setDate] = useState<string | null>(null);
   const [techFilter, setTechFilter] = useState("all");
+  const [moving, setMoving] = useState<ServiceRequest | null>(null);
   const calendar = useQuery({
     queryKey: ["technician-calendar", date],
     queryFn: () => apiGet<CalendarDay>(`/technician/calendar${date ? `?date=${date}` : ""}`),
@@ -79,7 +81,7 @@ export function TechnicianCalendar({ technicians, onOpen }: { technicians: Techn
                 <span className="rounded-md bg-white px-2 py-0.5 text-xs font-bold text-slate-500 shadow-sm" data-testid={`calendar-slot-${slot}-count`}>{items.length}</span>
               </div>
               <div className="space-y-2.5">
-                {items.map((request) => <CalendarEvent key={request.id} request={request} onOpen={onOpen} />)}
+                {items.map((request) => <CalendarEvent key={request.id} request={request} onOpen={onOpen} onMove={setMoving} />)}
                 {items.length === 0 && (
                   <p className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400" data-testid={`calendar-slot-${slot}-empty`}>
                     {calendar.isLoading ? "Memuat..." : calendar.isError ? "Jadwal belum bisa dimuat" : "Tidak ada kunjungan"}
@@ -90,23 +92,34 @@ export function TechnicianCalendar({ technicians, onOpen }: { technicians: Techn
           );
         })}
       </div>
+      {moving && <RescheduleDialog key={moving.id} request={moving} technicians={technicians} onClose={() => setMoving(null)} />}
     </div>
   );
 }
 
-function CalendarEvent({ request, onOpen }: { request: ServiceRequest; onOpen: (id: string) => void }) {
+function CalendarEvent({ request, onOpen, onMove }: { request: ServiceRequest; onOpen: (id: string) => void; onMove: (request: ServiceRequest) => void }) {
+  const movable = !CLOSED_STATUSES.includes(request.status);
   return (
-    <button type="button" onClick={() => onOpen(request.id)} className="w-full rounded-lg border border-slate-200 bg-white p-3 text-left shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md" data-testid={`calendar-event-card-${request.id}`}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="font-mono text-[11px] font-bold tracking-wider text-slate-400">{request.request_code}</p>
-        <StatusBadge status={request.status} testId={`calendar-event-status-${request.id}`} className="text-[10px]" />
+    <div className="rounded-lg border border-slate-200 bg-white shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md" data-testid={`calendar-event-card-${request.id}`}>
+      <button type="button" onClick={() => onOpen(request.id)} className="w-full p-3 pb-2 text-left" data-testid={`calendar-event-open-${request.id}`}>
+        <div className="flex items-start justify-between gap-2">
+          <p className="font-mono text-[11px] font-bold tracking-wider text-slate-400">{request.request_code}</p>
+          <StatusBadge status={request.status} testId={`calendar-event-status-${request.id}`} className="text-[10px]" />
+        </div>
+        <p className="mt-1 truncate font-heading text-sm font-bold text-slate-900">{request.category_name} · {request.issue}</p>
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500"><UserRound className="size-3.5 shrink-0" /><span className="truncate">{request.customer_name}</span></p>
+        <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-500"><MapPin className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2">{request.address}</span></p>
+      </button>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-3 py-2">
+        <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-xs font-bold", request.technician_name ? "text-[#0F52BA]" : "text-amber-700")} data-testid={`calendar-event-technician-${request.id}`}>
+          <Wrench className="size-3.5 shrink-0" />{request.technician_name ?? "Belum ditugaskan"}
+        </p>
+        {movable && (
+          <button type="button" onClick={() => onMove(request)} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-600 transition-[background-color,color] duration-150 hover:bg-blue-50 hover:text-[#0F52BA]" data-testid={`calendar-event-move-${request.id}`}>
+            Geser<MoveRight className="size-3.5" />
+          </button>
+        )}
       </div>
-      <p className="mt-1 truncate font-heading text-sm font-bold text-slate-900">{request.category_name} · {request.issue}</p>
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500"><UserRound className="size-3.5 shrink-0" /><span className="truncate">{request.customer_name}</span></p>
-      <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-500"><MapPin className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2">{request.address}</span></p>
-      <p className={cn("mt-2 flex items-center gap-1.5 text-xs font-bold", request.technician_name ? "text-[#0F52BA]" : "text-amber-700")} data-testid={`calendar-event-technician-${request.id}`}>
-        <Wrench className="size-3.5" />{request.technician_name ?? "Belum ditugaskan"}
-      </p>
-    </button>
+    </div>
   );
 }

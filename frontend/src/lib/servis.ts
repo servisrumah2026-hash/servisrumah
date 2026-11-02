@@ -58,6 +58,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   status_history: StatusEvent[];
   after_photo_ids: string[];
   rating: ServiceRating | null;
+  share_token: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -108,6 +109,45 @@ export interface CalendarDay {
   today: string;
   requests: ServiceRequest[];
 }
+
+export interface RescheduleRequest {
+  preferred_date: string;
+  time_slot: TimeSlot;
+  technician_id: string | null;
+}
+
+export interface TechnicianRatingSummary {
+  technician_id: string;
+  technician_name: string;
+  average: number | null;
+  count: number;
+  low_count: number;
+}
+
+export interface RatingsOverview {
+  average: number | null;
+  count: number;
+  low_count: number;
+  technicians: TechnicianRatingSummary[];
+}
+
+export interface ShareLink {
+  share_token: string;
+}
+
+export interface SharedResult {
+  request_code: string;
+  category_name: string;
+  issue: string;
+  customer_first_name: string;
+  technician_name: string | null;
+  completed_at: string | null;
+  before_photo_ids: string[];
+  after_photo_ids: string[];
+  rating: ServiceRating | null;
+}
+
+export const shareUrl = (token: string) => `${window.location.origin}/hasil/${token}`;
 
 export const MAX_AFTER_PHOTOS = 5;
 export const AFTER_PHOTO_STATUSES: RequestStatus[] = ["in_progress", "completed"];

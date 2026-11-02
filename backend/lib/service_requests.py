@@ -85,3 +85,14 @@ async def apply_status(
     )
     await db.notifications.insert_one(notification.model_dump())
     return await find_request_or_404(current.id)
+
+
+async def notify(current: ServiceRequest, title: str, message: str) -> None:
+    notification = Notification(
+        request_id=current.id,
+        request_code=current.request_code,
+        status=current.status,
+        title=title,
+        message=message,
+    )
+    await db.notifications.insert_one(notification.model_dump())

@@ -4,6 +4,7 @@ import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingDisplay, ServiceRatingForm } from "@/components/ServiceRating";
+import { ShareResultButton } from "@/components/ShareResultButton";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiGet } from "@/lib/api";
@@ -52,6 +53,7 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
                 <ServiceRatingForm key={request.id} request={request} />
               )
             )}
+            {request.status === "completed" && <ShareResultButton key={request.id} request={request} />}
             <BeforeAfterPhotos beforeIds={request.photo_ids} afterIds={request.after_photo_ids} testIdPrefix="request-detail" />
             <div>
               <p className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Progres servis</p>

@@ -23,6 +23,7 @@ import { toast } from "sonner";
 
 import { AfterPhotosManager } from "@/components/AfterPhotosManager";
 import { RequestTimeline } from "@/components/RequestTimeline";
+import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, StarRow } from "@/components/ServiceRating";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -74,6 +75,7 @@ function useInvalidateQueue() {
     queryClient.invalidateQueries({ queryKey: ["technician-summary"] });
     queryClient.invalidateQueries({ queryKey: ["technician-request"] });
     queryClient.invalidateQueries({ queryKey: ["technician-calendar"] });
+    queryClient.invalidateQueries({ queryKey: ["technician-ratings"] });
   };
 }
 
@@ -241,6 +243,7 @@ export default function TechnicianDashboard() {
   const [view, setView] = useState<"queue" | "calendar">("queue");
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setTerm(search.trim()), 300);
     return () => window.clearTimeout(timer);
@@ -250,11 +253,12 @@ export default function TechnicianDashboard() {
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
 
   const requests = useQuery({
-    queryKey: ["technician-requests", filter, term],
+    queryKey: ["technician-requests", filter, term, lowOnly],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("status", filter);
       if (term) params.set("q", term);
+      if (lowOnly) params.set("rating", "low");
       const qs = params.toString();
       return apiGet<ServiceRequest[]>(`/technician/requests${qs ? `?${qs}` : ""}`);
     },
@@ -323,6 +327,8 @@ export default function TechnicianDashboard() {
           <div className="mt-5"><TechnicianCalendar technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : (
         <>
+        <RatingsRecap lowOnly={lowOnly} onToggleLow={() => setLowOnly((value) => !value)} />
+
         <div className="relative mt-5" data-testid="technician-queue-search">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -346,10 +352,13 @@ export default function TechnicianDashboard() {
               {item.label}
             </button>
           ))}
+          <button type="button" onClick={() => setLowOnly((value) => !value)} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", lowOnly ? "border-[#991B1B] bg-[#991B1B] text-white" : "border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2]")} data-testid="technician-filter-low-rating-button">
+            Rating 1–2★
+          </button>
         </div>
 
         <p className="mt-3 text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
-          {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}`}
+          {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : ""}`}
         </p>
 
         <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
@@ -375,7 +384,7 @@ export default function TechnicianDashboard() {
             {queue.length === 0 && (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="technician-queue-empty">
                 <ClipboardList className="mx-auto size-8 text-slate-300" />
-                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : "Tidak ada permintaan di status ini"}</p>
+                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : lowOnly ? "Tidak ada ulasan rating rendah" : "Tidak ada permintaan di status ini"}</p>
                 {term && !requests.isLoading && <Button type="button" variant="outline" onClick={() => setSearch("")} className="mt-4" data-testid="technician-queue-empty-clear-button">Hapus pencarian</Button>}
               </div>
             )}

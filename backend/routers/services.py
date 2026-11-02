@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import APIRouter, HTTPException, Query
 
 from lib.db import db
@@ -9,12 +11,15 @@ from models.service import (
     ServiceRating,
     ServiceRequest,
     ServiceRequestCreate,
+    ShareLink,
+    SharedResult,
     StatusEvent,
 )
 
 
 router = APIRouter(prefix="/services", tags=["services"])
 requests_router = APIRouter(prefix="/service-requests", tags=["service-requests"])
+shared_router = APIRouter(prefix="/shared-results", tags=["shared-results"])
 
 CATEGORIES = [
     ServiceCategory(
@@ -115,3 +120,37 @@ async def rate_service_request(request_id: str, payload: RatingCreate) -> Servic
     if result.modified_count == 0:
         raise HTTPException(status_code=409, detail="Servis ini sudah dinilai")
     return await find_request_or_404(request_id)
+
+
+@requests_router.post("/{request_id}/share", response_model=ShareLink)
+async def create_share_link(request_id: str) -> ShareLink:
+    current = await find_request_or_404(request_id)
+    if current.status != "completed":
+        raise HTTPException(status_code=400, detail="Hasil servis bisa dibagikan setelah servis selesai")
+    if current.share_token:
+        return ShareLink(share_token=current.share_token)
+    token = secrets.token_urlsafe(12)
+    await db.service_requests.update_one({"id": request_id, "share_token": None}, {"$set": {"share_token": token}})
+    refreshed = await find_request_or_404(request_id)
+    return ShareLink(share_token=refreshed.share_token or token)
+
+
+@shared_router.get("/{token}", response_model=SharedResult)
+async def get_shared_result(token: str) -> SharedResult:
+    """Public, privacy-safe view: no address, phone, or full customer name."""
+    document = await db.service_requests.find_one({"share_token": token})
+    if document is None:
+        raise HTTPException(status_code=404, detail="Tautan hasil servis tidak ditemukan")
+    request = normalise_request(document)
+    completed_at = next((event.at for event in reversed(request.status_history) if event.status == "completed"), None)
+    return SharedResult(
+        request_code=request.request_code,
+        category_name=request.category_name,
+        issue=request.issue,
+        customer_first_name=(request.customer_name.split() or ["Pelanggan"])[0],
+        technician_name=request.technician_name,
+        completed_at=completed_at,
+        before_photo_ids=request.photo_ids,
+        after_photo_ids=request.after_photo_ids,
+        rating=request.rating,
+    )

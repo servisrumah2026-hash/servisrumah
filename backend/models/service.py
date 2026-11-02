@@ -20,6 +20,7 @@ STATUS_LABELS: dict[str, str] = {
     "cancelled": "Dibatalkan",
 }
 CLOSED_STATUSES = {"completed", "cancelled"}
+TIME_SLOT_LABELS: dict[str, str] = {"pagi": "pagi (08.00–11.00)", "siang": "siang (11.00–14.00)", "sore": "sore (14.00–17.00)"}
 ACTIVE_STATUSES = ["accepted", "assigned", "on_the_way", "in_progress"]
 
 
@@ -75,6 +76,7 @@ class ServiceRequest(ServiceRequestCreate):
     status_history: list[StatusEvent] = Field(default_factory=list)
     after_photo_ids: list[str] = Field(default_factory=list)
     rating: ServiceRating | None = None
+    share_token: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -141,3 +143,40 @@ class CalendarDay(BaseModel):
     date: str
     today: str
     requests: list[ServiceRequest]
+
+
+class RescheduleRequest(BaseModel):
+    preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time_slot: TimeSlot
+    technician_id: str | None = None
+
+
+class TechnicianRatingSummary(BaseModel):
+    technician_id: str
+    technician_name: str
+    average: float | None
+    count: int
+    low_count: int
+
+
+class RatingsOverview(BaseModel):
+    average: float | None
+    count: int
+    low_count: int
+    technicians: list[TechnicianRatingSummary]
+
+
+class ShareLink(BaseModel):
+    share_token: str
+
+
+class SharedResult(BaseModel):
+    request_code: str
+    category_name: str
+    issue: str
+    customer_first_name: str
+    technician_name: str | None
+    completed_at: datetime | None
+    before_photo_ids: list[str]
+    after_photo_ids: list[str]
+    rating: ServiceRating | None

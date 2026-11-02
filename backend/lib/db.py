@@ -24,6 +24,13 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("created_at", DESCENDING)], name="created_at_desc"),
         IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
         IndexModel([("preferred_date", ASCENDING), ("time_slot", ASCENDING)], name="date_slot"),
+        IndexModel([("rating.stars", ASCENDING)], name="rating_stars", sparse=True),
+        IndexModel(
+            [("share_token", ASCENDING)],
+            name="share_token",
+            unique=True,
+            partialFilterExpression={"share_token": {"$type": "string"}},
+        ),
     ],
     "notifications": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
