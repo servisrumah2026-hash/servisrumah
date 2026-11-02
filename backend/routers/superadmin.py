@@ -416,7 +416,8 @@ async def update_staff_access(payload: StaffAccess) -> StaffAccessView:
     path = payload.login_path.strip().lower() if payload.login_path else None
     if path in RESERVED_PATHS:
         raise HTTPException(status_code=400, detail="Alamat itu dipakai halaman lain, pilih yang lain")
-    await db.settings.update_one({"key": "staff_access"}, {"$set": {"login_path": path, "default_password": payload.default_password}}, upsert=True)
+    host = payload.staff_host.strip().lower() if payload.staff_host else None
+    await db.settings.update_one({"key": "staff_access"}, {"$set": {"login_path": path, "default_password": payload.default_password, "staff_host": host}}, upsert=True)
     return await staff_access()
 
 

@@ -11,6 +11,7 @@ import { rememberStaffLoginPath } from "@/lib/staffLogin";
 import type { StaffAccess, StaffAccessView } from "@/lib/servis";
 
 const VALID = /^[a-z0-9][a-z0-9-]{4,39}$/;
+const HOST = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 
 /** Super admin: secret staff login address and the standard initial password for new accounts. */
 export function StaffAccessCard() {
@@ -18,11 +19,13 @@ export function StaffAccessCard() {
   const access = useQuery({ queryKey: ["staff-access"], queryFn: () => apiGet<StaffAccessView>("/superadmin/staff-access") });
   const [path, setPath] = useState("");
   const [password, setPassword] = useState("");
+  const [host, setHost] = useState("");
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (access.data) {
       setPath(access.data.login_path ?? "");
       setPassword(access.data.default_password);
+      setHost(access.data.staff_host ?? "");
     }
   }, [access.data]);
   const save = useMutation({
@@ -35,6 +38,8 @@ export function StaffAccessCard() {
     onError: (error) => toast.error(apiErrorMessage(error, "Akses staf gagal disimpan")),
   });
   const cleaned = path.trim().toLowerCase();
+  const cleanedHost = host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const hostOk = cleanedHost === "" || HOST.test(cleanedHost);
   const pathOk = cleaned === "" || VALID.test(cleaned);
   const copy = async () => {
     if (!access.data) return;
@@ -51,7 +56,14 @@ export function StaffAccessCard() {
         <code className="min-w-0 flex-1 truncate font-mono font-semibold text-slate-800" data-testid="staff-access-login-url">{access.data?.login_url ?? "Memuat…"}</code>
         <Button type="button" size="sm" variant="outline" onClick={() => void copy()} data-testid="staff-access-copy-button">{copied ? <Check className="size-3.5 text-[#059669]" /> : <Copy className="size-3.5" />}{copied ? "Tersalin" : "Salin"}</Button>
       </div>
-      <form className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(event) => { event.preventDefault(); if (pathOk && password.length >= 8) save.mutate({ login_path: cleaned || null, default_password: password }); }} data-testid="staff-access-form">
+      <div className="mt-4 space-y-1.5 rounded-lg border border-blue-100 bg-blue-50/50 p-3">
+        <Label htmlFor="staff-host">Subdomain khusus staf</Label>
+        <Input id="staff-host" value={host} onChange={(event) => setHost(event.target.value)} placeholder="contoh: tim.servisrumah.com" className="bg-white" data-testid="staff-access-host-input" />
+        <p className={hostOk ? "text-xs text-slate-500" : "text-xs text-red-700"} data-testid="staff-access-host-hint">
+          {hostOk ? "Bila diisi: login staf hanya terbuka di subdomain ini (langsung di halaman depannya). Di domain utama dan subdomain lain, halaman login tidak pernah tampil. Alamat pratinjau tetap memakai alamat rahasia di bawah sampai domain aktif." : "Tulis nama domain saja, misal tim.servisrumah.com"}
+        </p>
+      </div>
+      <form className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" onSubmit={(event) => { event.preventDefault(); if (pathOk && hostOk && password.length >= 8) save.mutate({ login_path: cleaned || null, default_password: password, staff_host: cleanedHost || null }); }} data-testid="staff-access-form">
         <div className="space-y-1.5">
           <Label htmlFor="staff-login-path">Alamat login rahasia</Label>
           <div className="flex items-center rounded-md border border-slate-200 bg-white pl-3 text-sm text-slate-400 focus-within:border-[#0F52BA]">/
@@ -64,7 +76,7 @@ export function StaffAccessCard() {
           <Input id="staff-default-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} data-testid="staff-access-password-input" />
           <p className="text-xs text-slate-400">Dipakai akun baru bila kolom sandi dikosongkan; wajib diganti saat masuk pertama.</p>
         </div>
-        <Button type="submit" disabled={!pathOk || password.length < 8 || save.isPending} className="bg-[#0F52BA] hover:bg-[#0B3C88] sm:mb-5" data-testid="staff-access-save-button">{save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan</Button>
+        <Button type="submit" disabled={!pathOk || !hostOk || password.length < 8 || save.isPending} className="bg-[#0F52BA] hover:bg-[#0B3C88] sm:mb-5" data-testid="staff-access-save-button">{save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan</Button>
       </form>
     </section>
   );

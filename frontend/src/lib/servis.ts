@@ -1019,6 +1019,7 @@ export interface PhotoUpdate {
 export interface StaffAccess {
   login_path: string | null;
   default_password: string;
+  staff_host: string | null;
 }
 
 export interface StaffAccessView extends StaffAccess {
@@ -1027,6 +1028,7 @@ export interface StaffAccessView extends StaffAccess {
 
 export interface LoginGate {
   allowed: boolean;
+  staff_host: boolean;
 }
 
 export interface TechnicianProfile {

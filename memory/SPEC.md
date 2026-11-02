@@ -164,3 +164,6 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
   - Pengingat pelunasan: servis selesai + `balance_due>0` + pelunasan belum dibayar + ada email → maks 3 email (hari ke-1, 3, 7 setelah selesai), dihitung dari `email_log` kind `balance_reminder`.
   - Ringkasan harian kemarin (WIB) ke `settings.owner_report.email` (bawaan parno86@gmail.com): pendapatan (kunjungan/pelunasan), pesanan baru/selesai/batal, ulasan baru + rata-rata, ulasan belum dibalas, total sisa tagihan. `GET/PUT /api/superadmin/owner-report`, `POST /api/superadmin/owner-report/send` (kirim sekarang). Kartu di tab Keuangan.
 - Kirim ulang manual juga untuk `order_confirmation` dan `balance_reminder`.
+
+## Subdomain khusus staf
+- `settings.staff_access.staff_host` (sekarang `tim.servisrumah.com`), diatur super admin di kartu "Alamat login staf". `GET /api/auth/login-gate?path=&host=` (host = window.location.hostname) → {allowed, staff_host}. Aturan (lib/staff_access.gate): di staff_host → login terbuka di `/` (RootGate), `/teknisi/login`, dan alamat rahasia; di domain merek lain (servisrumah.com, www.…) → login tidak pernah tampil; host lain (pratinjau/emergent.host/localhost) → hanya alamat rahasia (`/masuk-tim-sr26`) agar tidak terkunci sebelum DNS aktif. Tautan login di WA akun baru = https://{staff_host}/.

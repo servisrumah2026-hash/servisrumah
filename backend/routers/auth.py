@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from lib.audit import log_account_event
 from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
-from lib.staff_access import LEGACY_PATH, checked_photo_id, get_staff_access, photo_url
+from lib.staff_access import checked_photo_id, gate, get_staff_access, photo_url
 from models.auth import ChangePassword, LoginGate, LoginRequest, PhotoUpdate, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -80,11 +80,10 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
 
 
 @router.get("/login-gate", response_model=LoginGate)
-async def login_gate(path: str) -> LoginGate:
-    """Public: is this the staff login address? The standard /teknisi/login only works until the super admin sets a secret one."""
-    access = await get_staff_access()
-    wanted = path.strip("/").lower()
-    return LoginGate(allowed=wanted == (access.login_path or LEGACY_PATH))
+async def login_gate(path: str = "", host: str = "") -> LoginGate:
+    """Public: should this host + path show the staff login? See lib.staff_access.gate."""
+    allowed, on_staff = gate(await get_staff_access(), host, path)
+    return LoginGate(allowed=allowed, staff_host=on_staff)
 
 
 @router.put("/me/photo", response_model=UserPublic)

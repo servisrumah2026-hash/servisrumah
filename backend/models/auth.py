@@ -59,6 +59,8 @@ LOGIN_PATH_PATTERN = r"^[a-z0-9][a-z0-9-]{4,39}$"
 class StaffAccess(BaseModel):
     login_path: str | None = Field(default=None, pattern=LOGIN_PATH_PATTERN)  # None → the standard /teknisi/login
     default_password: str = Field(min_length=8, max_length=100)
+    # e.g. "tim.servisrumah.com": staff log in only there; on the main domain the login is hidden everywhere
+    staff_host: str | None = Field(default=None, max_length=120, pattern=r"^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$")
 
 
 class StaffAccessView(StaffAccess):
@@ -67,6 +69,7 @@ class StaffAccessView(StaffAccess):
 
 class LoginGate(BaseModel):
     allowed: bool
+    staff_host: bool = False  # this browser is on the staff subdomain: "/" is the staff login
 
 
 class TemporaryPassword(BaseModel):

@@ -3,7 +3,7 @@ import Home from "@/pages/Home";
 import { PaymentResult, PaymentSimulation } from "@/pages/Payment";
 import SharedResult from "@/pages/SharedResult";
 import TechnicianDashboard from "@/pages/TechnicianDashboard";
-import StaffLoginGate from "@/pages/StaffLoginGate";
+import StaffLoginGate, { RootGate } from "@/pages/StaffLoginGate";
 import { Toaster } from "@/components/ui/sonner";
 
 // One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
@@ -11,7 +11,7 @@ export default function App() {
   return (
     <>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<RootGate />} />
         <Route path="/hasil/:token" element={<SharedResult />} />
         <Route path="/pembayaran" element={<PaymentResult />} />
         <Route path="/bayar-simulasi/:requestId/:kind" element={<PaymentSimulation />} />
