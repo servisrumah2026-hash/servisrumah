@@ -18,7 +18,7 @@ from lib.leaves import leave_on
 from lib.performance import performance_report
 from lib.suggest import suggest_technicians
 from models.business import BulkAssign, BulkAssignResult, BulkSlotIssue, BusinessProfile, SlotLoad
-from models.service import PerformanceReport, TechnicianSuggestion, CLOSED_STATUSES, DEFAULT_MAX_PER_SLOT, STATUS_LABELS, TIME_SLOT_LABELS
+from models.service import PerformanceReport, TechnicianSuggestion, UnconfirmedVisit, UnconfirmedVisits, CLOSED_STATUSES, DEFAULT_MAX_PER_SLOT, STATUS_LABELS, TIME_SLOT_LABELS
 
 router = APIRouter(prefix="/operator", tags=["operator"], dependencies=[Depends(require_operator)])
 JAKARTA = ZoneInfo("Asia/Jakarta")
@@ -59,6 +59,25 @@ async def slot_load(
 
 
 BULK_ASSIGNABLE = {"pending", "accepted", "assigned"}
+
+
+@router.get("/unconfirmed-visits", response_model=UnconfirmedVisits)
+async def unconfirmed_visits(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> UnconfirmedVisits:
+    """Visits on `date` (default tomorrow, WIB) whose customer hasn't confirmed being home — for operator follow-up calls."""
+    from datetime import date as date_cls, timedelta
+
+    from lib.dates import today_iso
+
+    day = date or (date_cls.fromisoformat(today_iso("Asia/Jakarta")) + timedelta(days=1)).isoformat()
+    documents = await db.service_requests.find({"preferred_date": day, "status": {"$in": ["pending", "accepted", "assigned"]}}).sort("time_slot", 1).to_list(500)
+    order = {"pagi": 0, "siang": 1, "sore": 2}
+    pending = sorted((d for d in documents if not d.get("presence_confirmed_at")), key=lambda d: (order.get(d.get("time_slot"), 9), d.get("technician_name") or ""))
+    visits = [UnconfirmedVisit(id=d["id"], request_code=d["request_code"], customer_name=d["customer_name"], phone=d["phone"], technician_id=d.get("technician_id"),
+                               technician_name=d.get("technician_name"), time_slot=d["time_slot"], status=d["status"],
+                               email_reminded=any(e.get("kind") == "visit_reminder" and e.get("status") == "sent" for e in d.get("email_log", [])),
+                               whatsapp_reminded=any(e.get("kind") == "visit_reminder" and e.get("status") == "sent" for e in d.get("wa_log", [])))
+              for d in pending]
+    return UnconfirmedVisits(date=day, total_visits=len(documents), visits=visits)
 
 
 @router.get("/technician-performance", response_model=PerformanceReport)

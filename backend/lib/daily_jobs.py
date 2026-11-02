@@ -55,15 +55,19 @@ async def send_visit_reminders(now: datetime | None = None) -> int:
 
     now = now or utcnow()
     tomorrow = (now.astimezone(JAKARTA).date() + timedelta(days=1)).isoformat()
+    from lib.whatsapp import send_status_update
+
     documents = await db.service_requests.find({"preferred_date": tomorrow, "status": {"$in": ["pending", "accepted", "assigned"]},
-                                                "email": {"$nin": ["", None]}}).to_list(1000)
+                                                "presence_confirmed_at": None}).to_list(1000)
     sent = 0
     for document in documents:
         request = normalise_request(document)
-        if any(e.kind == "visit_reminder" and e.status == "sent" and now - _aware(e.at) < timedelta(hours=36) for e in request.email_log):
-            continue
-        entry = await send_customer_document(request.id, "visit_reminder")
-        sent += entry.status == "sent"
+        if request.email and not any(e.kind == "visit_reminder" and e.status == "sent" and now - _aware(e.at) < timedelta(hours=36) for e in request.email_log):
+            entry = await send_customer_document(request.id, "visit_reminder")
+            sent += entry.status == "sent"
+        # WhatsApp (opted-in customers): reply HADIR to confirm. Outcome lands in wa_log (skipped when WhatsApp isn't connected).
+        if request.whatsapp_opt_in and not any(e.kind == "visit_reminder" and e.status == "sent" and now - _aware(e.at) < timedelta(hours=36) for e in request.wa_log):
+            await send_status_update(request.id, "visit_reminder")
     return sent
 
 

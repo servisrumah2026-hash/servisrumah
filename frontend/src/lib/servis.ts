@@ -43,7 +43,7 @@ export interface ServiceRequestCreate {
 }
 
 export interface WaLogEntry {
-  kind: "on_the_way" | "completed" | "estimate" | "reply";
+  kind: "on_the_way" | "completed" | "estimate" | "reply" | "visit_reminder" | "presence";
   status: "sent" | "failed" | "skipped" | "received";
   detail: string;
   message_id: string | null;
@@ -1102,4 +1102,23 @@ export interface OwnerReportView extends OwnerReportSettings {
   last_sent_at: string | null;
   last_status: string;
   last_detail: string;
+}
+
+export interface UnconfirmedVisit {
+  id: string;
+  request_code: string;
+  customer_name: string;
+  phone: string;
+  technician_id: string | null;
+  technician_name: string | null;
+  time_slot: TimeSlot;
+  status: RequestStatus;
+  email_reminded: boolean;
+  whatsapp_reminded: boolean;
+}
+
+export interface UnconfirmedVisits {
+  date: string;
+  total_visits: number;
+  visits: UnconfirmedVisit[];
 }

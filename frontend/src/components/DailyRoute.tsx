@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Camera, Car, Home, ImagePlus, Truck, CheckCircle2, Clock3, ExternalLink, Loader2, MapPin, Navigation, Phone, Route, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Car, Home, ImagePlus, Truck, CheckCircle2, Clock3, ExternalLink, Loader2, MapPin, Navigation, Phone, Route, Sparkles, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/StatusBadge";
@@ -217,6 +217,7 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
                   <StatusBadge status={stop.status} testId={`daily-route-status-${stop.id}`} className="text-[10px]" />
                 </div>
                 <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-600"><Clock3 className="size-3.5" />{TIME_SLOT_LABELS[stop.time_slot]} · {stop.customer_name}
+                  {!stop.presence_confirmed_at && day && day.date >= day.today && ["pending", "accepted", "assigned"].includes(stop.status) && <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800" data-testid={`daily-route-unconfirmed-${stop.id}`}><AlertTriangle className="size-3" />Belum konfirmasi hadir</span>}
                   {stop.presence_confirmed_at && <span className="inline-flex items-center gap-1 rounded bg-[#D1FAE5] px-1.5 py-0.5 text-[10px] font-bold text-[#065F46]" data-testid={`daily-route-presence-${stop.id}`}><Home className="size-3" />Ada di rumah</span>}
                 </p>
                 {leg && leg.distance_meters !== null && (

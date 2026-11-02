@@ -99,6 +99,7 @@ STATUS_TEMPLATES = {
     "on_the_way": ("WHATSAPP_TEMPLATE_ON_THE_WAY", "status_on_the_way"),   # {{1}} nama, {{2}} teknisi, {{3}} kode, {{4}} link lacak
     "completed": ("WHATSAPP_TEMPLATE_COMPLETED", "status_completed"),       # {{1}} nama, {{2}} kode, {{3}} link bukti PDF
     "estimate": ("WHATSAPP_TEMPLATE_ESTIMATE", "estimate_ready"),          # {{1}} nama, {{2}} kode, {{3}} total, {{4}} sisa bayar — isi template: "Balas SETUJU atau TOLAK"
+    "visit_reminder": ("WHATSAPP_TEMPLATE_VISIT_REMINDER", "visit_reminder"),  # {{1}} nama, {{2}} kode, {{3}} jadwal, {{4}} teknisi — isi: "Balas HADIR bila Anda ada di rumah"
 }
 
 
@@ -126,6 +127,10 @@ async def send_status_update(request_id: str, kind: str) -> None:
             first = request.customer_name.split(" ")[0]
             if kind == "on_the_way":
                 values = [first, request.technician_name or "Teknisi kami", request.request_code, f"{app_url}/#tracking-section"]
+            elif kind == "visit_reminder":
+                from lib.email import _slot_text
+
+                values = [first, request.request_code, _slot_text(request), request.technician_name or "teknisi kami"]
             elif kind == "estimate":
                 estimate, payment = request.payment.estimate, request.payment
                 remaining = max(estimate.total - estimate.discount - estimate.promo_discount - payment.visit_fee, 0)

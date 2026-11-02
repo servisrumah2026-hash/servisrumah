@@ -47,7 +47,7 @@ class StatusEvent(BaseModel):
 
 
 class WaLogEntry(BaseModel):
-    kind: Literal["on_the_way", "completed", "estimate", "reply"]
+    kind: Literal["on_the_way", "completed", "estimate", "reply", "visit_reminder", "presence"]
     status: Literal["sent", "failed", "skipped", "received"]
     detail: str = ""
     message_id: str | None = None
@@ -569,3 +569,22 @@ class ReplyTemplate(BaseModel):
 
 class ReplyTemplateSet(BaseModel):
     templates: list[ReplyTemplate] = Field(max_length=30)
+
+
+class UnconfirmedVisit(BaseModel):
+    id: str
+    request_code: str
+    customer_name: str
+    phone: str
+    technician_id: str | None
+    technician_name: str | None
+    time_slot: str
+    status: str
+    email_reminded: bool  # H-1 reminder email went out
+    whatsapp_reminded: bool  # H-1 WhatsApp went out
+
+
+class UnconfirmedVisits(BaseModel):
+    date: str
+    total_visits: int  # not-started visits that day
+    visits: list[UnconfirmedVisit]  # of those, customer hasn't confirmed presence

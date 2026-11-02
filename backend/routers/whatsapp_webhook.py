@@ -20,7 +20,7 @@ from lib.payments import phone_key
 from lib.service_requests import find_request_or_404
 from lib.whatsapp import idr, send_text, spawn
 from models.payment import EstimateDecision
-from models.service import WaLogEntry
+from models.service import WaLogEntry, utcnow
 
 router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 logger = logging.getLogger(__name__)
@@ -57,11 +57,34 @@ def parse_reply(text: str) -> tuple[bool | None, str]:
     return None, ""
 
 
+PRESENCE_WORDS = {"HADIR", "ADA"}
+
+
+async def handle_presence(key: str, text: str) -> str:
+    """Reply HADIR → confirm presence on the sender's next not-yet-started visit (today or later)."""
+    from lib.dates import today_iso
+    from lib.service_requests import notify, normalise_request
+
+    candidates = await db.service_requests.find({"phone": {"$regex": re.escape(key[-4:])}, "status": {"$in": ["pending", "accepted", "assigned"]},
+                                                 "preferred_date": {"$gte": today_iso("Asia/Jakarta")}}).sort("preferred_date", 1).to_list(20)
+    document = next((d for d in candidates if phone_key(d["phone"]) == key), None)
+    if document is None:
+        return "Terima kasih. Saat ini tidak ada jadwal kunjungan yang perlu dikonfirmasi."
+    entry = WaLogEntry(kind="presence", status="received", detail=text[:80]).model_dump()
+    if document.get("presence_confirmed_at") is None:
+        await db.service_requests.update_one({"id": document["id"]}, {"$set": {"presence_confirmed_at": utcnow()}, "$push": {"wa_log": entry}})
+        await notify(normalise_request(document), "Kehadiran dikonfirmasi", "Terima kasih! Teknisi kami tahu Anda ada di rumah saat kunjungan.")
+    return f"Terima kasih! Kehadiran untuk kunjungan {document['request_code']} sudah kami catat. Teknisi akan datang sesuai jadwal."
+
+
 async def handle_reply(sender: str, text: str) -> str:
-    """Apply the decision to the sender's newest order awaiting estimate approval. Returns the reply text."""
+    """HADIR → presence; otherwise apply the decision to the sender's newest order awaiting estimate approval. Returns the reply text."""
     from routers.payments import decide_estimate
 
     key = phone_key(sender)
+    first_word = (re.sub(r"[^A-Za-z ]", " ", text).upper().split() or [""])[0]
+    if first_word in PRESENCE_WORDS:
+        return await handle_presence(key, text)
     approve, reason = parse_reply(text)
     candidates = await db.service_requests.find({"phone": {"$regex": re.escape(key[-4:])}, "payment.estimate.decision": "pending"}).sort("created_at", -1).to_list(20)
     document = next((d for d in candidates if phone_key(d["phone"]) == key), None)

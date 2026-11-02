@@ -59,6 +59,7 @@ import { RatingDisplay, RatingReplyForm, StarRow } from "@/components/ServiceRat
 import { StaffAlertsBell } from "@/components/StaffAlertsBell";
 import { CustomerEmailCard } from "@/components/CustomerEmailCard";
 import { OwnerReportCard } from "@/components/OwnerReportCard";
+import { UnconfirmedVisitsCard } from "@/components/UnconfirmedVisitsCard";
 import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -257,7 +258,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
             <p className="mb-1 font-bold uppercase tracking-[0.16em] text-slate-500">Kabar WhatsApp</p>
             {request.wa_log.map((entry, index) => (
               <p key={index} className={entry.status === "sent" ? "text-emerald-700" : entry.status === "failed" ? "text-red-700" : "text-slate-500"} data-testid={`technician-wa-log-${index}`}>
-                {{ on_the_way: "Teknisi berangkat", completed: "Servis selesai", estimate: "Rincian biaya", reply: "Balasan pelanggan" }[entry.kind]} · {{ sent: "terkirim", failed: "gagal", skipped: "tidak dikirim", received: "diterima" }[entry.status]}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
+                {{ on_the_way: "Teknisi berangkat", completed: "Servis selesai", estimate: "Rincian biaya", reply: "Balasan pelanggan", visit_reminder: "Pengingat H-1", presence: "Balasan HADIR" }[entry.kind]} · {{ sent: "terkirim", failed: "gagal", skipped: "tidak dikirim", received: "diterima" }[entry.status]}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
               </p>
             ))}
             {!request.whatsapp_opt_in && <p className="text-slate-500">Pelanggan tidak memilih kabar WhatsApp.</p>}
@@ -477,7 +478,7 @@ export default function TechnicianDashboard() {
 
         {me.data && !isOperator && <LocationSharer />}
         {view === "route" ? (
-          <div className="mt-5 space-y-5">{isOperator && <><DailyRecap /><TechnicianPerformanceCard /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+          <div className="mt-5 space-y-5">{isOperator && <><UnconfirmedVisitsCard onOpen={selectRequest} /><DailyRecap /><TechnicianPerformanceCard /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5 space-y-5"><FinancePanel /><OwnerReportCard /></div>
         ) : view === "operators" && isSuperAdmin ? (

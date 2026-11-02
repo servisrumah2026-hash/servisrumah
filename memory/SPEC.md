@@ -176,3 +176,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Logo bawaan: backend/assets/logo.png (dipakai PDF bila belum ada logo bisnis) dan frontend/public/logo.png (header email, login tim bila logo bisnis kosong). Logo bisnis yang diunggah (OperatorSettings) tetap diutamakan di PDF & login tim.
 - lib/site.py `public_site_url()`: tautan pelanggan (email, WA, kembali dari pembayaran) memakai env PUBLIC_SITE_URL=https://servisrumah.com; di pod pratinjau tetap host pratinjau.
 - Env bawaan akses staf untuk database baru (produksi): STAFF_HOST=tim.servisrumah.com, STAFF_LOGIN_PATH=masuk-tim-sr26 (nilai di DB menang setelah disimpan).
+
+## Konfirmasi HADIR via WhatsApp & peringatan belum konfirmasi
+- Cron 07.00: untuk kunjungan besok yang belum konfirmasi, selain email juga WhatsApp template `visit_reminder` (env WHATSAPP_TEMPLATE_VISIT_REMINDER; {{1}} nama, {{2}} kode, {{3}} jadwal, {{4}} teknisi; isi template: "Balas HADIR bila Anda ada di rumah") ke pelanggan opt-in. Tanpa kredensial Meta → wa_log "skipped".
+- Webhook WA: balasan diawali HADIR/ADA → `presence_confirmed_at` pada kunjungan terdekat (pending/accepted/assigned, tanggal ≥ hari ini) milik nomor itu; wa_log kind `presence`; notifikasi in-app; balasan teks terima kasih. SETUJU/TOLAK tetap seperti sebelumnya.
+- `GET /api/operator/unconfirmed-visits?date=` (default besok WIB) → total kunjungan + yang belum konfirmasi (dengan status pengingat email/WA). Kartu kuning di tab Rute (operator) dengan tombol Telepon & WhatsApp (wa.me dengan pesan siap kirim). Badge "Belum konfirmasi hadir" di setiap stop rute (hari ini/besok).
