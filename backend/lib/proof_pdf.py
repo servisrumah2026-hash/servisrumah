@@ -115,7 +115,10 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
             return "Rp " + f"{value:,}".replace(",", ".")
         story.append(Paragraph("Rincian biaya", styles["h2"]))
         rows = [[_esc(item.name), idr(item.amount)] for item in payment.estimate.items]
-        rows += [["<b>Total</b>", idr(payment.estimate.total)], ["Dipotong biaya kunjungan (sudah dibayar)", "- " + idr(payment.visit_fee)],
+        rows += [["<b>Total</b>", idr(payment.estimate.total)]]
+        if payment.estimate.discount:
+            rows.append([f"Diskon pelanggan setia {payment.estimate.discount_percent}%", "- " + idr(payment.estimate.discount)])
+        rows += [["Dipotong biaya kunjungan (sudah dibayar)" if payment.visit_fee else "Biaya kunjungan (gratis pelanggan setia)", "- " + idr(payment.visit_fee)],
                  ["Sisa tagihan", idr(payment.balance_due or 0) + (" · LUNAS" if not payment.balance_due or (payment.balance and payment.balance.status == "paid") else " · belum dibayar")]]
         cost = Table([[Paragraph(a, styles["body"]), b] for a, b in rows], colWidths=[None, 45 * mm], hAlign="LEFT")
         cost.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
@@ -152,5 +155,72 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
     story.append(Spacer(1, 8 * mm))
     story.append(Paragraph(f"Dokumen ini dibuat otomatis oleh {_esc(business.name)} sebagai bukti penyelesaian servis.", styles["small"]))
     doc.author = business.name
+    doc.build(story)
+    return buffer.getvalue()
+
+
+def _idr(value: int) -> str:
+    return "Rp " + f"{value:,}".replace(",", ".")
+
+
+async def build_receipt_pdf(request: ServiceRequest, kind: str) -> bytes:
+    """Payment receipt (kuitansi) for the visit fee or the remaining balance."""
+    payment = request.payment
+    invoice = getattr(payment, kind) if payment else None
+    buffer = io.BytesIO()
+    business = await get_business()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+                            title=f"Kuitansi {request.request_code}", author=business.name)
+    base = getSampleStyleSheet()
+    body = ParagraphStyle("body", parent=base["BodyText"], fontSize=10, leading=14)
+    small = ParagraphStyle("small", parent=base["BodyText"], fontSize=8.5, leading=11, textColor=SLATE)
+    h2 = ParagraphStyle("h2", parent=base["Heading3"], fontSize=11, spaceBefore=8, spaceAfter=4)
+    contact = Paragraph(f"<font size=16 color='#0F52BA'><b>{_esc(business.name)}</b></font><br/>{_esc(business.address)}<br/>Telp. {_esc(business.phone)}",
+                        ParagraphStyle("contact", parent=small, leading=13))
+    logo = await _image(business.logo_photo_id, 22 * mm, 22 * mm) if business.logo_photo_id else None
+    number = f"KW-{request.request_code.removeprefix('SRV-')}-{'K' if kind == 'visit' else 'P'}"
+    title = Paragraph(f"<b>KUITANSI</b><br/><font size=11>{number}</font>", ParagraphStyle("doc", parent=body, alignment=2, fontSize=13, leading=17))
+    header = Table([[logo, contact, title] if logo else [contact, title]], colWidths=[26 * mm, None, 50 * mm] if logo else [None, 55 * mm], hAlign="LEFT")
+    header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (0, 0), 0),
+                                ("LINEBELOW", (0, 0), (-1, 0), 1.2, BLUE), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    label = "Biaya kunjungan pertama" if kind == "visit" else "Pelunasan servis"
+    facts = [
+        ["Diterima dari", request.customer_name],
+        ["Telepon", request.phone],
+        ["Pesanan", f"{request.request_code} · {request.category_name} · {request.issue}"],
+        ["Untuk pembayaran", label],
+        ["Metode", invoice.method or "-"],
+        ["Tanggal bayar", _date(invoice.paid_at) if invoice.paid_at else "-"],
+        ["Referensi", invoice.invoice_id or invoice.external_id],
+    ]
+    table = Table(facts, colWidths=[38 * mm, None], hAlign="LEFT")
+    table.setStyle(TableStyle([("FONTSIZE", (0, 0), (-1, -1), 10), ("TEXTCOLOR", (0, 0), (0, -1), SLATE),
+                               ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("BOTTOMPADDING", (0, 0), (-1, -1), 5), ("TOPPADDING", (0, 0), (-1, -1), 5)]))
+    amount = Table([[Paragraph("<b>Jumlah dibayar</b>", body), Paragraph(f"<font size=16><b>{_idr(invoice.amount)}</b></font>", ParagraphStyle("amt", parent=body, alignment=2))]],
+                   colWidths=[None, 70 * mm], hAlign="LEFT")
+    amount.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ECFDF5")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
+    story: list = [header, Spacer(1, 5 * mm), table, Spacer(1, 5 * mm), amount, Paragraph("Keterangan", h2)]
+    if kind == "visit":
+        story.append(Paragraph(
+            f"Biaya kunjungan {_idr(payment.visit_fee)} akan <b>dipotong dari total tagihan</b> jika perbaikan dilanjutkan. "
+            "Jika pelanggan tidak melanjutkan perbaikan, biaya ini menjadi pengganti transport teknisi dan tidak dikembalikan.", body))
+    elif payment.estimate:
+        rows = [[_esc(item.name), _idr(item.amount)] for item in payment.estimate.items]
+        rows += [["<b>Total perbaikan</b>", _idr(payment.estimate.total)]]
+        if payment.estimate.discount:
+            rows.append([f"Diskon pelanggan setia {payment.estimate.discount_percent}%", "- " + _idr(payment.estimate.discount)])
+        rows += [["Potongan biaya kunjungan", "- " + _idr(payment.visit_fee)],
+                 ["<b>Pelunasan (kuitansi ini)</b>", _idr(invoice.amount)]]
+        cost = Table([[Paragraph(a, body), b] for a, b in rows], colWidths=[None, 45 * mm], hAlign="LEFT")
+        cost.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("FONTSIZE", (0, 0), (-1, -1), 10)]))
+        story.append(cost)
+        story.append(Spacer(1, 2 * mm))
+        story.append(Paragraph("Tagihan servis ini telah <b>LUNAS</b>.", body))
+    if invoice.mode == "simulasi":
+        story.append(Spacer(1, 4 * mm))
+        story.append(Paragraph("<font color='#B45309'><b>MODE SIMULASI</b> — kuitansi contoh, tidak ada uang yang ditarik.</font>", small))
+    story.append(Spacer(1, 8 * mm))
+    story.append(Paragraph(f"Kuitansi ini dibuat otomatis oleh {_esc(business.name)} dan sah tanpa tanda tangan.", small))
     doc.build(story)
     return buffer.getvalue()

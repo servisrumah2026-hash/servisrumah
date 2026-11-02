@@ -7,7 +7,8 @@ from lib.proof_pdf import build_proof_pdf
 from lib.service_requests import notify
 
 from lib.db import db
-from lib.payments import get_visit_fee
+from lib.payments import get_visit_fee, loyalty_for
+from models.payment import LoyaltyInfo
 from lib.service_requests import find_request_or_404, normalise_request
 from models.payment import PaymentInfo
 from models.service import (
@@ -121,12 +122,17 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
             raise HTTPException(status_code=400, detail="Sebagian foto tidak ditemukan, silakan unggah ulang")
 
     visit_fee = await get_visit_fee()
+    loyalty = await loyalty_for(payload.phone)
+    loyal = LoyaltyInfo(completed_before=loyalty.completed, percent=loyalty.percent, free_visit=loyalty.free_visit) if loyalty.eligible else None
+    if loyal and loyal.free_visit:
+        visit_fee = 0
+    needs_payment_flow = visit_fee > 0 or loyal is not None
     first_status = "awaiting_payment" if visit_fee > 0 else "pending"
     request = ServiceRequest(
         **{**payload.model_dump(), "photo_ids": photo_ids},
         category_name=category.name,
         status=first_status,
-        payment=PaymentInfo(visit_fee=visit_fee) if visit_fee > 0 else None,
+        payment=PaymentInfo(visit_fee=visit_fee, loyalty=loyal) if needs_payment_flow else None,
         status_history=[StatusEvent(status=first_status, label=STATUS_LABELS[first_status], note="Permintaan dibuat")],
     )
     await db.service_requests.insert_one(request.model_dump())

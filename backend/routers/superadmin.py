@@ -1,19 +1,26 @@
 """Super admin (business owner): visit-fee setting, finance overview, operator accounts."""
 
+import io
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
 
 from lib.auth import hash_password, require_superadmin
 from lib.db import db
-from lib.payments import get_visit_fee, payment_mode
-from lib.service_requests import normalise_request
+from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refund
+from lib.service_requests import find_request_or_404, normalise_request, notify
 from models.auth import TemporaryPassword
+from models.service import ServiceRequest
 from models.payment import (
     ActiveUpdate,
+    DailyRevenue,
+    RefundCreate,
+    RefundInfo,
     FinanceSummary,
     FinanceTransaction,
     OperatorAccount,
@@ -27,13 +34,54 @@ JAKARTA = ZoneInfo("Asia/Jakarta")
 
 @router.get("/payment-settings", response_model=PaymentSettings)
 async def read_settings() -> PaymentSettings:
-    return PaymentSettings(visit_fee=await get_visit_fee())
+    return await get_settings()
 
 
 @router.put("/payment-settings", response_model=PaymentSettings)
 async def update_settings(payload: PaymentSettings) -> PaymentSettings:
-    await db.settings.update_one({"key": "payment"}, {"$set": {"key": "payment", "visit_fee": payload.visit_fee}}, upsert=True)
-    return PaymentSettings(visit_fee=await get_visit_fee())
+    await db.settings.update_one({"key": "payment"}, {"$set": {"key": "payment", **payload.model_dump()}}, upsert=True)
+    return await get_settings()
+
+
+def refundable(request: ServiceRequest) -> bool:
+    """Workshop-side cancellation: visit fee paid, order cancelled, customer never declined, not refunded yet."""
+    payment = request.payment
+    return bool(
+        payment and payment.visit and payment.visit.status == "paid" and request.status == "cancelled"
+        and payment.fee_outcome == "held" and (payment.refund is None or payment.refund.status == "failed")
+    )
+
+
+@router.post("/requests/{request_id}/refund", response_model=ServiceRequest)
+async def record_refund(request_id: str, payload: RefundCreate, user: dict = Depends(require_superadmin)) -> ServiceRequest:
+    current = await find_request_or_404(request_id)
+    if not refundable(current):
+        raise HTTPException(status_code=400, detail="Hanya biaya kunjungan dari pesanan yang dibatalkan bengkel (belum diputuskan pelanggan) yang bisa dikembalikan")
+    invoice = current.payment.visit
+    reference = payload.reference.strip()
+    refund = RefundInfo(amount=invoice.amount, method=payload.method, status="succeeded", reference=reference,
+                        note=payload.note.strip(), by_name=user["name"])
+    if payload.method == "xendit":
+        attempt = f"refund-{current.id}-v{int(current.payment.refund is not None) + 1}"
+        data = await xendit_refund(invoice, attempt)
+        status = str(data.get("status", "PENDING")).upper()
+        refund = refund.model_copy(update={"status": "succeeded" if status == "SUCCEEDED" else "failed" if status == "FAILED" else "pending",
+                                           "xendit_refund_id": data.get("id"), "reference": reference or attempt,
+                                           "failure_code": str(data.get("failure_code") or "")})
+    elif len(reference) < 3:
+        raise HTTPException(status_code=400, detail="Isi nomor referensi transfer pengembalian")
+    update = {"payment.refund": refund.model_dump()}
+    if refund.status == "succeeded":
+        update["payment.fee_outcome"] = "refunded"
+    await db.service_requests.update_one({"id": request_id}, {"$set": update})
+    refreshed = await find_request_or_404(request_id)
+    rupiah = "Rp " + f"{refund.amount:,}".replace(",", ".")
+    if refund.status == "succeeded":
+        how = "ke metode pembayaran Anda" if refund.method == "xendit" else f"lewat transfer (ref. {refund.reference})"
+        await notify(refreshed, "Biaya kunjungan dikembalikan", f"Maaf atas pembatalan {refreshed.request_code}. Biaya kunjungan {rupiah} sudah kami kembalikan {how}.")
+    elif refund.status == "pending":
+        await notify(refreshed, "Pengembalian diproses", f"Pengembalian biaya kunjungan {rupiah} untuk {refreshed.request_code} sedang diproses Xendit.")
+    return refreshed
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -50,7 +98,13 @@ async def finance(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> Fin
         "$or": [{"payment.visit.created_at": {"$gte": start, "$lt": end}}, {"payment.balance.created_at": {"$gte": start, "$lt": end}}],
     }).to_list(5000)
     transactions: list[FinanceTransaction] = []
-    totals = {"paid": 0, "credited": 0, "forfeited": 0, "held": 0, "balance": 0, "outstanding": 0}
+    totals = {"paid": 0, "credited": 0, "forfeited": 0, "held": 0, "refunded": 0, "balance": 0, "outstanding": 0, "refunds_pending": 0}
+    first = datetime(year, mon, 1)
+    days = {(first.replace(day=1) + timedelta(days=offset)).strftime("%Y-%m-%d"): {"visit": 0, "balance": 0, "refunded": 0}
+            for offset in range(((end - start).days) + 1) if (first + timedelta(days=offset)).month == mon}
+
+    def bucket(value: datetime | None) -> dict | None:
+        return days.get(_aware(value).astimezone(JAKARTA).strftime("%Y-%m-%d")) if value else None
     for document in documents:
         request = normalise_request(document)
         payment = request.payment
@@ -64,25 +118,105 @@ async def finance(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> Fin
                 kind=invoice.kind, amount=invoice.amount, status=invoice.status, mode=invoice.mode, method=invoice.method,
                 fee_outcome=payment.fee_outcome if invoice.kind == "visit" else None,
                 created_at=_aware(invoice.created_at), paid_at=_aware(invoice.paid_at),
+                refundable=invoice.kind == "visit" and refundable(request),
+                refund=payment.refund if invoice.kind == "visit" else None,
             ))
             if invoice.status != "paid":
                 continue
+            day = bucket(invoice.paid_at)
             if invoice.kind == "visit":
                 totals["paid"] += invoice.amount
                 totals[payment.fee_outcome or "held"] += invoice.amount
+                if day is not None:
+                    day["visit"] += invoice.amount
             else:
                 totals["balance"] += invoice.amount
+                if day is not None:
+                    day["balance"] += invoice.amount
+        if payment.refund and payment.refund.status == "succeeded":
+            day = bucket(payment.refund.at)
+            if day is not None:
+                day["refunded"] += payment.refund.amount
+        if payment.refund and payment.refund.status == "pending":
+            totals["refunds_pending"] += payment.refund.amount
         if payment.balance_due and (payment.balance is None or payment.balance.status != "paid") and request.status != "cancelled":
             totals["outstanding"] += payment.balance_due
     transactions.sort(key=lambda t: t.created_at, reverse=True)
     return FinanceSummary(
         month=month, mode=payment_mode(), visit_fee=await get_visit_fee(),
         visit_fees_paid=totals["paid"], visit_fees_credited=totals["credited"], visit_fees_forfeited=totals["forfeited"],
-        visit_fees_held=totals["held"], balances_paid=totals["balance"], total_received=totals["paid"] + totals["balance"],
+        visit_fees_held=totals["held"], visit_fees_refunded=totals["refunded"], refunds_pending=totals["refunds_pending"],
+        balances_paid=totals["balance"], total_received=totals["paid"] + totals["balance"] - totals["refunded"],
         outstanding_balance=totals["outstanding"],
         awaiting_payment_orders=await db.service_requests.count_documents({"status": "awaiting_payment"}),
         transactions=transactions,
+        daily=[DailyRevenue(date=date, **values) for date, values in sorted(days.items())],
     )
+
+
+@router.get("/finance.xlsx")
+async def finance_export(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> Response:
+    """Bookkeeping workbook: monthly summary + every transaction (amounts as numbers, WIB times)."""
+    data = await finance(month)
+    workbook = Workbook()
+    head_font, head_fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="0F52BA")
+    summary = workbook.active
+    summary.title = "Ringkasan"
+    summary.append([f"Ringkasan keuangan ServisRumah · {month}", ""])
+    summary["A1"].font = Font(bold=True, size=13)
+    summary.append(["Mode pembayaran", "Xendit" if data.mode == "xendit" else "SIMULASI (bukan uang sungguhan)"])
+    summary.append(["Tarif biaya kunjungan saat ini", data.visit_fee])
+    summary.append([])
+    summary.append(["Pos", "Jumlah (Rp)"])
+    for cell in summary[5]:
+        cell.font, cell.fill = head_font, head_fill
+    for label, value in [
+        ("Total diterima", data.total_received),
+        ("Biaya kunjungan dibayar", data.visit_fees_paid),
+        ("  · dipotong ke tagihan (dilanjutkan)", data.visit_fees_credited),
+        ("  · hangus sebagai pengganti transport", data.visit_fees_forfeited),
+        ("  · menunggu keputusan pelanggan", data.visit_fees_held),
+        ("  · dikembalikan (dibatalkan bengkel)", data.visit_fees_refunded),
+        ("Pelunasan dibayar", data.balances_paid),
+        ("Sisa tagihan belum dibayar", data.outstanding_balance),
+    ]:
+        summary.append([label, value])
+    summary.append(["Pesanan menunggu pembayaran (saat ini)", data.awaiting_payment_orders])
+    for row in summary.iter_rows(min_row=3, max_col=2):
+        if isinstance(row[1].value, int):
+            row[1].number_format = "#,##0"
+    summary.column_dimensions["A"].width = 44
+    summary.column_dimensions["B"].width = 34
+
+    sheet = workbook.create_sheet("Transaksi")
+    headers = ["Kode pesanan", "Pelanggan", "Jenis", "Jumlah (Rp)", "Status", "Keterangan biaya kunjungan", "Metode", "Mode", "Dibuat (WIB)", "Dibayar (WIB)", "Pengembalian"]
+    sheet.append(headers)
+    for cell in sheet[1]:
+        cell.font, cell.fill = head_font, head_fill
+    outcome = {"held": "Menunggu keputusan", "credited": "Dipotong ke tagihan", "forfeited": "Hangus (transport)", "refunded": "Dikembalikan"}
+    status = {"paid": "Lunas", "pending": "Menunggu", "expired": "Kedaluwarsa"}
+    local = lambda value: value.astimezone(JAKARTA).strftime("%Y-%m-%d %H:%M") if value else ""
+    for t in data.transactions:
+        sheet.append([t.request_code, t.customer_name, "Biaya kunjungan" if t.kind == "visit" else "Pelunasan", t.amount, status[t.status],
+                      outcome.get(t.fee_outcome or "", "") if t.status == "paid" else "", t.method, "Xendit" if t.mode == "xendit" else "Simulasi",
+                      local(t.created_at), local(t.paid_at),
+                      f"{t.refund.method} · {t.refund.status} · {t.refund.reference}" if t.refund else ""])
+        sheet.cell(row=sheet.max_row, column=4).number_format = "#,##0"
+    for index, width in enumerate([14, 24, 16, 14, 12, 24, 22, 10, 17, 17], start=1):
+        sheet.column_dimensions[chr(64 + index)].width = width
+    sheet.freeze_panes = "A2"
+    daily = workbook.create_sheet("Harian")
+    daily.append(["Tanggal", "Biaya kunjungan (Rp)", "Pelunasan (Rp)", "Dikembalikan (Rp)", "Bersih (Rp)"])
+    for cell in daily[1]:
+        cell.font, cell.fill = head_font, head_fill
+    for day in data.daily:
+        daily.append([day.date, day.visit, day.balance, day.refunded, day.visit + day.balance - day.refunded])
+    for column in "ABCDE":
+        daily.column_dimensions[column].width = 20
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return Response(content=buffer.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="keuangan-servisrumah-{month}.xlsx"'})
 
 
 def _operator(user: dict) -> OperatorAccount:

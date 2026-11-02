@@ -83,3 +83,13 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Notifikasi "Servis selesai" pelanggan menampilkan tautan unduh PDF bukti.
 - Saat menugaskan/menjadwal ulang teknisi ke slot yang penuh, operator melihat peringatan (`/api/operator/slot-load`), penugasan tetap diizinkan.
 - Tab Rute: unduh laporan bulanan .xlsx (`/api/operator/reports/monthly.xlsx?month=YYYY-MM`): kunjungan selesai, penilaian, klaim garansi, ringkasan teknisi.
+
+## Kuitansi, pengingat pelunasan, ekspor keuangan
+- Setiap pembayaran lunas (kunjungan/pelunasan) membuat notifikasi `kind=receipt` (`payment_kind`) dengan tautan PDF kuitansi `GET /api/service-requests/{id}/receipt/{visit|balance}.pdf` (400 bila belum lunas). Kuitansi juga bisa diunduh dari panel Pembayaran di dialog pesanan.
+- Pengingat pelunasan: pesanan `completed` dengan `balance_due>0` dan belum lunas → notifikasi `payment_reminder` (dibuat lazy saat aplikasi pelanggan memuat notifikasi; diulang maks. 1×/24 jam via `balance_reminded_at`) dengan tombol bayar, plus kartu pengingat di bagian "Lacak servis".
+- Super admin: tombol "Unduh Excel" di tab Keuangan → `GET /api/superadmin/finance.xlsx?month=YYYY-MM` (sheet Ringkasan + Transaksi).
+
+## Diskon pelanggan setia, pengembalian dana, grafik pendapatan
+- Pelanggan setia = nomor telepon (dinormalisasi, +62→0) dengan ≥ `loyalty_threshold` (default 3) servis berbayar selesai. Saat memesan: `payment.loyalty` disimpan; jika `loyalty_free_visit` → biaya kunjungan 0 (langsung `pending`), dan `loyalty_percent` (default 10%) otomatis jadi `estimate.discount`. Sisa = total − diskon − biaya kunjungan. Pengaturan di tab Keuangan (super admin). Pratinjau: `GET /api/payments/loyalty?phone=`.
+- Pengembalian: `POST /api/superadmin/requests/{id}/refund {method: manual|xendit, reference, note}` hanya bila pesanan `cancelled`, biaya kunjungan lunas, `fee_outcome=held` (dibatalkan bengkel, bukan ditolak pelanggan). Manual wajib referensi transfer → langsung `refunded`. Xendit: `POST /refunds` (invoice_id, IDEMPOTENCY-KEY), status pending → webhook `refund.succeeded/failed` di endpoint webhook yang sama; ditolak bila mode simulasi / metode tidak mendukung (mis. VA). Pelanggan diberi notifikasi.
+- Keuangan: `daily[]` (biaya kunjungan, pelunasan, dikembalikan per hari WIB) → grafik batang; total diterima = bayar − dikembalikan; Excel punya sheet "Harian".

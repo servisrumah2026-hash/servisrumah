@@ -12,7 +12,9 @@ import httpx
 from fastapi import HTTPException
 
 from lib.db import db
-from models.payment import DEFAULT_VISIT_FEE, PaymentInvoice, PaymentMode
+import re
+
+from models.payment import DEFAULT_VISIT_FEE, LoyaltyStatus, PaymentInvoice, PaymentMode, PaymentSettings
 from models.service import ServiceRequest
 
 logger = logging.getLogger(__name__)
@@ -24,9 +26,53 @@ def payment_mode() -> PaymentMode:
     return "xendit" if os.environ.get("XENDIT_SECRET_KEY", "").strip() else "simulasi"
 
 
-async def get_visit_fee() -> int:
+async def get_settings() -> PaymentSettings:
     document = await db.settings.find_one({"key": "payment"}) or {}
-    return int(document.get("visit_fee", DEFAULT_VISIT_FEE))
+    return PaymentSettings(**{"visit_fee": DEFAULT_VISIT_FEE, **{k: v for k, v in document.items() if k in PaymentSettings.model_fields}})
+
+
+async def get_visit_fee() -> int:
+    return (await get_settings()).visit_fee
+
+
+def phone_key(phone: str) -> str:
+    digits = re.sub(r"\D", "", phone)
+    return "0" + digits[2:] if digits.startswith("62") else digits
+
+
+async def loyalty_for(phone: str) -> LoyaltyStatus:
+    """Loyal = at least `loyalty_threshold` completed paid (non-free) visits on the same phone number."""
+    settings = await get_settings()
+    key = phone_key(phone)
+    completed = 0
+    if len(key) >= 8:
+        candidates = await db.service_requests.find(
+            {"status": "completed", "is_free": {"$ne": True}, "phone": {"$regex": re.escape(key[-4:])}}, {"phone": 1}
+        ).to_list(2000)
+        completed = sum(phone_key(document["phone"]) == key for document in candidates)
+    return LoyaltyStatus(eligible=completed >= settings.loyalty_threshold, completed=completed, threshold=settings.loyalty_threshold,
+                         percent=settings.loyalty_percent, free_visit=settings.loyalty_free_visit)
+
+
+async def xendit_refund(invoice: PaymentInvoice, reference: str) -> dict:
+    """Full refund of a paid Xendit invoice. Raises a readable 4xx/5xx when Xendit refuses (e.g. VA channels)."""
+    if invoice.mode != "xendit" or not invoice.invoice_id or payment_mode() != "xendit":
+        raise HTTPException(status_code=400, detail="Pengembalian otomatis hanya untuk pembayaran lewat Xendit. Gunakan catat manual.")
+    payload = {"invoice_id": invoice.invoice_id, "amount": invoice.amount, "currency": "IDR", "reason": "CANCELLATION", "reference_id": reference}
+    try:
+        async with httpx.AsyncClient(base_url=XENDIT_API, auth=(os.environ["XENDIT_SECRET_KEY"], ""), timeout=20) as client:
+            response = await client.post("/refunds", json=payload, headers={"IDEMPOTENCY-KEY": reference})
+    except httpx.HTTPError as exc:
+        logger.error("xendit refund: %s", exc)
+        raise HTTPException(status_code=502, detail="Xendit sedang tidak dapat dihubungi. Coba lagi sebentar.")
+    data = response.json() if response.headers.get("content-type", "").startswith("application/json") else {}
+    if response.is_error:
+        code = str(data.get("error_code", response.status_code))
+        logger.error("xendit refund %s: %s", response.status_code, code)
+        if code == "REFUND_NOT_SUPPORTED":
+            raise HTTPException(status_code=400, detail="Metode pembayaran ini tidak mendukung pengembalian otomatis. Transfer manual lalu catat di sini.")
+        raise HTTPException(status_code=400, detail=f"Xendit menolak pengembalian ({code}). Transfer manual lalu catat di sini.")
+    return data
 
 
 def _app_url() -> str:
@@ -122,12 +168,15 @@ async def mark_paid(request_id: str, kind: str, method: str, paid_at: datetime |
     if result.modified_count == 0:
         return False
     current = await find_request_or_404(request_id)
-    amount = current.payment.visit.amount if kind == "visit" and current.payment and current.payment.visit else 0
-    if kind == "visit":
-        if current.status == "awaiting_payment":
-            await apply_status(current, "pending", note=f"Biaya kunjungan Rp {amount:,}".replace(",", ".") + " dibayar")
-    else:
-        await notify(current, "Pelunasan diterima", f"Terima kasih! Tagihan {current.request_code} sudah lunas.")
+    invoice = getattr(current.payment, kind) if current.payment else None
+    amount = invoice.amount if invoice else 0
+    rupiah = "Rp " + f"{amount:,}".replace(",", ".")
+    if kind == "visit" and current.status == "awaiting_payment":
+        current = await apply_status(current, "pending", note=f"Biaya kunjungan {rupiah} dibayar")
+    label = "biaya kunjungan" if kind == "visit" else "pelunasan"
+    via = f" via {method}" if method else ""
+    await notify(current, f"Kuitansi {label}", f"Pembayaran {label} {rupiah} untuk {current.request_code} diterima{via}. Unduh kuitansi untuk arsip Anda.",
+                 kind="receipt", payment_kind=kind)
     return True
 
 

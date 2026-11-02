@@ -12,7 +12,11 @@ from pydantic import BaseModel, Field
 PaymentKind = Literal["visit", "balance"]
 InvoiceStatus = Literal["pending", "paid", "expired"]
 PaymentMode = Literal["xendit", "simulasi"]
-FeeOutcome = Literal["held", "credited", "forfeited"]
+FeeOutcome = Literal["held", "credited", "forfeited", "refunded"]
+RefundMethod = Literal["manual", "xendit"]
+RefundStatus = Literal["pending", "succeeded", "failed"]
+DEFAULT_LOYALTY_THRESHOLD = 3
+DEFAULT_LOYALTY_PERCENT = 10
 EstimateDecisionValue = Literal["pending", "approved", "declined"]
 DEFAULT_VISIT_FEE = 50000
 
@@ -43,6 +47,8 @@ class EstimateItem(BaseModel):
 class Estimate(BaseModel):
     items: list[EstimateItem]
     total: int
+    discount_percent: int = 0  # loyal-customer discount applied to the repair total
+    discount: int = 0
     note: str = ""
     sent_by_name: str
     sent_at: datetime = Field(default_factory=_utcnow)
@@ -61,6 +67,31 @@ class EstimateDecision(BaseModel):
     reason: str = Field(default="", max_length=300)
 
 
+class LoyaltyInfo(BaseModel):
+    """Snapshot at booking time: the customer had `completed_before` finished paid visits on this phone number."""
+    completed_before: int
+    percent: int
+    free_visit: bool
+
+
+class RefundInfo(BaseModel):
+    amount: int
+    method: RefundMethod
+    status: RefundStatus
+    reference: str = ""
+    note: str = ""
+    by_name: str
+    at: datetime = Field(default_factory=_utcnow)
+    xendit_refund_id: str | None = None
+    failure_code: str = ""
+
+
+class RefundCreate(BaseModel):
+    method: RefundMethod
+    reference: str = Field(default="", max_length=100)
+    note: str = Field(default="", max_length=300)
+
+
 class PaymentInfo(BaseModel):
     visit_fee: int
     visit: PaymentInvoice | None = None
@@ -69,6 +100,8 @@ class PaymentInfo(BaseModel):
     balance: PaymentInvoice | None = None
     fee_outcome: FeeOutcome | None = None  # None until the visit fee is paid
     attempts: int = 0
+    loyalty: LoyaltyInfo | None = None
+    refund: RefundInfo | None = None
 
 
 class PaymentConfig(BaseModel):
@@ -78,6 +111,17 @@ class PaymentConfig(BaseModel):
 
 class PaymentSettings(BaseModel):
     visit_fee: int = Field(ge=0, le=10_000_000)
+    loyalty_threshold: int = Field(default=DEFAULT_LOYALTY_THRESHOLD, ge=1, le=50)
+    loyalty_percent: int = Field(default=DEFAULT_LOYALTY_PERCENT, ge=0, le=50)
+    loyalty_free_visit: bool = True
+
+
+class LoyaltyStatus(BaseModel):
+    eligible: bool
+    completed: int
+    threshold: int
+    percent: int
+    free_visit: bool
 
 
 class PaymentCheckout(BaseModel):
@@ -99,6 +143,15 @@ class FinanceTransaction(BaseModel):
     fee_outcome: FeeOutcome | None
     created_at: datetime
     paid_at: datetime | None
+    refundable: bool = False
+    refund: RefundInfo | None = None
+
+
+class DailyRevenue(BaseModel):
+    date: str  # YYYY-MM-DD (WIB)
+    visit: int
+    balance: int
+    refunded: int
 
 
 class FinanceSummary(BaseModel):
@@ -109,11 +162,14 @@ class FinanceSummary(BaseModel):
     visit_fees_credited: int
     visit_fees_forfeited: int
     visit_fees_held: int
+    visit_fees_refunded: int
+    refunds_pending: int
     balances_paid: int
     total_received: int
     outstanding_balance: int
     awaiting_payment_orders: int
     transactions: list[FinanceTransaction]
+    daily: list[DailyRevenue]
 
 
 class OperatorAccount(BaseModel):

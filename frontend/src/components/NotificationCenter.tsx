@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { apiGet, apiPost } from "@/lib/api";
 import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
+import { PayButton } from "@/components/PaymentPanel";
 import { PresenceButton } from "@/components/PresenceButton";
 import { cn } from "@/lib/utils";
-import { proofPdfUrl, STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification , type ServiceRequest } from "@/lib/servis";
+import { hasUnpaidBalance, receiptPdfUrl, proofPdfUrl, STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification , type ServiceRequest } from "@/lib/servis";
 
 interface NotificationCenterProps {
   requestIds: string[];
@@ -116,8 +117,13 @@ export function NotificationCenter({ requestIds, onOpenRequest, requests = [] }:
                     </span>
                     <span className="mt-1 block text-sm leading-5 text-slate-600" data-testid={`notification-message-${item.id}`}>{item.message}</span>
                     {item.status === "completed" && item.kind === "status" && (
-                      <a href={proofPdfUrl(item.request_id, true)} download onClick={(event) => event.stopPropagation()} className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-[#0F52BA] hover:underline" data-testid={`notification-proof-link-${item.id}`}>
+                      <a href={proofPdfUrl(item.request_id, true)} download onClick={(event) => event.stopPropagation()} className="mt-1.5 flex w-fit items-center gap-1 text-xs font-bold text-[#0F52BA] hover:underline" data-testid={`notification-proof-link-${item.id}`}>
                         Unduh bukti servis (PDF)
+                      </a>
+                    )}
+                    {item.kind === "receipt" && item.payment_kind && (
+                      <a href={receiptPdfUrl(item.request_id, item.payment_kind)} download onClick={(event) => event.stopPropagation()} className="mt-1.5 flex w-fit items-center gap-1 text-xs font-bold text-[#059669] hover:underline" data-testid={`notification-receipt-link-${item.id}`}>
+                        Unduh kuitansi (PDF)
                       </a>
                     )}
                     <span className={cn("mt-2 inline-block rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold", STATUS_STYLES[item.status])}>
@@ -125,6 +131,15 @@ export function NotificationCenter({ requestIds, onOpenRequest, requests = [] }:
                     </span>
                   </span>
                 </button>
+                {item.kind === "payment_reminder" && (() => {
+                  const related = requests.find((request) => request.id === item.request_id);
+                  if (!related || !hasUnpaidBalance(related) || !related.payment?.balance_due) return null;
+                  return (
+                    <div className={cn("px-5 pb-4 pl-[2.6rem]", !item.read && "bg-blue-50/50")}>
+                      <PayButton requestId={related.id} kind="balance" amount={related.payment.balance_due} testId={`notification-pay-balance-button-${item.id}`} className="h-9 bg-[#059669] text-xs hover:bg-[#047857]" />
+                    </div>
+                  );
+                })()}
                 {item.kind === "reminder" && (() => {
                   const related = requests.find((request) => request.id === item.request_id);
                   if (related && ["completed", "cancelled"].includes(related.status)) return null;

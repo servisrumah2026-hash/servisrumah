@@ -44,6 +44,8 @@ def normalise_request(document: dict) -> ServiceRequest:
         for kind in ("visit", "balance"):
             if payment.get(kind):
                 payment[kind] = {**payment[kind], **{key: _aware(payment[kind].get(key)) for key in ("created_at", "expires_at", "paid_at")}}
+        if payment.get("refund"):
+            payment["refund"] = {**payment["refund"], "at": _aware(payment["refund"].get("at"))}
         if payment.get("estimate"):
             payment["estimate"] = {**payment["estimate"], **{key: _aware(payment["estimate"].get(key)) for key in ("sent_at", "decided_at")}}
         document["payment"] = payment
@@ -95,7 +97,7 @@ async def apply_status(
     if current.status == "awaiting_payment" and status not in {"pending", "cancelled"}:
         raise HTTPException(status_code=400, detail="Pesanan masih menunggu pembayaran biaya kunjungan")
     payment = current.payment
-    if status == "completed" and payment is not None and (payment.estimate is None or payment.estimate.decision != "approved"):
+    if status == "completed" and payment is not None and (payment.estimate is None or payment.estimate.decision != "approved"):  # loyal free-visit orders too
         raise HTTPException(status_code=400, detail="Kirim rincian biaya dan tunggu persetujuan pelanggan sebelum menyelesaikan servis")
 
     fields = dict(extra or {})
@@ -122,8 +124,9 @@ async def apply_status(
     return await find_request_or_404(current.id)
 
 
-async def notify(current: ServiceRequest, title: str, message: str, kind: str = "info") -> None:
+async def notify(current: ServiceRequest, title: str, message: str, kind: str = "info", payment_kind: str | None = None) -> None:
     notification = Notification(
+        payment_kind=payment_kind,
         request_id=current.id,
         request_code=current.request_code,
         status=current.status,

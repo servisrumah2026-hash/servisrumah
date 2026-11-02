@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, FlaskConical, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { Banknote, FileSpreadsheet, FlaskConical, Gift, Undo2, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,10 @@ import {
   formatDateTime,
   formatRupiah,
   type ActiveUpdate,
+  type DailyRevenue,
+  type FinanceTransaction,
+  type RefundCreate,
+  type ServiceRequest,
   type FinanceSummary,
   type OperatorAccount,
   type OperatorCreate,
@@ -25,28 +30,115 @@ const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakar
 function VisitFeeCard() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["superadmin-payment-settings"], queryFn: () => apiGet<PaymentSettings>("/superadmin/payment-settings") });
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<PaymentSettings | null>(null);
   const save = useMutation({
     mutationFn: (payload: PaymentSettings) => apiPut<PaymentSettings>("/superadmin/payment-settings", payload),
     onSuccess: (saved) => {
       queryClient.setQueryData(["superadmin-payment-settings"], saved);
       queryClient.invalidateQueries({ queryKey: ["superadmin-finance"] });
       setDraft(null);
-      toast.success("Biaya kunjungan disimpan · berlaku untuk pesanan baru");
+      toast.success("Pengaturan disimpan · berlaku untuk pesanan baru");
     },
-    onError: (error) => toast.error(apiErrorMessage(error, "Biaya kunjungan gagal disimpan")),
+    onError: (error) => toast.error(apiErrorMessage(error, "Pengaturan gagal disimpan")),
   });
-  const value = draft ?? String(settings.data?.visit_fee ?? "");
+  const current = draft ?? settings.data;
+  if (!current) return <p className="text-sm text-slate-400" data-testid="visit-fee-loading">Memuat pengaturan…</p>;
+  const set = (patch: Partial<PaymentSettings>) => setDraft({ ...current, ...patch });
+  const num = (value: string) => Number(value.replace(/\D/g, "") || 0);
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="visit-fee-card">
-      <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Banknote className="size-4 text-[#059669]" />Biaya kunjungan pertama</p>
-      <p className="mt-1 text-sm text-slate-500">Dibayar online saat memesan. Dipotong dari tagihan bila perbaikan dilanjutkan, hangus sebagai pengganti transport bila tidak. Isi 0 untuk menonaktifkan.</p>
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <div className="space-y-1.5"><Label htmlFor="visit-fee-input">Tarif (Rp)</Label><Input id="visit-fee-input" inputMode="numeric" value={value} onChange={(event) => setDraft(event.target.value.replace(/\D/g, ""))} className="h-10 w-40" data-testid="visit-fee-input" /></div>
-        <Button type="button" onClick={() => save.mutate({ visit_fee: Number(value || 0) })} disabled={draft === null || save.isPending} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="visit-fee-save-button">{save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan</Button>
-        {settings.data && <span className="pb-2 text-sm text-slate-500" data-testid="visit-fee-current">Saat ini {formatRupiah(settings.data.visit_fee)}</span>}
+    <section className="grid gap-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:grid-cols-2" data-testid="visit-fee-card">
+      <div>
+        <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Banknote className="size-4 text-[#059669]" />Biaya kunjungan pertama</p>
+        <p className="mt-1 text-sm text-slate-500">Dibayar online saat memesan. Dipotong dari tagihan bila perbaikan dilanjutkan, hangus sebagai pengganti transport bila tidak. Isi 0 untuk menonaktifkan.</p>
+        <div className="mt-3 space-y-1.5"><Label htmlFor="visit-fee-input">Tarif (Rp)</Label><Input id="visit-fee-input" inputMode="numeric" value={String(current.visit_fee)} onChange={(event) => set({ visit_fee: num(event.target.value) })} className="h-10 w-40" data-testid="visit-fee-input" /></div>
+      </div>
+      <div>
+        <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Gift className="size-4 text-violet-600" />Diskon pelanggan setia</p>
+        <p className="mt-1 text-sm text-slate-500">Otomatis untuk nomor telepon yang sudah beberapa kali menyelesaikan servis berbayar.</p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div className="space-y-1.5"><Label htmlFor="loyalty-threshold-input">Setelah servis ke-</Label><Input id="loyalty-threshold-input" inputMode="numeric" value={String(current.loyalty_threshold)} onChange={(event) => set({ loyalty_threshold: num(event.target.value) })} className="h-10 w-24" data-testid="loyalty-threshold-input" /></div>
+          <div className="space-y-1.5"><Label htmlFor="loyalty-percent-input">Diskon (%)</Label><Input id="loyalty-percent-input" inputMode="numeric" value={String(current.loyalty_percent)} onChange={(event) => set({ loyalty_percent: num(event.target.value) })} className="h-10 w-24" data-testid="loyalty-percent-input" /></div>
+          <label className="flex h-10 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={current.loyalty_free_visit} onChange={(event) => set({ loyalty_free_visit: event.target.checked })} className="size-4 accent-[#0F52BA]" data-testid="loyalty-free-visit-checkbox" />Gratis biaya kunjungan</label>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 lg:col-span-2">
+        <Button type="button" onClick={() => save.mutate(current)} disabled={draft === null || save.isPending} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="visit-fee-save-button">{save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan pengaturan</Button>
+        {settings.data && <span className="text-sm text-slate-500" data-testid="visit-fee-current">Saat ini {formatRupiah(settings.data.visit_fee)} · setia setelah {settings.data.loyalty_threshold}× servis</span>}
       </div>
     </section>
+  );
+}
+
+const shortRupiah = (value: number) => {
+  const sign = value < 0 ? "−" : "";
+  const abs = Math.abs(value);
+  return sign + (abs >= 1_000_000 ? `${(abs / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })}jt` : abs >= 1000 ? `${Math.round(abs / 1000)}rb` : String(abs));
+};
+
+function RevenueChart({ daily }: { daily: DailyRevenue[] }) {
+  const rows = daily.map((day) => ({ ...day, label: String(Number(day.date.slice(8))), refunded: -day.refunded }));
+  const empty = daily.every((day) => !day.visit && !day.balance && !day.refunded);
+  return (
+    <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/60 p-3" data-testid="finance-revenue-chart">
+      <p className="mb-2 text-sm font-semibold text-slate-700">Pendapatan harian</p>
+      {empty ? <p className="py-10 text-center text-sm text-slate-400" data-testid="finance-chart-empty">Belum ada pemasukan di bulan ini.</p> : (
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} stackOffset="sign">
+              <CartesianGrid vertical={false} stroke="#E2E8F0" />
+              <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
+              <YAxis tickFormatter={shortRupiah} tickLine={false} axisLine={false} fontSize={11} width={56} />
+              <Tooltip formatter={(value, name) => [formatRupiah(Math.abs(Number(value))), String(name)]} labelFormatter={(label) => `Tanggal ${label}`} cursor={{ fill: "rgba(15,82,186,0.06)" }} />
+              <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+              <Bar dataKey="visit" name="Biaya kunjungan" stackId="a" fill="#0F52BA" radius={[0, 0, 0, 0]} />
+              <Bar dataKey="balance" name="Pelunasan" stackId="a" fill="#059669" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="refunded" name="Dikembalikan" stackId="a" fill="#DC2626" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RefundDialog({ transaction, mode, onClose }: { transaction: FinanceTransaction | null; mode: FinanceSummary["mode"]; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [method, setMethod] = useState<RefundCreate["method"]>("manual");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const refund = useMutation({
+    mutationFn: (payload: RefundCreate) => apiPost<ServiceRequest>(`/superadmin/requests/${transaction?.request_id}/refund`, payload),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["superadmin-finance"] });
+      toast.success(updated.payment?.refund?.status === "pending" ? "Pengembalian dikirim ke Xendit · menunggu konfirmasi" : "Pengembalian dicatat · pelanggan diberi tahu");
+      setReference(""); setNote(""); onClose();
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Pengembalian gagal dicatat")),
+  });
+  const canXendit = mode === "xendit" && transaction?.mode === "xendit";
+  const valid = method === "xendit" ? canXendit : reference.trim().length >= 3;
+  return (
+    <Dialog open={transaction !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent data-testid="refund-dialog">
+        <DialogHeader>
+          <DialogTitle>Kembalikan biaya kunjungan</DialogTitle>
+          <DialogDescription>{transaction?.request_code} · {transaction?.customer_name} · {formatRupiah(transaction?.amount ?? 0)}. Gunakan bila pesanan dibatalkan pihak bengkel.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([["manual", "Transfer manual", "Anda transfer sendiri, lalu catat referensinya"], ["xendit", "Otomatis lewat Xendit", canXendit ? "Uang kembali ke metode bayar pelanggan" : "Hanya untuk pembayaran via Xendit asli"]] as const).map(([value, label, hint]) => (
+              <label key={value} className={`cursor-pointer rounded-lg border p-3 text-sm transition-[border-color,background-color] duration-150 has-[:checked]:border-[#0F52BA] has-[:checked]:bg-blue-50 ${value === "xendit" && !canXendit ? "opacity-50" : ""}`}>
+                <input type="radio" name="refund-method" value={value} checked={method === value} disabled={value === "xendit" && !canXendit} onChange={() => setMethod(value)} className="mr-2" data-testid={`refund-method-${value}`} />
+                <b>{label}</b><span className="mt-0.5 block text-xs text-slate-500">{hint}</span>
+              </label>
+            ))}
+          </div>
+          {method === "manual" && <div className="space-y-1.5"><Label htmlFor="refund-reference">Nomor referensi transfer</Label><Input id="refund-reference" value={reference} onChange={(event) => setReference(event.target.value.slice(0, 100))} placeholder="Contoh: BCA 0211 2026 1102" data-testid="refund-reference-input" /></div>}
+          <div className="space-y-1.5"><Label htmlFor="refund-note">Catatan (opsional)</Label><Input id="refund-note" value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} placeholder="Contoh: teknisi berhalangan, dibatalkan bengkel" data-testid="refund-note-input" /></div>
+        </div>
+        <DialogFooter><Button type="button" onClick={() => refund.mutate({ method, reference, note })} disabled={!valid || refund.isPending} className="bg-red-600 hover:bg-red-700" data-testid="refund-submit-button">{refund.isPending && <Loader2 className="size-4 animate-spin" />}Kembalikan {formatRupiah(transaction?.amount ?? 0)}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -63,6 +155,7 @@ export function FinancePanel() {
   const [month, setMonth] = useState(thisMonth);
   const finance = useQuery({ queryKey: ["superadmin-finance", month], queryFn: () => apiGet<FinanceSummary>(`/superadmin/finance?month=${month}`), refetchInterval: 30000 });
   const data = finance.data;
+  const [refunding, setRefunding] = useState<FinanceTransaction | null>(null);
   return (
     <div className="space-y-5" data-testid="finance-panel">
       {data && (data.mode === "simulasi" ? (
@@ -74,7 +167,10 @@ export function FinancePanel() {
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-heading text-base font-bold text-slate-900">Ringkasan keuangan</p>
-          <input type="month" value={month} max={thisMonth()} onChange={(event) => event.target.value && setMonth(event.target.value)} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="finance-month-input" />
+          <div className="flex items-center gap-2">
+            <input type="month" value={month} max={thisMonth()} onChange={(event) => event.target.value && setMonth(event.target.value)} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="finance-month-input" />
+            <a href={`/api/superadmin/finance.xlsx?month=${month}`} download className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#059669] px-3 text-sm font-semibold text-white transition-[background-color] duration-150 hover:bg-[#047857]" data-testid="finance-export-button"><FileSpreadsheet className="size-4" />Unduh Excel</a>
+          </div>
         </div>
         {finance.isError ? <p className="mt-4 text-sm text-red-700" data-testid="finance-error">Ringkasan belum bisa dimuat.</p> : !data ? <p className="mt-4 text-sm text-slate-400">Memuat…</p> : (
           <>
@@ -85,12 +181,14 @@ export function FinancePanel() {
               <Stat label="Sisa tagihan belum dibayar" value={formatRupiah(data.outstanding_balance)} tone="border-amber-200 bg-amber-50 text-amber-900" testId="finance-outstanding" />
               <Stat label="Kunjungan dipotong ke tagihan" value={formatRupiah(data.visit_fees_credited)} tone="border-blue-100 bg-blue-50 text-[#0B3C88]" testId="finance-credited" />
               <Stat label="Kunjungan hangus (transport)" value={formatRupiah(data.visit_fees_forfeited)} tone="border-red-100 bg-red-50 text-red-900" testId="finance-forfeited" />
-              <Stat label="Menunggu keputusan pelanggan" value={formatRupiah(data.visit_fees_held)} tone="border-slate-200 bg-white text-slate-900" testId="finance-held" />
+              <Stat label="Menunggu keputusan / perlu ditinjau" value={formatRupiah(data.visit_fees_held)} tone="border-slate-200 bg-white text-slate-900" testId="finance-held" />
+              <Stat label="Dikembalikan ke pelanggan" value={formatRupiah(data.visit_fees_refunded)} tone="border-red-100 bg-white text-red-800" testId="finance-refunded" />
               <Stat label="Pesanan belum bayar" value={String(data.awaiting_payment_orders)} tone="border-orange-200 bg-orange-50 text-orange-900" testId="finance-awaiting-orders" />
             </div>
+            <RevenueChart daily={data.daily} />
             <div className="mt-5 overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm" data-testid="finance-transactions-table">
-                <thead className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><tr><th className="py-2 pr-3">Pesanan</th><th className="py-2 pr-3">Jenis</th><th className="py-2 pr-3">Jumlah</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Metode</th><th className="py-2">Waktu</th></tr></thead>
+                <thead className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><tr><th className="py-2 pr-3">Pesanan</th><th className="py-2 pr-3">Jenis</th><th className="py-2 pr-3">Jumlah</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Metode</th><th className="py-2 pr-3">Waktu</th><th className="py-2">Pengembalian</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {data.transactions.map((t) => (
                     <tr key={`${t.request_id}-${t.kind}`} data-testid={`finance-row-${t.request_code}-${t.kind}`}>
@@ -99,7 +197,11 @@ export function FinancePanel() {
                       <td className="py-2 pr-3 font-semibold tabular-nums">{formatRupiah(t.amount)}</td>
                       <td className="py-2 pr-3"><span className={`rounded-md px-2 py-0.5 text-xs font-bold ${t.status === "paid" ? "bg-emerald-100 text-emerald-800" : t.status === "expired" ? "bg-slate-100 text-slate-600" : "bg-amber-100 text-amber-800"}`}>{t.status === "paid" ? "Lunas" : t.status === "expired" ? "Kedaluwarsa" : "Menunggu"}</span>{t.mode === "simulasi" && <span className="ml-1 text-[10px] font-bold text-amber-700">SIMULASI</span>}</td>
                       <td className="py-2 pr-3 text-xs">{t.method || "-"}</td>
-                      <td className="py-2 text-xs text-slate-500">{formatDateTime(t.paid_at ?? t.created_at)}</td>
+                      <td className="py-2 pr-3 text-xs text-slate-500">{formatDateTime(t.paid_at ?? t.created_at)}</td>
+                      <td className="py-2 text-xs">
+                        {t.refund && <p className={t.refund.status === "succeeded" ? "font-semibold text-emerald-700" : t.refund.status === "failed" ? "font-semibold text-red-700" : "font-semibold text-amber-700"} data-testid={`finance-refund-status-${t.request_code}`}>{t.refund.status === "succeeded" ? "Dikembalikan" : t.refund.status === "failed" ? `Gagal ${t.refund.failure_code}` : "Diproses"} · {t.refund.method === "manual" ? `transfer ${t.refund.reference}` : "Xendit"}</p>}
+                        {t.refundable && <Button type="button" variant="outline" onClick={() => setRefunding(t)} className="mt-1 h-7 px-2 text-xs text-red-700" data-testid={`finance-refund-button-${t.request_code}`}><Undo2 className="size-3.5" />Kembalikan</Button>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -109,6 +211,7 @@ export function FinancePanel() {
           </>
         )}
       </section>
+      {data && <RefundDialog transaction={refunding} mode={data.mode} onClose={() => setRefunding(null)} />}
     </div>
   );
 }

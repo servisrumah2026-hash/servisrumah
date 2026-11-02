@@ -46,12 +46,38 @@ async def ensure_visit_reminders(ids: list[str], now: datetime | None = None) ->
         )
 
 
+BALANCE_REMINDER_EVERY = timedelta(hours=24)
+
+
+async def ensure_balance_reminders(ids: list[str], now: datetime | None = None) -> None:
+    """Completed visits with an unpaid balance get an in-app reminder, repeated at most once a day."""
+    moment = now or datetime.now(JAKARTA)
+    cutoff = moment - BALANCE_REMINDER_EVERY
+    documents = await db.service_requests.find({
+        "id": {"$in": ids}, "status": "completed", "payment.balance_due": {"$gt": 0}, "payment.balance.status": {"$ne": "paid"},
+        "$or": [{"balance_reminded_at": None}, {"balance_reminded_at": {"$exists": False}}, {"balance_reminded_at": {"$lt": cutoff}}],
+    }).to_list(50)
+    for document in documents:
+        claimed = await db.service_requests.update_one(
+            {"id": document["id"], "$or": [{"balance_reminded_at": None}, {"balance_reminded_at": {"$exists": False}}, {"balance_reminded_at": {"$lt": cutoff}}]},
+            {"$set": {"balance_reminded_at": moment}},
+        )
+        if claimed.modified_count == 0:
+            continue
+        request = normalise_request(document)
+        due = "Rp " + f"{request.payment.balance_due:,}".replace(",", ".")
+        await notify(request, "Pengingat pelunasan",
+                     f"Servis {request.category_name} {request.request_code} sudah selesai. Sisa tagihan {due} belum dibayar — bayar sekarang lewat QRIS, e-wallet, atau transfer bank.",
+                     kind="payment_reminder", payment_kind="balance")
+
+
 @router.get("", response_model=list[Notification])
 async def get_notifications(request_ids: str = Query(default="")) -> list[Notification]:
     ids = parse_ids(request_ids)
     if not ids:
         return []
     await ensure_visit_reminders(ids)
+    await ensure_balance_reminders(ids)
     documents = await db.notifications.find({"request_id": {"$in": ids}}).sort("created_at", -1).to_list(100)
     return [normalise_notification(document) for document in documents]
 

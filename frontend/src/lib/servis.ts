@@ -49,7 +49,8 @@ export interface GeoPoint {
 export type PaymentKind = "visit" | "balance";
 export type InvoiceStatus = "pending" | "paid" | "expired";
 export type PaymentMode = "xendit" | "simulasi";
-export type FeeOutcome = "held" | "credited" | "forfeited";
+export type FeeOutcome = "held" | "credited" | "forfeited" | "refunded";
+export type RefundMethod = "manual" | "xendit";
 
 export interface PaymentInvoice {
   kind: PaymentKind;
@@ -73,6 +74,8 @@ export interface EstimateItem {
 export interface Estimate {
   items: EstimateItem[];
   total: number;
+  discount_percent: number;
+  discount: number;
   note: string;
   sent_by_name: string;
   sent_at: string;
@@ -91,6 +94,45 @@ export interface EstimateDecision {
   reason: string;
 }
 
+export interface LoyaltyInfo {
+  completed_before: number;
+  percent: number;
+  free_visit: boolean;
+}
+
+export interface RefundInfo {
+  amount: number;
+  method: RefundMethod;
+  status: "pending" | "succeeded" | "failed";
+  reference: string;
+  note: string;
+  by_name: string;
+  at: string;
+  xendit_refund_id: string | null;
+  failure_code: string;
+}
+
+export interface RefundCreate {
+  method: RefundMethod;
+  reference: string;
+  note: string;
+}
+
+export interface LoyaltyStatus {
+  eligible: boolean;
+  completed: number;
+  threshold: number;
+  percent: number;
+  free_visit: boolean;
+}
+
+export interface DailyRevenue {
+  date: string;
+  visit: number;
+  balance: number;
+  refunded: number;
+}
+
 export interface PaymentInfo {
   visit_fee: number;
   visit: PaymentInvoice | null;
@@ -99,6 +141,8 @@ export interface PaymentInfo {
   balance: PaymentInvoice | null;
   fee_outcome: FeeOutcome | null;
   attempts: number;
+  loyalty: LoyaltyInfo | null;
+  refund: RefundInfo | null;
 }
 
 export interface PaymentConfig {
@@ -108,6 +152,9 @@ export interface PaymentConfig {
 
 export interface PaymentSettings {
   visit_fee: number;
+  loyalty_threshold: number;
+  loyalty_percent: number;
+  loyalty_free_visit: boolean;
 }
 
 export interface PaymentCheckout {
@@ -133,6 +180,8 @@ export interface FinanceTransaction {
   fee_outcome: FeeOutcome | null;
   created_at: string;
   paid_at: string | null;
+  refundable: boolean;
+  refund: RefundInfo | null;
 }
 
 export interface FinanceSummary {
@@ -143,11 +192,14 @@ export interface FinanceSummary {
   visit_fees_credited: number;
   visit_fees_forfeited: number;
   visit_fees_held: number;
+  visit_fees_refunded: number;
+  refunds_pending: number;
   balances_paid: number;
   total_received: number;
   outstanding_balance: number;
   awaiting_payment_orders: number;
   transactions: FinanceTransaction[];
+  daily: DailyRevenue[];
 }
 
 export interface OperatorAccount {
@@ -169,11 +221,17 @@ export interface ActiveUpdate {
   active: boolean;
 }
 
+export const receiptPdfUrl = (requestId: string, kind: PaymentKind) => `/api/service-requests/${requestId}/receipt/${kind}.pdf?download=true`;
+/** Completed visit whose remaining balance is still unpaid. */
+export const hasUnpaidBalance = (request: { status: RequestStatus; payment: PaymentInfo | null }) =>
+  request.status === "completed" && Boolean(request.payment?.balance_due) && request.payment?.balance?.status !== "paid";
+
 export const formatRupiah = (value: number) => `Rp ${value.toLocaleString("id-ID")}`;
 export const FEE_OUTCOME_LABELS: Record<FeeOutcome, string> = {
   held: "Dibayar · menunggu keputusan",
   credited: "Dipotong dari tagihan",
   forfeited: "Hangus · pengganti transport",
+  refunded: "Dikembalikan · dibatalkan bengkel",
 };
 
 export interface ServiceRating {
@@ -280,7 +338,8 @@ export interface ServiceNotification {
   status: RequestStatus;
   title: string;
   message: string;
-  kind: "status" | "reminder" | "info";
+  kind: "status" | "reminder" | "info" | "receipt" | "payment_reminder";
+  payment_kind: PaymentKind | null;
   read: boolean;
   created_at: string;
 }

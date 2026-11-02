@@ -4,16 +4,18 @@ import hmac
 import logging
 import os
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 
 from lib.auth import get_current_user
 from lib.db import db
-from lib.payments import create_invoice, fetch_xendit_status, is_expired, mark_expired, mark_paid, payment_mode, get_visit_fee
+from lib.proof_pdf import build_receipt_pdf
+from lib.payments import create_invoice, fetch_xendit_status, is_expired, loyalty_for, mark_expired, mark_paid, payment_mode, get_visit_fee
 from lib.service_requests import apply_status, find_request_or_404, notify
 from models.payment import (
     Estimate,
     EstimateCreate,
     EstimateDecision,
+    LoyaltyStatus,
     PaymentCheckout,
     PaymentConfig,
     PaymentKind,
@@ -41,11 +43,18 @@ async def payment_config() -> PaymentConfig:
     return PaymentConfig(visit_fee=await get_visit_fee(), mode=payment_mode())
 
 
+@router.get("/payments/loyalty", response_model=LoyaltyStatus)
+async def loyalty_status(phone: str = Query(min_length=8, max_length=25)) -> LoyaltyStatus:
+    return await loyalty_for(phone)
+
+
 def _amount_for(request: ServiceRequest, kind: str) -> int:
     payment = request.payment
     if payment is None:
         raise HTTPException(status_code=400, detail="Pesanan ini tidak memerlukan pembayaran")
     if kind == "visit":
+        if payment.visit_fee <= 0:
+            raise HTTPException(status_code=400, detail="Biaya kunjungan pesanan ini gratis")
         if request.status != "awaiting_payment" and (payment.visit is None or payment.visit.status != "paid"):
             raise HTTPException(status_code=400, detail="Pesanan ini tidak lagi menunggu pembayaran")
         return payment.visit_fee
@@ -93,6 +102,18 @@ async def refresh_payment(request_id: str, kind: PaymentKind) -> ServiceRequest:
     return _customer_view(await find_request_or_404(request_id))
 
 
+@router.get("/service-requests/{request_id}/receipt/{kind}.pdf")
+async def payment_receipt(request_id: str, kind: PaymentKind, download: bool = Query(default=False)) -> Response:
+    current = await find_request_or_404(request_id)
+    invoice = getattr(current.payment, kind) if current.payment else None
+    if invoice is None or invoice.status != "paid":
+        raise HTTPException(status_code=400, detail="Kuitansi tersedia setelah pembayaran lunas")
+    pdf = await build_receipt_pdf(current, kind)
+    disposition = "attachment" if download else "inline"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'{disposition}; filename="kuitansi-{current.request_code}-{kind}.pdf"'})
+
+
 @router.post("/payments/simulate/{request_id}/{kind}", response_model=ServiceRequest)
 async def simulate_payment(request_id: str, kind: PaymentKind, payload: SimulatedPayment) -> ServiceRequest:
     """MOCK checkout — only works while no Xendit key is configured."""
@@ -115,6 +136,21 @@ async def xendit_webhook(request: Request, x_callback_token: str | None = Header
     if not expected or not x_callback_token or not hmac.compare_digest(x_callback_token, expected):
         raise HTTPException(status_code=401, detail="Invalid callback token")
     event = await request.json()
+    if str(event.get("event", "")).startswith("refund."):
+        data = event.get("data") or {}
+        status = {"SUCCEEDED": "succeeded", "FAILED": "failed"}.get(str(data.get("status", "")).upper())
+        refund_id = data.get("refund_id") or data.get("id")
+        if status and refund_id:
+            document = await db.service_requests.find_one({"payment.refund.xendit_refund_id": refund_id})
+            if document is not None and document["payment"]["refund"]["status"] == "pending":
+                update = {"payment.refund.status": status, "payment.refund.failure_code": str(data.get("failure_code") or "")}
+                if status == "succeeded":
+                    update["payment.fee_outcome"] = "refunded"
+                await db.service_requests.update_one({"id": document["id"]}, {"$set": update})
+                refreshed = await find_request_or_404(document["id"])
+                if status == "succeeded":
+                    await notify(refreshed, "Biaya kunjungan dikembalikan", f"Pengembalian {rupiah(int(data.get('amount') or 0))} untuk {refreshed.request_code} berhasil diproses ke metode pembayaran Anda.")
+        return {"ok": True}
     external_id = str(event.get("external_id", ""))
     status = str(event.get("status", "")).upper()
     document = await db.service_requests.find_one(
@@ -147,30 +183,32 @@ async def decide_estimate(request_id: str, payload: EstimateDecision) -> Service
         raise HTTPException(status_code=409, detail="Rincian biaya ini sudah diputuskan")
     now = utcnow()
     if payload.approve:
-        balance_due = max(payment.estimate.total - payment.visit_fee, 0)
+        balance_due = max(payment.estimate.total - payment.estimate.discount - payment.visit_fee, 0)
         result = await db.service_requests.update_one(
             {"id": request_id, "payment.estimate.decision": "pending"},
             {"$set": {"payment.estimate.decision": "approved", "payment.estimate.decided_at": now,
-                      "payment.fee_outcome": "credited", "payment.balance_due": balance_due, "updated_at": now}},
+                      "payment.fee_outcome": "credited" if payment.visit_fee > 0 else None, "payment.balance_due": balance_due, "updated_at": now}},
         )
         if result.modified_count == 0:
             raise HTTPException(status_code=409, detail="Rincian biaya ini sudah diputuskan")
         refreshed = await find_request_or_404(request_id)
         await notify(refreshed, "Perbaikan disetujui",
-                     f"Biaya kunjungan {rupiah(payment.visit_fee)} dipotong dari total {rupiah(payment.estimate.total)}. "
+                     f"Total {rupiah(payment.estimate.total)}"
+                     + (f", diskon pelanggan setia −{rupiah(payment.estimate.discount)}" if payment.estimate.discount else "")
+                     + (f", biaya kunjungan −{rupiah(payment.visit_fee)}" if payment.visit_fee else "") + ". "
                      + (f"Sisa tagihan {rupiah(balance_due)} bisa dibayar dari aplikasi." if balance_due else "Tidak ada sisa tagihan."))
         return _customer_view(refreshed)
     reason = payload.reason.strip()
     result = await db.service_requests.update_one(
         {"id": request_id, "payment.estimate.decision": "pending"},
         {"$set": {"payment.estimate.decision": "declined", "payment.estimate.decided_at": now,
-                  "payment.estimate.decline_reason": reason, "payment.fee_outcome": "forfeited"}},
+                  "payment.estimate.decline_reason": reason, "payment.fee_outcome": "forfeited" if payment.visit_fee > 0 else None}},
     )
     if result.modified_count == 0:
         raise HTTPException(status_code=409, detail="Rincian biaya ini sudah diputuskan")
     refreshed = await find_request_or_404(request_id)
     await apply_status(refreshed, "cancelled",
-                       note=f"Pelanggan tidak melanjutkan perbaikan{f': {reason}' if reason else ''}. Biaya kunjungan menjadi pengganti transport.")
+                       note=f"Pelanggan tidak melanjutkan perbaikan{f': {reason}' if reason else ''}." + (" Biaya kunjungan menjadi pengganti transport." if payment.visit_fee else ""))
     return _customer_view(await find_request_or_404(request_id))
 
 
@@ -182,19 +220,25 @@ async def send_estimate(request_id: str, payload: EstimateCreate, user: dict = D
     payment = current.payment
     if payment is None:
         raise HTTPException(status_code=400, detail="Pesanan gratis tidak memerlukan rincian biaya")
-    if payment.visit is None or payment.visit.status != "paid":
+    if payment.visit_fee > 0 and (payment.visit is None or payment.visit.status != "paid"):
         raise HTTPException(status_code=400, detail="Biaya kunjungan belum dibayar")
     if current.status not in ESTIMATE_STATUSES:
         raise HTTPException(status_code=400, detail="Rincian biaya dikirim setelah teknisi ditugaskan dan sebelum servis selesai")
     if payment.estimate is not None and payment.estimate.decision != "pending":
         raise HTTPException(status_code=409, detail="Pelanggan sudah memutuskan rincian biaya ini")
     items = [item.model_copy(update={"name": item.name.strip()}) for item in payload.items]
-    estimate = Estimate(items=items, total=sum(item.amount for item in items), note=payload.note.strip(), sent_by_name=user["name"])
+    total = sum(item.amount for item in items)
+    percent = payment.loyalty.percent if payment.loyalty else 0
+    estimate = Estimate(items=items, total=total, discount_percent=percent, discount=round(total * percent / 100),
+                        note=payload.note.strip(), sent_by_name=user["name"])
     if estimate.total <= 0:
         raise HTTPException(status_code=400, detail="Total biaya harus lebih dari 0")
     await db.service_requests.update_one({"id": request_id}, {"$set": {"payment.estimate": estimate.model_dump(), "updated_at": utcnow()}})
     refreshed = await find_request_or_404(request_id)
     revised = payment.estimate is not None
     await notify(refreshed, "Rincian biaya diperbarui" if revised else "Rincian biaya dari teknisi",
-                 f"Total {rupiah(estimate.total)}, dipotong biaya kunjungan {rupiah(payment.visit_fee)} bila Anda setuju. Buka pesanan untuk menyetujui atau menolak.")
+                 f"Total {rupiah(estimate.total)}"
+                 + (f", diskon pelanggan setia {percent}% (−{rupiah(estimate.discount)})" if estimate.discount else "")
+                 + (f", dipotong biaya kunjungan {rupiah(payment.visit_fee)} bila Anda setuju" if payment.visit_fee else "")
+                 + ". Buka pesanan untuk menyetujui atau menolak.")
     return refreshed

@@ -1,3 +1,4 @@
+import { BalanceReminders } from "@/components/PaymentPanel";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -147,6 +148,7 @@ export default function Home() {
 
       <section id="tracking-section" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-14 sm:px-6 lg:px-8 lg:py-20" data-testid="tracking-section">
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="tracking-eyebrow">Pantau progres</p><h2 className="mt-2 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="tracking-title">Lacak servis Anda</h2><p className="mt-2 text-sm text-slate-500" data-testid="tracking-description">Permintaan yang dibuat dari perangkat ini, diperbarui otomatis.</p></div><div className="flex w-fit items-center gap-1 rounded-xl bg-slate-100 p-1" data-testid="tracking-filter-tabs">{([["all", "Semua"], ["active", "Proses"], ["completed", "Selesai"]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setStatusFilter(value)} className={`rounded-lg px-3 py-2 text-xs font-bold transition-[background-color,color,box-shadow] duration-150 ${statusFilter === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800"}`} data-testid={`tracking-filter-${value}-button`}>{label}</button>)}</div></div>
+        <BalanceReminders requests={requests} onOpen={setOpenRequestId} />
         <div className="mt-8 grid gap-5 md:grid-cols-2" data-testid="request-history-grid">{filteredRequests.map((request) => <RequestStatusCard key={request.id} request={request} onOpen={() => setOpenRequestId(request.id)} />)}</div>
         {filteredRequests.length === 0 && (
           <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center" data-testid="request-empty-state">

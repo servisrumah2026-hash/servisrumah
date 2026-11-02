@@ -17,6 +17,7 @@ import {
   TIME_SLOT_LABELS,
   formatDate,
   formatRupiah,
+  type LoyaltyStatus,
   type PaymentConfig,
   type PhotoUpload,
   type ServiceCategory,
@@ -51,7 +52,15 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
   const [submittedRequest, setSubmittedRequest] = useState<ServiceRequest | null>(null);
   const [location, setLocation] = useState<ServiceRequestCreate["customer_location"]>(null);
   const config = useQuery({ queryKey: ["payment-config"], queryFn: () => apiGet<PaymentConfig>("/payments/config"), staleTime: 60000 });
-  const visitFee = config.data?.visit_fee ?? 0;
+  const phoneDigits = form.phone.replace(/\D/g, "");
+  const loyaltyQuery = useQuery({
+    queryKey: ["loyalty", phoneDigits],
+    queryFn: () => apiGet<LoyaltyStatus>(`/payments/loyalty?phone=${encodeURIComponent(form.phone)}`),
+    enabled: step === 4 && phoneDigits.length >= 8,
+    staleTime: 60000,
+  });
+  const loyalty = loyaltyQuery.data?.eligible ? loyaltyQuery.data : null;
+  const visitFee = loyalty?.free_visit ? 0 : config.data?.visit_fee ?? 0;
   const selectedCategory = categories.find((category) => category.id === form.category_id) ?? categories[0];
   const issues = ISSUE_OPTIONS[form.category_id] ?? ISSUE_OPTIONS.ac;
 
@@ -178,6 +187,12 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
               </div>
               {photos.length > 0 && (
                 <div className="flex gap-2" data-testid="summary-photo-strip">{photos.map((photo, index) => <img key={photo.id} src={photo.url} alt={`Foto ${index + 1}`} className="size-14 rounded-lg border border-slate-200 object-cover" data-testid={`summary-photo-${index}`} />)}</div>
+              )}
+              {loyalty && (
+                <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900 animate-reveal-up" data-testid="service-request-loyalty-note">
+                  <p className="font-bold">Terima kasih, pelanggan setia!</p>
+                  <p className="mt-0.5">Anda sudah {loyalty.completed}× memakai ServisRumah. Pesanan ini dapat {[loyalty.free_visit && "gratis biaya kunjungan", loyalty.percent > 0 && `diskon ${loyalty.percent}% dari total perbaikan`].filter(Boolean).join(" dan ")}.</p>
+                </div>
               )}
               <div className="flex gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900" data-testid="service-request-trust-note"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#0F52BA]" /><p>{visitFee > 0 ? <>Biaya kunjungan <b>{formatRupiah(visitFee)}</b> dibayar online setelah pesanan dikirim. Jika Anda melanjutkan perbaikan, biaya ini <b>dipotong dari total tagihan</b>. Jika tidak, biaya ini menjadi pengganti transport teknisi.</> : "Gratis biaya survei awal. Estimasi harga dikonfirmasi teknisi setelah melihat kondisi alat."}</p></div>
             </div>
