@@ -5,6 +5,7 @@ import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
 import { EtaCard } from "@/components/EtaCard";
 import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
 import { PresenceButton } from "@/components/PresenceButton";
+import { ProofButtons } from "@/components/ProofButtons";
 import { WarrantyCard } from "@/components/WarrantyCard";
 import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingDisplay, ServiceRatingForm } from "@/components/ServiceRating";
@@ -77,6 +78,7 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
               )
             )}
             {request.status === "completed" && <ShareResultButton key={`share-${request.id}`} request={request} />}
+            {request.status === "completed" && <ProofButtons requestId={request.id} testIdPrefix="request-detail" />}
             {request.status === "completed" && <WarrantyCard key={`warranty-${request.id}`} request={request} today={new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date())} />}
             {request.work_note && (
               <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="request-detail-work-note">

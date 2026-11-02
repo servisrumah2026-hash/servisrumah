@@ -34,6 +34,7 @@ INDEXES: dict[str, list[IndexModel]] = {
             partialFilterExpression={"share_token": {"$type": "string"}},
         ),
     ],
+    "geocodes": [IndexModel([("address", ASCENDING)], name="address", unique=True)],
     "account_events": [
         IndexModel([("at", DESCENDING)], name="at_desc"),
         IndexModel([("technician_id", ASCENDING), ("at", DESCENDING)], name="technician_at"),

@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from lib.dates import today_iso
 from lib.eta import drive_estimate, needs_recompute
+from lib.geocode import DISABLED_MESSAGE, geocode
 from lib.db import db
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify, verify_signature
 from models.service import (
@@ -17,6 +18,8 @@ from models.service import (
     DailyRecap,
     LocationUpdate,
     LiveTechnician,
+    MapStop,
+    MapStops,
     QuickComplete,
     TechnicianDayRecap,
     ComplaintFollowUp,
@@ -431,3 +434,39 @@ async def daily_recap(date: str | None = Query(default=None, pattern=r"^\d{4}-\d
         technicians=technicians,
         **overall,
     )
+
+
+@router.get("/map-stops", response_model=MapStops, dependencies=[Operator])
+async def map_stops(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> MapStops:
+    """The day's visit addresses (geocoded + cached) with each technician's saved route order."""
+    day = date or today_iso("Asia/Jakarta")
+    documents = await db.service_requests.find({"preferred_date": day, "status": {"$ne": "cancelled"}}).to_list(300)
+    orders = await db.route_orders.find({"date": day}).to_list(200)
+    position = {rid: index for order in orders for index, rid in enumerate(order.get("request_ids", []))}
+    slot_rank = {"pagi": 0, "siang": 1, "sore": 2}
+    documents.sort(key=lambda doc: (doc.get("technician_id") or "~", position.get(doc["id"], 100 + slot_rank[doc["time_slot"]])))
+
+    stops: list[MapStop] = []
+    statuses: set[str] = set()
+    counters: dict[str, int] = {}
+    for document in documents:
+        lat, lng, status = await geocode(document["address"])
+        statuses.add(status)
+        tech = document.get("technician_id")
+        order = None
+        if tech:
+            counters[tech] = counters.get(tech, 0) + 1
+            order = counters[tech]
+        stops.append(MapStop(
+            request_id=document["id"], request_code=document["request_code"], customer_name=document["customer_name"],
+            address=document["address"], status=document["status"], time_slot=document["time_slot"],
+            technician_id=tech, technician_name=document.get("technician_name"), order=order, lat=lat, lng=lng,
+        ))
+    if "NO_KEY" in statuses:
+        enabled, message = False, "Kunci Google Maps belum dipasang, alamat belum bisa ditampilkan di peta."
+    elif "DENIED" in statuses and "OK" not in statuses:
+        enabled, message = False, DISABLED_MESSAGE
+    else:
+        missing = sum(stop.lat is None for stop in stops)
+        enabled, message = True, (f"{missing} alamat belum ditemukan di peta." if missing else "")
+    return MapStops(date=day, geocoding_enabled=enabled, geocoding_message=message, stops=stops)

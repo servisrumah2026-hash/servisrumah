@@ -32,6 +32,8 @@ import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
 import { DailyRecap } from "@/components/DailyRecap";
 import { DailyRoute } from "@/components/DailyRoute";
 import { LiveMap } from "@/components/LiveMap";
+import { ProofButtons } from "@/components/ProofButtons";
+import { WarrantyClaimAdmin } from "@/components/WarrantyClaimAdmin";
 import { LocationSharer } from "@/components/LocationSharer";
 import { EMPTY_SIGNATURE, SignaturePad, resolveSignature, signatureReady, type SignatureValue } from "@/components/SignaturePad";
 import { RequestTimeline } from "@/components/RequestTimeline";
@@ -215,6 +217,9 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
             {request.signature_skip_reason && <p className="mt-2 text-xs text-amber-700" data-testid="technician-detail-signature-skipped">Tanpa tanda tangan: {request.signature_skip_reason}</p>}
           </div>
         )}
+
+        {request.status === "completed" && <ProofButtons requestId={request.id} testIdPrefix="technician-detail" />}
+        {isOperator && request.warranty_claim && <WarrantyClaimAdmin key={request.warranty_claim.request_id} claim={request.warranty_claim} technicians={technicians} originalTechnicianId={request.technician_id} />}
 
         {request.status !== "cancelled" && <AfterPhotosManager request={request} />}
 

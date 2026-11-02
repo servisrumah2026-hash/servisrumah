@@ -10,7 +10,7 @@ from lib.audit import log_account_event
 from lib.auth import hash_password, require_operator
 from lib.db import db
 from lib.service_requests import notify, normalise_request
-from models.auth import AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
+from models.auth import CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES, STATUS_LABELS, StatusEvent, utcnow
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
@@ -29,6 +29,7 @@ async def _accounts() -> list[TechnicianAccount]:
             user_id=by_tech.get(tech["id"], {}).get("id"),
             email=by_tech.get(tech["id"], {}).get("email"),
             active=tech.get("active", True),
+            max_per_slot=tech.get("max_per_slot", 3),
         )
         for tech in roster
     ]
@@ -161,3 +162,15 @@ async def activate_account(user_id: str, operator: dict = Depends(require_operat
     await db.technicians.update_one({"id": user["technician_id"]}, {"$set": {"active": True}})
     await log_account_event(user["technician_id"], user["name"], "activated", operator)
     return await _account(user["technician_id"])
+
+
+@router.put("/technicians/{technician_id}/capacity", response_model=TechnicianAccount)
+async def set_capacity(technician_id: str, payload: CapacityUpdate, operator: dict = Depends(require_operator)) -> TechnicianAccount:
+    """Max visits per time slot that customers can self-book onto this technician."""
+    technician = await db.technicians.find_one({"id": technician_id})
+    if technician is None:
+        raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
+    previous = technician.get("max_per_slot", 3)
+    await db.technicians.update_one({"id": technician_id}, {"$set": {"max_per_slot": payload.max_per_slot}})
+    await log_account_event(technician_id, technician["name"], "capacity_changed", operator, f"Batas per slot {previous} → {payload.max_per_slot}")
+    return await _account(technician_id)

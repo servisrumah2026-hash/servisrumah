@@ -9,9 +9,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { AccountCreate, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword } from "@/lib/servis";
+import type { CapacityUpdate, AccountCreate, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword } from "@/lib/servis";
 
 const EMPTY: AccountCreate = { name: "", phone: "", specialty: "", email: "", password: "" };
 const FIELDS: { key: keyof AccountCreate; label: string; type: string; placeholder: string }[] = [
@@ -49,6 +49,14 @@ export function AccountsPanel() {
       });
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal dinonaktifkan")),
+  });
+  const capacity = useMutation({
+    mutationFn: ({ technicianId, payload }: { technicianId: string; payload: CapacityUpdate }) => apiPut<TechnicianAccount>(`/operator/accounts/technicians/${technicianId}/capacity`, payload),
+    onSuccess: (account) => {
+      refreshAll();
+      toast.success(`Batas ${account.name}: ${account.max_per_slot} kunjungan per slot`);
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Batas gagal disimpan")),
   });
   const activate = useMutation({
     mutationFn: (userId: string) => apiPost<TechnicianAccount>(`/operator/accounts/${userId}/activate`),
@@ -116,6 +124,13 @@ export function AccountsPanel() {
             <div className="mt-2 space-y-1 text-xs text-slate-500">
               <p className="flex items-center gap-1.5"><Wrench className="size-3.5" />{account.specialty}</p>
               <p className="flex items-center gap-1.5"><Phone className="size-3.5" />{account.phone}</p>
+              <label className="flex items-center gap-1.5 pt-1 text-slate-600">
+                Maks. per slot
+                <select value={account.max_per_slot} onChange={(event) => capacity.mutate({ technicianId: account.technician_id, payload: { max_per_slot: Number(event.target.value) } })} disabled={capacity.isPending} className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs font-bold text-slate-800 outline-none focus:border-[#0F52BA]" data-testid={`account-capacity-select-${account.technician_id}`}>
+                  {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+                kunjungan
+              </label>
               <p className="flex items-center gap-1.5 font-semibold text-slate-700" data-testid={`account-email-${account.technician_id}`}><Mail className="size-3.5" />{account.email ?? "Belum punya login"}</p>
             </div>
             {account.user_id && (

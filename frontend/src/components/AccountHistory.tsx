@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { History, KeyRound, UserCheck, UserPlus, UserX, type LucideIcon } from "lucide-react";
+import { Gauge, History, KeyRound, UserCheck, UserPlus, UserX, type LucideIcon } from "lucide-react";
 
 import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ const ACTION_STYLE: Record<AccountAction, { icon: LucideIcon; tone: string }> = 
   deactivated: { icon: UserX, tone: "bg-[#FEE2E2] text-[#991B1B]" },
   activated: { icon: UserCheck, tone: "bg-[#D1FAE5] text-[#065F46]" },
   password_changed: { icon: KeyRound, tone: "bg-slate-100 text-slate-600" },
+  capacity_changed: { icon: Gauge, tone: "bg-blue-50 text-[#0F52BA]" },
 };
 
 /** Operator audit trail for technician logins. */

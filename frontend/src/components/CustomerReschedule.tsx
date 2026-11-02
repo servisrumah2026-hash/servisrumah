@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { apiErrorMessage, apiPost } from "@/lib/api";
-import { TIME_SLOT_LABELS, type CustomerReschedule, type ServiceRequest, type TimeSlot } from "@/lib/servis";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
+import { TIME_SLOT_LABELS, type CustomerReschedule, type ServiceRequest, type SlotAvailability, type TimeSlot } from "@/lib/servis";
 
 const fieldClass = "mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100";
 const RESCHEDULABLE = ["pending", "accepted", "assigned"];
@@ -20,6 +20,12 @@ export function CustomerRescheduleButton({ requestId, currentDate, currentSlot, 
   const [date, setDate] = useState(currentDate);
   const [slot, setSlot] = useState<TimeSlot>(currentSlot);
   const unchanged = date === currentDate && slot === currentSlot;
+  const availability = useQuery({
+    queryKey: ["slot-availability", requestId, date],
+    queryFn: () => apiGet<SlotAvailability>(`/service-requests/${requestId}/slot-availability?date=${date}`),
+    enabled: open,
+  });
+  const isFull = (value: TimeSlot) => availability.data?.slots[value] === false && !(date === currentDate && value === currentSlot);
 
   const save = useMutation({
     mutationFn: (payload: CustomerReschedule) => apiPost<ServiceRequest>(`/service-requests/${requestId}/reschedule`, payload),
@@ -50,12 +56,13 @@ export function CustomerRescheduleButton({ requestId, currentDate, currentSlot, 
           </label>
           <label className="block text-sm font-semibold text-slate-700">Waktu
             <select value={slot} onChange={(event) => setSlot(event.target.value as TimeSlot)} className={fieldClass} data-testid="customer-reschedule-slot-select">
-              {(Object.keys(TIME_SLOT_LABELS) as TimeSlot[]).map((value) => <option key={value} value={value}>{TIME_SLOT_LABELS[value]}</option>)}
+              {(Object.keys(TIME_SLOT_LABELS) as TimeSlot[]).map((value) => <option key={value} value={value} disabled={isFull(value)}>{TIME_SLOT_LABELS[value]}{isFull(value) ? " · penuh" : ""}</option>)}
             </select>
           </label>
+          {isFull(slot) && <p className="text-xs font-semibold text-red-600" data-testid="customer-reschedule-full">Waktu ini sudah penuh untuk {availability.data?.technician_name ?? "teknisi Anda"}. Pilih waktu lain.</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)} data-testid="customer-reschedule-cancel-button">Batal</Button>
-            <Button type="button" onClick={() => save.mutate({ preferred_date: date, time_slot: slot })} disabled={unchanged || save.isPending} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="customer-reschedule-save-button">
+            <Button type="button" onClick={() => save.mutate({ preferred_date: date, time_slot: slot })} disabled={unchanged || isFull(slot) || availability.isLoading || save.isPending} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="customer-reschedule-save-button">
               {save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan jadwal
             </Button>
           </DialogFooter>

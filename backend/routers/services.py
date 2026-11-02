@@ -1,6 +1,8 @@
 import secrets
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from lib.proof_pdf import build_proof_pdf
 
 from lib.service_requests import notify
 
@@ -18,7 +20,9 @@ from models.service import (
     StatusEvent,
     CLOSED_STATUSES,
     TIME_SLOT_LABELS,
+    DEFAULT_MAX_PER_SLOT,
     CustomerReschedule,
+    SlotAvailability,
     WarrantyClaimCreate,
     WarrantyClaimInfo,
     utcnow,
@@ -194,6 +198,34 @@ async def confirm_presence(request_id: str) -> ServiceRequest:
 
 
 CUSTOMER_RESCHEDULABLE = {"pending", "accepted", "assigned"}
+SLOTS = ("pagi", "siang", "sore")
+
+
+async def slot_load(technician_id: str, day: str, slot: str, exclude_id: str | None = None) -> tuple[int, int]:
+    """(open visits the technician already has in that slot, their per-slot limit)."""
+    technician = await db.technicians.find_one({"id": technician_id}) or {}
+    query: dict = {
+        "technician_id": technician_id,
+        "preferred_date": day,
+        "time_slot": slot,
+        "status": {"$nin": sorted(CLOSED_STATUSES)},
+    }
+    if exclude_id:
+        query["id"] = {"$ne": exclude_id}
+    return await db.service_requests.count_documents(query), technician.get("max_per_slot", DEFAULT_MAX_PER_SLOT)
+
+
+@requests_router.get("/{request_id}/slot-availability", response_model=SlotAvailability)
+async def slot_availability(request_id: str, date: str = Query(pattern=r"^\d{4}-\d{2}-\d{2}$")) -> SlotAvailability:
+    current = await find_request_or_404(request_id)
+    if not current.technician_id:
+        return SlotAvailability(date=date, technician_name=None, max_per_slot=None, slots={slot: True for slot in SLOTS})
+    slots = {}
+    limit = DEFAULT_MAX_PER_SLOT
+    for slot in SLOTS:
+        taken, limit = await slot_load(current.technician_id, date, slot, exclude_id=request_id)
+        slots[slot] = taken < limit
+    return SlotAvailability(date=date, technician_name=current.technician_name, max_per_slot=limit, slots=slots)
 
 
 def _human_date(iso: str) -> str:
@@ -222,20 +254,11 @@ async def customer_reschedule(request_id: str, payload: CustomerReschedule) -> S
         "presence_confirmed_at": None,
         "updated_at": now,
     }
-    released = False
+    released = False  # capacity is enforced up front, so the technician always stays on the visit
     if current.technician_id:
-        clash = await db.service_requests.count_documents({
-            "id": {"$ne": request_id},
-            "technician_id": current.technician_id,
-            "preferred_date": payload.preferred_date,
-            "time_slot": payload.time_slot,
-            "status": {"$nin": sorted(CLOSED_STATUSES)},
-        })
-        if clash:
-            released = True
-            fields.update(technician_id=None, technician_name=None)
-            if current.status == "assigned":
-                fields["status"] = "accepted"
+        taken, limit = await slot_load(current.technician_id, payload.preferred_date, payload.time_slot, exclude_id=request_id)
+        if taken >= limit:
+            raise HTTPException(status_code=409, detail="Jadwal itu sudah penuh untuk teknisi Anda. Pilih waktu lain.")
     update: dict = {"$set": fields}
     if released and current.status == "assigned":
         event = StatusEvent(status="accepted", label=STATUS_LABELS["accepted"], note="Dijadwal ulang pelanggan, menunggu teknisi pengganti", at=now)
@@ -288,3 +311,18 @@ async def claim_warranty(request_id: str, payload: WarrantyClaimCreate) -> Servi
     await db.service_requests.insert_one(claim.model_dump())
     await notify(current, "Klaim garansi diterima", f"Kunjungan cek gratis {claim.request_code} kami terima untuk {_human_date(claim.preferred_date)}. Operator akan segera mengonfirmasi teknisi.")
     return public_view(await find_request_or_404(request_id))
+
+
+@requests_router.get("/{request_id}/proof.pdf")
+async def service_proof_pdf(request_id: str, download: bool = Query(default=False)) -> Response:
+    """Printable proof of service for a completed visit (photos, work note, signature, warranty)."""
+    current = await find_request_or_404(request_id)
+    if current.status != "completed":
+        raise HTTPException(status_code=400, detail="Bukti servis tersedia setelah servis selesai")
+    pdf = await build_proof_pdf(current)
+    disposition = "attachment" if download else "inline"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'{disposition}; filename="bukti-servis-{current.request_code}.pdf"'},
+    )

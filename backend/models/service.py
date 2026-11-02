@@ -190,6 +190,7 @@ class Technician(BaseModel):
     phone: str
     specialty: str
     active: bool = True
+    max_per_slot: int = 3
 
 
 class StatusUpdate(BaseModel):
@@ -341,3 +342,34 @@ class DailyRecap(BaseModel):
 
 
 RouteDay.model_rebuild()
+
+
+DEFAULT_MAX_PER_SLOT = 3
+
+
+class SlotAvailability(BaseModel):
+    date: str
+    technician_name: str | None
+    max_per_slot: int | None
+    slots: dict[str, bool]  # time_slot -> still bookable for this request's technician
+
+
+class MapStop(BaseModel):
+    request_id: str
+    request_code: str
+    customer_name: str
+    address: str
+    status: RequestStatus
+    time_slot: TimeSlot
+    technician_id: str | None
+    technician_name: str | None
+    order: int | None
+    lat: float | None
+    lng: float | None
+
+
+class MapStops(BaseModel):
+    date: str
+    geocoding_enabled: bool
+    geocoding_message: str
+    stops: list[MapStop]

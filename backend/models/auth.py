@@ -28,6 +28,7 @@ class TechnicianAccount(BaseModel):
     user_id: str | None
     email: str | None
     active: bool = True
+    max_per_slot: int = 3
 
 
 class AccountCreate(BaseModel):
@@ -57,7 +58,11 @@ class DeactivateResult(BaseModel):
     released_visits: int
 
 
-AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed"]
+AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed"]
+
+
+class CapacityUpdate(BaseModel):
+    max_per_slot: int = Field(ge=1, le=10)
 
 
 class AccountEvent(BaseModel):

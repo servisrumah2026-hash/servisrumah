@@ -213,6 +213,7 @@ export interface Technician {
   phone: string;
   specialty: string;
   active: boolean;
+  max_per_slot: number;
 }
 
 export interface DashboardSummary {
@@ -327,7 +328,7 @@ export interface QuickComplete {
   signature_skip_reason: string;
 }
 
-export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed";
+export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed";
 
 export interface AccountEvent {
   id: string;
@@ -345,6 +346,7 @@ export const ACCOUNT_ACTION_LABELS: Record<AccountAction, string> = {
   deactivated: "Dinonaktifkan",
   activated: "Diaktifkan kembali",
   password_changed: "Kata sandi diganti",
+  capacity_changed: "Batas kunjungan diubah",
 };
 
 export const formatKm = (meters: number) => `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
@@ -378,7 +380,43 @@ export interface TechnicianAccount {
   user_id: string | null;
   email: string | null;
   active: boolean;
+  max_per_slot: number;
 }
+
+export interface CapacityUpdate {
+  max_per_slot: number;
+}
+
+export interface SlotAvailability {
+  date: string;
+  technician_name: string | null;
+  max_per_slot: number | null;
+  slots: Record<TimeSlot, boolean>;
+}
+
+export interface MapStop {
+  request_id: string;
+  request_code: string;
+  customer_name: string;
+  address: string;
+  status: RequestStatus;
+  time_slot: TimeSlot;
+  technician_id: string | null;
+  technician_name: string | null;
+  order: number | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface MapStops {
+  date: string;
+  geocoding_enabled: boolean;
+  geocoding_message: string;
+  stops: MapStop[];
+}
+
+export const proofPdfUrl = (requestId: string, download: boolean) =>
+  `/api/service-requests/${requestId}/proof.pdf${download ? "?download=true" : ""}`;
 
 export interface AccountCreate {
   name: string;
