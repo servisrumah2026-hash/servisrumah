@@ -34,6 +34,9 @@ from models.service import (
 from lib.dates import today_iso
 
 
+from lib.staff_access import photo_url
+from models.service import TechnicianProfile
+
 router = APIRouter(prefix="/services", tags=["services"])
 requests_router = APIRouter(prefix="/service-requests", tags=["service-requests"])
 shared_router = APIRouter(prefix="/shared-results", tags=["shared-results"])
@@ -154,6 +157,19 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
 @requests_router.get("/{request_id}", response_model=ServiceRequest)
 async def get_service_request(request_id: str) -> ServiceRequest:
     return public_view(await find_request_or_404(request_id))
+
+
+@requests_router.get("/{request_id}/technician", response_model=TechnicianProfile | None)
+async def get_request_technician(request_id: str) -> TechnicianProfile | None:
+    """Customer tracking: photo, name, specialty and rating of the assigned technician (None until assigned)."""
+    current = await find_request_or_404(request_id)
+    if not current.technician_id or current.status == "cancelled":
+        return None
+    technician = await db.technicians.find_one({"id": current.technician_id}) or {}
+    user = await db.users.find_one({"technician_id": current.technician_id, "role": "technician"}, {"photo_id": 1})
+    stars = [d["rating"]["stars"] async for d in db.service_requests.find({"technician_id": current.technician_id, "rating.stars": {"$exists": True}}, {"rating.stars": 1})]
+    return TechnicianProfile(name=technician.get("name") or current.technician_name or "Teknisi", specialty=technician.get("specialty", ""), photo_url=photo_url(user),
+                             avg_rating=round(sum(stars) / len(stars), 1) if stars else None, rating_count=len(stars))
 
 
 @requests_router.post("/{request_id}/rating", response_model=ServiceRequest)

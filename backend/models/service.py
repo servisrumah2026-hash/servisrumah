@@ -480,3 +480,12 @@ class LeaveResult(BaseModel):
     leave: TechnicianLeave
     moved: int  # visits handed to another technician automatically
     flagged: int  # visits returned to the queue as "Perlu teknisi baru"
+
+
+class TechnicianProfile(BaseModel):
+    """What a customer sees about the technician on their visit — never the phone number."""
+    name: str
+    specialty: str
+    photo_url: str | None
+    avg_rating: float | None
+    rating_count: int

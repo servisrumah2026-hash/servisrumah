@@ -1,3 +1,6 @@
+import math
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from lib.audit import log_account_event
@@ -7,6 +10,14 @@ from lib.staff_access import LEGACY_PATH, checked_photo_id, get_staff_access, ph
 from models.auth import ChangePassword, LoginGate, LoginRequest, PhotoUpdate, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+MAX_FAILURES = 5
+LOCK_DURATION = timedelta(minutes=10)
+FAILURE_WINDOW = timedelta(minutes=30)  # failures older than this are forgotten
+
+
+def failures_fresh(attempt: dict, now: datetime) -> bool:
+    last = attempt.get("last_failed_at")
+    return last is not None and now - last.replace(tzinfo=timezone.utc) < FAILURE_WINDOW
 
 
 def to_public(user: dict) -> UserPublic:
@@ -23,9 +34,23 @@ def to_public(user: dict) -> UserPublic:
 
 @router.post("/login", response_model=UserPublic)
 async def login(payload: LoginRequest, response: Response) -> UserPublic:
-    user = await db.users.find_one({"email": payload.email.strip().lower()})
+    email = payload.email.strip().lower()
+    now = datetime.now(timezone.utc)
+    attempt = await db.login_attempts.find_one({"email": email}) or {}
+    locked_until = attempt.get("locked_until")
+    if locked_until is not None and locked_until.replace(tzinfo=timezone.utc) > now:
+        minutes = max(1, math.ceil((locked_until.replace(tzinfo=timezone.utc) - now).total_seconds() / 60))
+        raise HTTPException(status_code=429, detail=f"Akun dikunci sementara karena terlalu banyak salah sandi. Coba lagi dalam {minutes} menit.")
+    user = await db.users.find_one({"email": email})
     if user is None or not verify_password(payload.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Email atau kata sandi salah")
+        failures = (attempt.get("failures", 0) if failures_fresh(attempt, now) else 0) + 1
+        if failures >= MAX_FAILURES:
+            await db.login_attempts.update_one({"email": email}, {"$set": {"failures": 0, "locked_until": now + LOCK_DURATION, "last_failed_at": now}}, upsert=True)
+            raise HTTPException(status_code=429, detail=f"Terlalu banyak salah sandi. Akun dikunci {int(LOCK_DURATION.total_seconds() // 60)} menit.")
+        await db.login_attempts.update_one({"email": email}, {"$set": {"failures": failures, "locked_until": None, "last_failed_at": now}}, upsert=True)
+        left = MAX_FAILURES - failures
+        raise HTTPException(status_code=401, detail=f"Email atau kata sandi salah. Sisa {left} percobaan sebelum dikunci {int(LOCK_DURATION.total_seconds() // 60)} menit.")
+    await db.login_attempts.delete_one({"email": email})
     if user.get("active", True) is False:
         raise HTTPException(status_code=403, detail="Akun ini sudah dinonaktifkan. Hubungi operator.")
     token = await create_session(user["id"])

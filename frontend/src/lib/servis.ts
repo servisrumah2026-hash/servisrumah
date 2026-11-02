@@ -1012,3 +1012,11 @@ export interface StaffAccessView extends StaffAccess {
 export interface LoginGate {
   allowed: boolean;
 }
+
+export interface TechnicianProfile {
+  name: string;
+  specialty: string;
+  photo_url: string | null;
+  avg_rating: number | null;
+  rating_count: number;
+}

@@ -8,6 +8,7 @@ import {
   Clock3,
   ImageIcon,
   Inbox,
+  LogOut,
   MapPin,
   NotebookPen,
   Phone,
@@ -30,6 +31,7 @@ import { AccountsPanel } from "@/components/AccountsPanel";
 import { AccountMenu } from "@/components/AccountMenu";
 import { StaffAccessCard } from "@/components/StaffAccessCard";
 import { staffLoginPath } from "@/lib/staffLogin";
+import { endSession } from "@/lib/session";
 import { AfterPhotosManager } from "@/components/AfterPhotosManager";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
@@ -434,6 +436,7 @@ export default function TechnicianDashboard() {
           </div>
           <div className="flex items-center gap-3">
             {me.data && <AccountMenu user={me.data} onChangePassword={() => setChangingPassword(true)} />}
+            {me.data && <Button type="button" variant="outline" size="lg" onClick={() => void endSession(staffLoginPath())} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid="header-logout-button"><LogOut className="size-4" /><span className="hidden sm:inline">Keluar</span></Button>}
           </div>
         </div>
       </header>

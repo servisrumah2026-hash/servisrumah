@@ -1,3 +1,4 @@
+import { AssignedTechnicianCard } from "@/components/AssignedTechnicianCard";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 
@@ -53,6 +54,7 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
               </div>
             )}
             <CustomerPaymentPanel key={`payment-${request.id}`} request={request} />
+            <AssignedTechnicianCard request={request} />
             <EtaCard request={request} />
             {!["completed", "cancelled", "awaiting_payment"].includes(request.status) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4" data-testid="request-detail-presence">
