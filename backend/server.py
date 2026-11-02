@@ -23,6 +23,9 @@ from routers.auth import router as auth_router
 from routers.notifications import router as notifications_router
 from routers.photos import router as photos_router
 from routers.services import requests_router, router as services_router, shared_router
+from routers.operator import router as operator_router
+from routers.payments import router as payments_router
+from routers.superadmin import router as superadmin_router
 from routers.routes import router as route_router
 from routers.technician import router as technician_router
 
@@ -64,6 +67,9 @@ api_router.include_router(auth_router)
 api_router.include_router(route_router)
 api_router.include_router(technician_router)
 api_router.include_router(accounts_router)
+api_router.include_router(operator_router)
+api_router.include_router(payments_router)
+api_router.include_router(superadmin_router)
 
 
 # Define Models

@@ -1,19 +1,23 @@
 import { useState, type FormEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronRight, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { LocationShare } from "@/components/LocationShare";
+import { PayButton } from "@/components/PaymentPanel";
 import { PhotoUploader } from "@/components/PhotoUploader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { apiErrorMessage, apiPost } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 import {
   ISSUE_OPTIONS,
   TIME_SLOT_LABELS,
   formatDate,
+  formatRupiah,
+  type PaymentConfig,
   type PhotoUpload,
   type ServiceCategory,
   type ServiceRequest,
@@ -21,7 +25,7 @@ import {
   type TimeSlot,
 } from "@/lib/servis";
 
-type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids"> & { time_slot: TimeSlot | "" };
+type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location"> & { time_slot: TimeSlot | "" };
 
 const INITIAL_FORM: BookingForm = {
   customer_name: "",
@@ -45,6 +49,9 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
   const [form, setForm] = useState<BookingForm>(INITIAL_FORM);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
   const [submittedRequest, setSubmittedRequest] = useState<ServiceRequest | null>(null);
+  const [location, setLocation] = useState<ServiceRequestCreate["customer_location"]>(null);
+  const config = useQuery({ queryKey: ["payment-config"], queryFn: () => apiGet<PaymentConfig>("/payments/config"), staleTime: 60000 });
+  const visitFee = config.data?.visit_fee ?? 0;
   const selectedCategory = categories.find((category) => category.id === form.category_id) ?? categories[0];
   const issues = ISSUE_OPTIONS[form.category_id] ?? ISSUE_OPTIONS.ac;
 
@@ -77,13 +84,14 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
     setForm(INITIAL_FORM);
     setPhotos([]);
     setStep(1);
+    setLocation(null);
     setSubmittedRequest(null);
   };
 
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.time_slot) return;
-    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id) });
+    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location });
   };
 
   if (submittedRequest) {
@@ -93,11 +101,12 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
           <div className="mb-5 flex size-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 className="size-8" /></div>
           <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700" data-testid="service-request-success-label">Permintaan diterima</p>
           <h2 className="font-heading text-2xl font-bold text-slate-950" data-testid="service-request-success-title">Kami segera menghubungi Anda</h2>
-          <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600" data-testid="service-request-success-message">Simpan kode ini. Setiap pembaruan dari teknisi akan muncul di ikon notifikasi.</p>
+          <p className="mt-3 max-w-sm text-sm leading-6 text-slate-600" data-testid="service-request-success-message">{submittedRequest.status === "awaiting_payment" ? "Selesaikan pembayaran biaya kunjungan agar pesanan masuk antrean teknisi." : "Simpan kode ini. Setiap pembaruan dari teknisi akan muncul di ikon notifikasi."}</p>
           <div className="my-6 rounded-xl bg-slate-50 px-6 py-4" data-testid="service-request-code-card">
             <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Kode permintaan</p>
             <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-[#0F52BA]" data-testid="service-request-code">{submittedRequest.request_code}</p>
           </div>
+          {submittedRequest.status === "awaiting_payment" && submittedRequest.payment && <div className="mb-4"><PayButton requestId={submittedRequest.id} kind="visit" amount={submittedRequest.payment.visit_fee} testId="service-request-pay-button" className="h-11 bg-[#059669] px-5 hover:bg-[#047857]" /></div>}
           <div className="flex flex-wrap justify-center gap-3">
             <Button type="button" onClick={() => onViewRequest(submittedRequest.id)} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="service-request-view-button">Lihat progres</Button>
             <Button type="button" variant="outline" onClick={startNewRequest} data-testid="service-request-new-button">Buat permintaan baru <ArrowRight className="size-4" /></Button>
@@ -141,6 +150,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-name">Nama lengkap<Input id="customer-name" value={form.customer_name} onChange={(event) => updateField("customer_name", event.target.value)} placeholder="Contoh: Dimas Pratama" className="mt-2 h-11" data-testid="service-customer-name-input" /></label>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-phone">Nomor WhatsApp / telepon<Input id="customer-phone" type="tel" value={form.phone} onChange={(event) => updateField("phone", event.target.value)} placeholder="08xx xxxx xxxx" className="mt-2 h-11" data-testid="service-customer-phone-input" /></label>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-address">Alamat lengkap & patokan<Textarea id="customer-address" value={form.address} onChange={(event) => updateField("address", event.target.value)} placeholder="Jalan, nomor rumah, kecamatan, dan patokan" className="mt-2 min-h-24" data-testid="service-address-input" /></label>
+              <LocationShare value={location} onChange={setLocation} />
             </div>
           )}
           {step === 3 && (
@@ -162,19 +172,20 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
                   ["pelanggan", "Pelanggan", `${form.customer_name} · ${form.phone}`],
                   ["kunjungan", "Kunjungan", form.preferred_date && form.time_slot ? `${formatDate(form.preferred_date)} · ${TIME_SLOT_LABELS[form.time_slot]}` : "-"],
                   ["alamat", "Alamat", form.address],
+                  ["lokasi", "Lokasi peta", location ? "Titik GPS dibagikan" : "Tidak dibagikan"],
                   ["foto", "Foto", photos.length > 0 ? `${photos.length} foto terlampir` : "Tanpa foto"],
                 ].map(([key, label, value]) => <div className="flex gap-4 px-4 py-3 text-sm" key={key}><span className="w-24 shrink-0 text-slate-500" data-testid={`summary-label-${key}`}>{label}</span><span className="font-semibold text-slate-800" data-testid={`summary-value-${key}`}>{value}</span></div>)}
               </div>
               {photos.length > 0 && (
                 <div className="flex gap-2" data-testid="summary-photo-strip">{photos.map((photo, index) => <img key={photo.id} src={photo.url} alt={`Foto ${index + 1}`} className="size-14 rounded-lg border border-slate-200 object-cover" data-testid={`summary-photo-${index}`} />)}</div>
               )}
-              <div className="flex gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900" data-testid="service-request-trust-note"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#0F52BA]" /><p>Gratis biaya survei awal. Estimasi harga dikonfirmasi teknisi setelah melihat kondisi alat.</p></div>
+              <div className="flex gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900" data-testid="service-request-trust-note"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#0F52BA]" /><p>{visitFee > 0 ? <>Biaya kunjungan <b>{formatRupiah(visitFee)}</b> dibayar online setelah pesanan dikirim. Jika Anda melanjutkan perbaikan, biaya ini <b>dipotong dari total tagihan</b>. Jika tidak, biaya ini menjadi pengganti transport teknisi.</> : "Gratis biaya survei awal. Estimasi harga dikonfirmasi teknisi setelah melihat kondisi alat."}</p></div>
             </div>
           )}
           <div className="mt-7 flex items-center justify-between gap-3 border-t border-slate-100 pt-5">
             {step > 1 ? <Button type="button" variant="ghost" onClick={() => setStep((current) => current - 1)} data-testid="service-request-back-button">Kembali</Button> : <span />}
             {/* Distinct keys: reusing one DOM button would flip it to type=submit mid-click and auto-submit step 3. */}
-            {step < 4 ? <Button key="wizard-next" type="button" onClick={continueStep} className="bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="service-request-next-button">Lanjut <ChevronRight className="size-4" /></Button> : <Button key="wizard-submit" type="submit" disabled={createRequest.isPending} className="bg-[#059669] px-5 hover:bg-[#047857]" data-testid="service-request-submit-button">{createRequest.isPending ? "Mengirim..." : "Kirim permintaan"}<ArrowRight className="size-4" /></Button>}
+            {step < 4 ? <Button key="wizard-next" type="button" onClick={continueStep} className="bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="service-request-next-button">Lanjut <ChevronRight className="size-4" /></Button> : <Button key="wizard-submit" type="submit" disabled={createRequest.isPending} className="bg-[#059669] px-5 hover:bg-[#047857]" data-testid="service-request-submit-button">{createRequest.isPending ? "Mengirim..." : visitFee > 0 ? "Kirim & lanjut bayar" : "Kirim permintaan"}<ArrowRight className="size-4" /></Button>}
           </div>
         </form>
       </CardContent>

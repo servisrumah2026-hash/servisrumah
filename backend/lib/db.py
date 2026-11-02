@@ -27,6 +27,9 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("technician_id", ASCENDING), ("created_at", DESCENDING)], name="technician_created"),
         IndexModel([("parent_request_id", ASCENDING)], name="parent_request", sparse=True),
         IndexModel([("rating.stars", ASCENDING)], name="rating_stars", sparse=True),
+        IndexModel([("payment.visit.external_id", ASCENDING)], name="visit_external_id", sparse=True),
+        IndexModel([("payment.balance.external_id", ASCENDING)], name="balance_external_id", sparse=True),
+        IndexModel([("payment.visit.created_at", DESCENDING)], name="visit_created", sparse=True),
         IndexModel(
             [("share_token", ASCENDING)],
             name="share_token",

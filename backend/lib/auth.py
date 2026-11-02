@@ -11,6 +11,8 @@ from fastapi import Depends, HTTPException, Request
 from lib.db import db
 
 SESSION_COOKIE = "sr_session"
+ADMIN_ROLES = {"operator", "superadmin"}  # super admin = business owner: every operator power plus finance & operators
+SUPERADMIN_LOGIN = ("pemilik@servisrumah.id", "Pemilik123!", "Pemilik ServisRumah")
 SESSION_TTL = timedelta(days=7)
 
 # Demo field accounts, created once (never overwritten, so an operator reset sticks).
@@ -59,7 +61,7 @@ async def get_current_user(request: Request) -> dict:
     if expires_at < datetime.now(timezone.utc):
         await db.sessions.delete_one({"token": token})
         raise HTTPException(status_code=401, detail="Sesi telah berakhir")
-    user = await db.users.find_one({"id": session["user_id"], "role": {"$in": ["operator", "technician"]}})
+    user = await db.users.find_one({"id": session["user_id"], "role": {"$in": ["superadmin", "operator", "technician"]}})
     if user is None:
         raise HTTPException(status_code=401, detail="Akun tidak ditemukan")
     if user.get("active", True) is False:
@@ -69,14 +71,20 @@ async def get_current_user(request: Request) -> dict:
 
 
 async def require_operator(user: dict = Depends(get_current_user)) -> dict:
-    if user["role"] != "operator":
+    if user["role"] not in ADMIN_ROLES:
         raise HTTPException(status_code=403, detail="Hanya operator yang dapat melakukan tindakan ini")
+    return user
+
+
+async def require_superadmin(user: dict = Depends(get_current_user)) -> dict:
+    if user["role"] != "superadmin":
+        raise HTTPException(status_code=403, detail="Hanya super admin yang dapat melakukan tindakan ini")
     return user
 
 
 def scope_filter(user: dict) -> dict:
     """Mongo filter limiting a technician to their own visits; operators see everything."""
-    return {} if user["role"] == "operator" else {"technician_id": user.get("technician_id") or "__none__"}
+    return {} if user["role"] in ADMIN_ROLES else {"technician_id": user.get("technician_id") or "__none__"}
 
 
 async def ensure_seed_data() -> None:
@@ -99,6 +107,13 @@ async def ensure_seed_data() -> None:
         if not verify_password(password, existing["password_hash"]):
             fields["password_hash"] = hash_password(password)
         await db.users.update_one({"email": email}, {"$set": fields})
+
+    owner_email, owner_password, owner_name = SUPERADMIN_LOGIN
+    if await db.users.find_one({"email": owner_email}) is None:
+        await db.users.insert_one(
+            {"id": str(uuid.uuid4()), "email": owner_email, "name": owner_name, "role": "superadmin",
+             "password_hash": hash_password(owner_password), "active": True}
+        )
 
     for technician in SEED_TECHNICIANS:
         await db.technicians.update_one({"id": technician["id"]}, {"$set": technician}, upsert=True)

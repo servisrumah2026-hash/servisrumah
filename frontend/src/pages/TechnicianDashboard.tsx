@@ -13,6 +13,8 @@ import {
   NotebookPen,
   Phone,
   KeyRound,
+  Landmark,
+  ShieldCheck,
   MapPinned,
   RefreshCw,
   Route,
@@ -32,7 +34,11 @@ import { ComplaintFollowUpCard } from "@/components/ComplaintFollowUpCard";
 import { DailyRecap } from "@/components/DailyRecap";
 import { DailyRoute } from "@/components/DailyRoute";
 import { LiveMap } from "@/components/LiveMap";
+import { MonthlyReportCard } from "@/components/OperatorSettings";
 import { ProofButtons } from "@/components/ProofButtons";
+import { SlotWarning } from "@/components/SlotWarning";
+import { RouteToCustomerButton, StaffPaymentCard } from "@/components/StaffPaymentCard";
+import { FinancePanel, OperatorsPanel } from "@/components/SuperAdminPanels";
 import { WarrantyClaimAdmin } from "@/components/WarrantyClaimAdmin";
 import { LocationSharer } from "@/components/LocationSharer";
 import { EMPTY_SIGNATURE, SignaturePad, resolveSignature, signatureReady, type SignatureValue } from "@/components/SignaturePad";
@@ -53,6 +59,7 @@ import {
   TIME_SLOT_LABELS,
   formatDate,
   formatDateTime,
+  isAdminRole,
   photoUrl,
   type DashboardSummary,
   type RequestStatus,
@@ -66,6 +73,7 @@ type QueueFilter = "all" | RequestStatus;
 
 const FILTERS: { value: QueueFilter; label: string }[] = [
   { value: "all", label: "Semua" },
+  { value: "awaiting_payment", label: "Menunggu bayar" },
   { value: "pending", label: "Baru" },
   { value: "accepted", label: "Dikonfirmasi" },
   { value: "assigned", label: "Ditugaskan" },
@@ -113,6 +121,8 @@ function SummaryCard({ label, value, icon: Icon, tone, testId }: { label: string
 
 function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId: string; technicians: Technician[]; isOperator: boolean }) {
   const invalidate = useInvalidateQueue();
+  const queryClient = useQueryClient();
+  const queryClientSet = (updated: ServiceRequest) => queryClient.setQueryData(["technician-request", requestId], updated);
   const detail = useQuery({
     queryKey: ["technician-request", requestId],
     queryFn: () => apiGet<ServiceRequest>(`/technician/requests/${requestId}`),
@@ -209,6 +219,9 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
           )}
         </div>
 
+        {!closed && <div className="flex flex-wrap items-center gap-2" data-testid="technician-detail-route"><RouteToCustomerButton request={request} testId="technician-route-to-customer-button" />{request.customer_location ? <span className="text-xs text-slate-500">Pelanggan membagikan lokasi GPS (±{request.customer_location.accuracy ?? "?"} m)</span> : <span className="text-xs text-slate-500">Lokasi GPS tidak dibagikan — rute memakai alamat.</span>}</div>}
+        <StaffPaymentCard key={`pay-${request.id}-${request.payment?.estimate?.sent_at ?? "none"}`} request={request} onUpdated={(updated) => { invalidate(); queryClientSet(updated); }} />
+
         {request.work_note && (
           <div className="rounded-xl border border-slate-200 p-4" data-testid="technician-detail-work-note">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Catatan pengerjaan</p>
@@ -253,6 +266,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
                   </select>
                   <Button type="button" onClick={() => assign.mutate(assignee)} disabled={!assignee || busy} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-assign-button">Tetapkan</Button>
                 </div>
+                {assignee && assignee !== request.technician_id && <div className="mt-2"><SlotWarning technicianId={assignee} date={request.preferred_date} slot={request.time_slot} excludeId={request.id} testId="technician-assign-slot-warning" /></div>}
               </div>
               ) : (
                 <p className="text-xs text-slate-500" data-testid="technician-field-hint">Penugasan dan jadwal diatur operator. Anda dapat memperbarui progres pekerjaan dan foto hasil.</p>
@@ -296,7 +310,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
 export default function TechnicianDashboard() {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "map" | "accounts" | null>(null);
+  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "map" | "accounts" | "finance" | "operators" | null>(null);
   const [changingPassword, setChangingPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
@@ -308,7 +322,8 @@ export default function TechnicianDashboard() {
   const me = useQuery({ queryKey: ["auth", "me"], queryFn: () => apiGet<TechnicianUser>("/auth/me"), retry: false });
   const authed = Boolean(me.data) && !me.isError;
   const unauthorized = me.error instanceof ApiError && me.error.status === 401;
-  const isOperator = me.data?.role === "operator";
+  const isOperator = isAdminRole(me.data?.role);
+  const isSuperAdmin = me.data?.role === "superadmin";
   // Field technicians land on today's route sheet; operators on the queue.
   const view = viewChoice ?? (me.data && !isOperator ? "route" : "queue");
   const mustChangePassword = Boolean(me.data?.must_change_password);
@@ -351,7 +366,7 @@ export default function TechnicianDashboard() {
               <span className="flex size-9 items-center justify-center rounded-xl bg-[#0F52BA] text-white"><Wrench className="size-5" /></span>
               <span className="hidden font-heading text-lg font-bold sm:inline">Servis<span className="text-[#0F52BA]">Rumah</span></span>
             </Link>
-            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">{me.data ? (isOperator ? "Operator" : "Teknisi") : "Panel teknisi"}</span>
+            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">{me.data ? (isSuperAdmin ? "Super admin" : isOperator ? "Operator" : "Teknisi") : "Panel teknisi"}</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-sm font-semibold text-slate-600 sm:inline" data-testid="technician-user-name">{me.data?.name ?? ""}</span>
@@ -365,7 +380,7 @@ export default function TechnicianDashboard() {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">{isOperator || !me.data ? "Operasional hari ini" : `Halo, ${me.data.name}`}</p>
-            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "map" ? "Peta teknisi" : view === "accounts" ? "Akun teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "finance" ? "Keuangan" : view === "operators" ? "Akun operator" : view === "map" ? "Peta teknisi" : view === "accounts" ? "Akun teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
           </div>
           <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
         </div>
@@ -378,7 +393,7 @@ export default function TechnicianDashboard() {
         </div>
 
         <div className="mt-6 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
-          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["map", "Peta", MapPinned], ["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
+          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["map", "Peta", MapPinned], ["accounts", "Akun", UsersRound]] as const : []), ...(isSuperAdmin ? [["finance", "Keuangan", Landmark], ["operators", "Operator", ShieldCheck]] as const : [])] as const).map(([value, label, Icon]) => (
             <button key={value} type="button" onClick={() => setView(value)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-[background-color,color] duration-150 sm:px-4", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
               <Icon className="size-4" />{label}
             </button>
@@ -387,7 +402,11 @@ export default function TechnicianDashboard() {
 
         {me.data && !isOperator && <LocationSharer />}
         {view === "route" ? (
-          <div className="mt-5 space-y-5">{isOperator && <DailyRecap />}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+          <div className="mt-5 space-y-5">{isOperator && <><DailyRecap /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
+        ) : view === "finance" && isSuperAdmin ? (
+          <div className="mt-5"><FinancePanel /></div>
+        ) : view === "operators" && isSuperAdmin ? (
+          <div className="mt-5"><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (

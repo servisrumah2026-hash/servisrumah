@@ -15,7 +15,8 @@ import {
   TIME_SLOT_LABELS,
   formatKm,
   mapsDirectionsUrl,
-  mapsSearchUrl,
+  mapsRouteToUrl,
+  visitPlace,
   type PhotoUpload,
   type QuickComplete,
   type RouteDay,
@@ -177,7 +178,7 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
             {optimize.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}Urutkan otomatis
           </Button>
           {stops.length > 0 && (
-            <a href={mapsDirectionsUrl(stops.map((stop) => stop.address))} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition-[background-color,border-color] duration-150 hover:border-blue-200 hover:bg-blue-50" data-testid="daily-route-open-maps-link">
+            <a href={mapsDirectionsUrl(stops.map((stop) => visitPlace(stop)))} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition-[background-color,border-color] duration-150 hover:border-blue-200 hover:bg-blue-50" data-testid="daily-route-open-maps-link">
               <Navigation className="size-4 text-[#0F52BA]" />Buka rute di Google Maps
             </a>
           )}
@@ -225,7 +226,7 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
                 )}
                 <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-700" data-testid={`daily-route-address-${stop.id}`}><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{stop.address}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <a href={mapsSearchUrl(stop.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-[#0F52BA] transition-colors hover:bg-blue-100" data-testid={`daily-route-map-link-${stop.id}`}><ExternalLink className="size-3.5" />Peta</a>
+                  <a href={mapsRouteToUrl(visitPlace(stop))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-[#0F52BA] transition-colors hover:bg-blue-100" data-testid={`daily-route-map-link-${stop.id}`}><ExternalLink className="size-3.5" />{stop.customer_location ? "Rute (GPS)" : "Rute"}</a>
                   <a href={`tel:${stop.phone}`} className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-200" data-testid={`daily-route-call-link-${stop.id}`}><Phone className="size-3.5" />{stop.phone}</a>
                   {departable && (
                     <button type="button" onClick={() => depart.mutate(stop.id)} disabled={busyId !== null} className="inline-flex items-center gap-1.5 rounded-md bg-[#0F52BA] px-2.5 py-1.5 text-xs font-bold text-white transition-[background-color,transform] duration-150 hover:bg-[#0B3C88] active:scale-95 disabled:opacity-60" data-testid={`daily-route-depart-${stop.id}`}>

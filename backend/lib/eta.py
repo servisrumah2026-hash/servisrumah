@@ -13,14 +13,14 @@ ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 RECOMPUTE_AFTER = timedelta(seconds=60)  # keep Google calls to ~1/min per moving technician
 
 
-async def drive_estimate(lat: float, lng: float, address: str) -> tuple[int, int] | None:
+async def drive_estimate(lat: float, lng: float, address: str, point=None) -> tuple[int, int] | None:
     """(duration_seconds, distance_meters), or None if no key / Google refuses / no route."""
     key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
     if not key:
         return None
     body = {
         "origin": {"location": {"latLng": {"latitude": lat, "longitude": lng}}},
-        "destination": {"address": address},
+        "destination": {"location": {"latLng": {"latitude": point.lat, "longitude": point.lng}}} if point else {"address": address},
         "travelMode": "DRIVE",
         "routingPreference": "TRAFFIC_AWARE",
         "languageCode": "id",

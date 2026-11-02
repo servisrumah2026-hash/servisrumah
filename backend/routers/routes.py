@@ -1,5 +1,7 @@
 """Daily route sheet per technician: manual stop order, optional Google Maps optimisation."""
 
+from lib.auth import ADMIN_ROLES
+
 import logging
 import os
 
@@ -38,7 +40,7 @@ def maps_key() -> str:
 
 async def resolve_technician(user: dict, technician_id: str | None) -> dict:
     """Technicians always get their own sheet; operators must name one."""
-    target = user.get("technician_id") if user["role"] != "operator" else technician_id
+    target = user.get("technician_id") if user["role"] not in ADMIN_ROLES else technician_id
     if not target:
         raise HTTPException(status_code=400, detail="Pilih teknisi terlebih dahulu")
     technician = await db.technicians.find_one({"id": target})
@@ -81,6 +83,13 @@ async def save_order(technician_id: str, day: str, ids: list[str], **extra) -> N
     )
 
 
+
+def waypoint(stop) -> dict:
+    """Prefer the customer's shared GPS pin over the typed address."""
+    if stop.customer_location:
+        return {"location": {"latLng": {"latitude": stop.customer_location.lat, "longitude": stop.customer_location.lng}}}
+    return {"address": stop.address}
+
 @router.get("", response_model=RouteDay)
 async def get_route(
     date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
@@ -116,11 +125,11 @@ async def optimize_route(payload: RouteOptimize, user: dict = Depends(get_curren
         raise HTTPException(status_code=400, detail="Terlalu banyak kunjungan untuk diurutkan otomatis")
 
     # Round trip from the first stop: every other stop is free to move.
-    origin = {"address": stops[0].address}
+    origin = waypoint(stops[0])
     body = {
         "origin": origin,
         "destination": origin,
-        "intermediates": [{"address": stop.address, "via": False} for stop in stops[1:]],
+        "intermediates": [{**waypoint(stop), "via": False} for stop in stops[1:]],
         "travelMode": "DRIVE",
         "routingPreference": "TRAFFIC_AWARE",
         "optimizeWaypointOrder": True,

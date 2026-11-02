@@ -4,6 +4,7 @@ import { Check, Copy, KeyRound, Loader2, Mail, Phone, UserCheck, UserPlus, UserX
 import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
+import { BusinessProfileCard } from "@/components/OperatorSettings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -157,6 +158,7 @@ export function AccountsPanel() {
       </div>
 
       <AccountHistory accounts={list} />
+      <BusinessProfileCard />
 
       <Dialog open={creating} onOpenChange={(open) => { if (!open) setCreating(false); }}>
         <DialogContent className="sm:max-w-md" data-testid="accounts-create-dialog">

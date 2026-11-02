@@ -4,13 +4,16 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from models.payment import PaymentInfo
+
 
 TimeSlot = Literal["pagi", "siang", "sore"]
 RequestStatus = Literal[
-    "pending", "accepted", "assigned", "on_the_way", "in_progress", "completed", "cancelled"
+    "awaiting_payment", "pending", "accepted", "assigned", "on_the_way", "in_progress", "completed", "cancelled"
 ]
 
 STATUS_LABELS: dict[str, str] = {
+    "awaiting_payment": "Menunggu pembayaran",
     "pending": "Menunggu konfirmasi",
     "accepted": "Dikonfirmasi",
     "assigned": "Teknisi ditugaskan",
@@ -43,6 +46,13 @@ class StatusEvent(BaseModel):
     at: datetime = Field(default_factory=utcnow)
 
 
+class GeoPoint(BaseModel):
+    """Customer's shared GPS position (browser geolocation) — used for the technician's route."""
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    accuracy: float | None = Field(default=None, ge=0)
+
+
 class ServiceRequestCreate(BaseModel):
     customer_name: str = Field(min_length=2, max_length=100)
     phone: str = Field(min_length=8, max_length=25)
@@ -53,6 +63,7 @@ class ServiceRequestCreate(BaseModel):
     time_slot: TimeSlot
     notes: str = Field(default="", max_length=1000)
     photo_ids: list[str] = Field(default_factory=list, max_length=6)
+    customer_location: GeoPoint | None = None
 
 
 class ServiceRating(BaseModel):
@@ -153,6 +164,7 @@ class ServiceRequest(ServiceRequestCreate):
     presence_confirmed_at: datetime | None = None
     work_note: str = ""
     live_eta: LiveEta | None = None
+    payment: PaymentInfo | None = None  # None for free visits (return visits, warranty claims) and legacy orders
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

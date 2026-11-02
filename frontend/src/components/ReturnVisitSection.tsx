@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { SlotWarning } from "@/components/SlotWarning";
 import { Button } from "@/components/ui/button";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import { TIME_SLOT_LABELS, formatDate, type ReturnVisitCreate, type ServiceRequest, type Technician, type TimeSlot } from "@/lib/servis";
@@ -65,6 +66,7 @@ export function ReturnVisitSection({ request, technicians }: { request: ServiceR
       <label className="block text-xs font-semibold text-slate-600">Catatan untuk teknisi (opsional)
         <input value={note} onChange={(event) => setNote(event.target.value.slice(0, 500))} placeholder="Cek ulang lampu & sensor pintu" className={fieldClass} data-testid="return-visit-note-input" />
       </label>
+      <SlotWarning technicianId={techId || null} date={date} slot={slot} testId="return-visit-slot-warning" />
       <div className="flex gap-2">
         <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1" data-testid="return-visit-cancel-button">Batal</Button>
         <Button type="button" onClick={() => book.mutate({ preferred_date: date, time_slot: slot, technician_id: techId || null, note })} disabled={book.isPending} className="flex-1 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="return-visit-submit-button">

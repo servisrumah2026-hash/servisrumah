@@ -11,6 +11,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from lib.business import get_business
 from lib.db import db
 from models.service import TIME_SLOT_LABELS, ServiceRequest
 
@@ -61,7 +62,7 @@ async def _photo_row(ids: list[str], label: str, styles) -> list:
 async def build_proof_pdf(request: ServiceRequest) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
-                            title=f"Bukti Servis {request.request_code}", author="ServisRumah")
+                            title=f"Bukti Servis {request.request_code}")
     base = getSampleStyleSheet()
     styles = {
         "brand": ParagraphStyle("brand", parent=base["Title"], alignment=0, fontSize=20, textColor=BLUE, spaceAfter=2),
@@ -71,11 +72,21 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
     }
     completed_at = next((event.at for event in reversed(request.status_history) if event.status == "completed"), request.updated_at)
 
-    story: list = [
-        Paragraph("ServisRumah", styles["brand"]),
-        Paragraph(f"Bukti Servis &nbsp;·&nbsp; <b>{request.request_code}</b>", styles["body"]),
-        Spacer(1, 4 * mm),
-    ]
+    business = await get_business()
+    contact = Paragraph(
+        f"<font size=16 color='#0F52BA'><b>{_esc(business.name)}</b></font><br/>{_esc(business.address)}<br/>Telp. {_esc(business.phone)}",
+        ParagraphStyle("contact", parent=styles["small"], leading=13),
+    )
+    logo = await _image(business.logo_photo_id, 22 * mm, 22 * mm) if business.logo_photo_id else None
+    title = Paragraph(f"<b>BUKTI SERVIS</b><br/><font size=11>{request.request_code}</font>", ParagraphStyle("doc", parent=styles["body"], alignment=2, fontSize=13, leading=17))
+    header = Table([[logo, contact, title] if logo else [contact, title]], colWidths=[26 * mm, None, 50 * mm] if logo else [None, 55 * mm], hAlign="LEFT")
+    header.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (0, 0), 0),
+        ("LINEBELOW", (0, 0), (-1, 0), 1.2, BLUE),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    story: list = [header, Spacer(1, 5 * mm)]
     facts = [
         ["Pelanggan", request.customer_name],
         ["Telepon", request.phone],
@@ -97,6 +108,19 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
         ("TOPPADDING", (0, 0), (-1, -1), 5),
     ]))
     story.append(table)
+
+    payment = request.payment
+    if payment and payment.estimate and payment.estimate.decision == "approved":
+        def idr(value: int) -> str:
+            return "Rp " + f"{value:,}".replace(",", ".")
+        story.append(Paragraph("Rincian biaya", styles["h2"]))
+        rows = [[_esc(item.name), idr(item.amount)] for item in payment.estimate.items]
+        rows += [["<b>Total</b>", idr(payment.estimate.total)], ["Dipotong biaya kunjungan (sudah dibayar)", "- " + idr(payment.visit_fee)],
+                 ["Sisa tagihan", idr(payment.balance_due or 0) + (" · LUNAS" if not payment.balance_due or (payment.balance and payment.balance.status == "paid") else " · belum dibayar")]]
+        cost = Table([[Paragraph(a, styles["body"]), b] for a, b in rows], colWidths=[None, 45 * mm], hAlign="LEFT")
+        cost.setStyle(TableStyle([("ALIGN", (1, 0), (1, -1), "RIGHT"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
+                                  ("FONTSIZE", (0, 0), (-1, -1), 10), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        story.append(cost)
 
     story.append(Paragraph("Catatan pengerjaan", styles["h2"]))
     story.append(Paragraph(_esc(request.work_note) if request.work_note else "-", styles["body"]))
@@ -126,6 +150,7 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
         story.append(Paragraph(f"Tanpa tanda tangan: {reason}", styles["small"]))
 
     story.append(Spacer(1, 8 * mm))
-    story.append(Paragraph("Dokumen ini dibuat otomatis oleh ServisRumah sebagai bukti penyelesaian servis.", styles["small"]))
+    story.append(Paragraph(f"Dokumen ini dibuat otomatis oleh {_esc(business.name)} sebagai bukti penyelesaian servis.", styles["small"]))
+    doc.author = business.name
     doc.build(story)
     return buffer.getvalue()

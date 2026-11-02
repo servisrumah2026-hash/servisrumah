@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { SlotWarning } from "@/components/SlotWarning";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiErrorMessage, apiPost } from "@/lib/api";
@@ -51,6 +52,7 @@ export function RescheduleDialog({ request, technicians, onClose }: { request: S
               {technicians.filter((technician) => technician.active || technician.id === request.technician_id).map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
             </select>
           </label>
+          <SlotWarning technicianId={techId || null} date={date} slot={slot} excludeId={request.id} testId="reschedule-slot-warning" />
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} data-testid="reschedule-cancel-button">Batal</Button>

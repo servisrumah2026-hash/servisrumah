@@ -58,3 +58,28 @@ Dua peran: `operator` (akses penuh) dan `technician` (teknisi lapangan, terikat 
 
 ## Integrations
 Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Urutkan otomatis'. Tautan Google Maps biasa tidak butuh kunci. Notifikasi hanya in-app (tanpa WhatsApp/SMS/email).
+
+
+## Pembayaran (biaya kunjungan + pelunasan) — Xendit / MODE SIMULASI
+- Aturan: pelanggan membayar **biaya kunjungan pertama** (satu tarif, default Rp 50.000, diatur super admin; 0 = nonaktif) online saat memesan. Pesanan berstatus `awaiting_payment` dan TIDAK masuk antrean/kalender sampai dibayar; setelah lunas → `pending` + notifikasi "Pembayaran diterima".
+- Teknisi/operator mengirim **rincian biaya** (baris item + catatan) saat status assigned/on_the_way/in_progress (`POST /api/technician/requests/{id}/estimate`, bisa direvisi selama belum diputuskan). Pelanggan menyetujui/menolak di dialog pesanan (`POST /api/service-requests/{id}/estimate/decision`).
+  - Setuju → `fee_outcome=credited`, `balance_due = total − biaya kunjungan` (min 0); pelanggan bayar sisa via tombol "Bayar sisa tagihan".
+  - Tolak → `fee_outcome=forfeited` (hangus sebagai pengganti transport), pesanan `cancelled`.
+- Servis berbayar tidak bisa ditandai `completed` sebelum rincian biaya disetujui. Kunjungan ulang/klaim garansi gratis: `payment=null`.
+- Checkout: `POST /api/service-requests/{id}/payments/{visit|balance}/checkout` → `invoice_url`. Halaman kembali `/pembayaran?request_id&kind` polling `.../refresh` (server menanyakan status ke Xendit; redirect tidak dipercaya). Webhook Xendit: `POST /api/payments/xendit/webhook` (verifikasi header `x-callback-token` vs `XENDIT_CALLBACK_TOKEN`, cek jumlah, idempoten).
+- Tanpa `XENDIT_SECRET_KEY` → **MODE SIMULASI (MOCK)**: invoice_url = `/bayar-simulasi/{id}/{kind}`, tombol bayar memanggil `POST /api/payments/simulate/...` (ditolak 403 bila Xendit aktif). Memasang kunci otomatis beralih ke Xendit nyata.
+- Model: `ServiceRequest.payment: PaymentInfo {visit_fee, visit, estimate, balance_due, balance, fee_outcome, attempts}` (backend/models/payment.py ↔ frontend/src/lib/servis.ts).
+- PDF bukti servis menampilkan rincian biaya, potongan kunjungan, dan status pelunasan.
+
+## Peran super admin
+- Role `superadmin` (pemilik): semua kemampuan operator + tab **Keuangan** (atur biaya kunjungan, ringkasan bulanan: diterima, dipotong, hangus, menunggu keputusan, sisa belum dibayar, daftar transaksi) + tab **Operator** (buat akun operator, reset sandi sementara, aktif/nonaktif). Endpoint `/api/superadmin/*` (403 untuk operator).
+
+## Lokasi pelanggan (Bagikan lokasi)
+- Di langkah alamat formulir pesan, tombol "Bagikan lokasi" memakai geolocation browser → titik tampil di embed Google Maps → disimpan sebagai `customer_location {lat,lng,accuracy}`.
+- Teknisi: tombol "Rute ke pelanggan" (Google Maps navigasi dari posisi teknisi ke titik GPS; fallback alamat). Rute harian, ETA, urutan otomatis, dan peta operator memakai titik GPS bila ada.
+
+## Profil usaha, peringatan slot, laporan bulanan
+- Operator (tab Akun) mengatur nama/alamat/telepon/logo usaha (`/api/operator/business`) → tampil di kepala setiap PDF bukti servis.
+- Notifikasi "Servis selesai" pelanggan menampilkan tautan unduh PDF bukti.
+- Saat menugaskan/menjadwal ulang teknisi ke slot yang penuh, operator melihat peringatan (`/api/operator/slot-load`), penugasan tetap diizinkan.
+- Tab Rute: unduh laporan bulanan .xlsx (`/api/operator/reports/monthly.xlsx?month=YYYY-MM`): kunjungan selesai, penilaian, klaim garansi, ringkasan teknisi.

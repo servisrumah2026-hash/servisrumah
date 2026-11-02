@@ -2,6 +2,7 @@
 
 export type TimeSlot = "pagi" | "siang" | "sore";
 export type RequestStatus =
+  | "awaiting_payment"
   | "pending"
   | "accepted"
   | "assigned"
@@ -35,7 +36,145 @@ export interface ServiceRequestCreate {
   time_slot: TimeSlot;
   notes: string;
   photo_ids: string[];
+  customer_location: GeoPoint | null;
 }
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+  accuracy: number | null;
+}
+
+// ---- Payments (mirrors backend/models/payment.py) ----
+export type PaymentKind = "visit" | "balance";
+export type InvoiceStatus = "pending" | "paid" | "expired";
+export type PaymentMode = "xendit" | "simulasi";
+export type FeeOutcome = "held" | "credited" | "forfeited";
+
+export interface PaymentInvoice {
+  kind: PaymentKind;
+  external_id: string;
+  invoice_id: string | null;
+  invoice_url: string;
+  amount: number;
+  status: InvoiceStatus;
+  mode: PaymentMode;
+  method: string;
+  created_at: string;
+  expires_at: string | null;
+  paid_at: string | null;
+}
+
+export interface EstimateItem {
+  name: string;
+  amount: number;
+}
+
+export interface Estimate {
+  items: EstimateItem[];
+  total: number;
+  note: string;
+  sent_by_name: string;
+  sent_at: string;
+  decision: "pending" | "approved" | "declined";
+  decided_at: string | null;
+  decline_reason: string;
+}
+
+export interface EstimateCreate {
+  items: EstimateItem[];
+  note: string;
+}
+
+export interface EstimateDecision {
+  approve: boolean;
+  reason: string;
+}
+
+export interface PaymentInfo {
+  visit_fee: number;
+  visit: PaymentInvoice | null;
+  estimate: Estimate | null;
+  balance_due: number | null;
+  balance: PaymentInvoice | null;
+  fee_outcome: FeeOutcome | null;
+  attempts: number;
+}
+
+export interface PaymentConfig {
+  visit_fee: number;
+  mode: PaymentMode;
+}
+
+export interface PaymentSettings {
+  visit_fee: number;
+}
+
+export interface PaymentCheckout {
+  invoice_url: string;
+  amount: number;
+  status: InvoiceStatus;
+  mode: PaymentMode;
+}
+
+export interface SimulatedPayment {
+  method: string;
+}
+
+export interface FinanceTransaction {
+  request_id: string;
+  request_code: string;
+  customer_name: string;
+  kind: PaymentKind;
+  amount: number;
+  status: InvoiceStatus;
+  mode: PaymentMode;
+  method: string;
+  fee_outcome: FeeOutcome | null;
+  created_at: string;
+  paid_at: string | null;
+}
+
+export interface FinanceSummary {
+  month: string;
+  mode: PaymentMode;
+  visit_fee: number;
+  visit_fees_paid: number;
+  visit_fees_credited: number;
+  visit_fees_forfeited: number;
+  visit_fees_held: number;
+  balances_paid: number;
+  total_received: number;
+  outstanding_balance: number;
+  awaiting_payment_orders: number;
+  transactions: FinanceTransaction[];
+}
+
+export interface OperatorAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: "operator" | "superadmin";
+  active: boolean;
+  must_change_password: boolean;
+}
+
+export interface OperatorCreate {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface ActiveUpdate {
+  active: boolean;
+}
+
+export const formatRupiah = (value: number) => `Rp ${value.toLocaleString("id-ID")}`;
+export const FEE_OUTCOME_LABELS: Record<FeeOutcome, string> = {
+  held: "Dibayar · menunggu keputusan",
+  credited: "Dipotong dari tagihan",
+  forfeited: "Hangus · pengganti transport",
+};
 
 export interface ServiceRating {
   stars: number;
@@ -129,6 +268,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   presence_confirmed_at: string | null;
   work_note: string;
   live_eta: LiveEta | null;
+  payment: PaymentInfo | null;
   created_at: string;
   updated_at: string;
 }
@@ -277,7 +417,8 @@ export const shareUrl = (token: string) => `${window.location.origin}/hasil/${to
 export const MAX_AFTER_PHOTOS = 5;
 export const AFTER_PHOTO_STATUSES: RequestStatus[] = ["in_progress", "completed"];
 
-export type Role = "operator" | "technician";
+export type Role = "superadmin" | "operator" | "technician";
+export const isAdminRole = (role: Role | undefined) => role === "operator" || role === "superadmin";
 
 export interface TechnicianUser {
   id: string;
@@ -362,6 +503,14 @@ export interface RouteOptimize {
   technician_id: string | null;
 }
 
+/** Where the technician drives to: the customer's shared GPS pin, else the typed address. */
+export const visitPlace = (request: { address: string; customer_location: GeoPoint | null }) =>
+  request.customer_location ? `${request.customer_location.lat},${request.customer_location.lng}` : request.address;
+/** Google Maps turn-by-turn from the technician's current position to the customer. */
+export const mapsRouteToUrl = (destination: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+export const googleMapEmbedUrl = (lat: number, lng: number) => `https://maps.google.com/maps?q=${lat},${lng}&z=17&output=embed`;
+
 export const mapsSearchUrl = (address: string) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
@@ -381,6 +530,19 @@ export interface TechnicianAccount {
   email: string | null;
   active: boolean;
   max_per_slot: number;
+}
+
+export interface BusinessProfile {
+  name: string;
+  address: string;
+  phone: string;
+  logo_photo_id: string | null;
+}
+
+export interface SlotLoad {
+  taken: number;
+  limit: number;
+  full: boolean;
 }
 
 export interface CapacityUpdate {
@@ -432,6 +594,7 @@ export interface TemporaryPassword {
 }
 
 export const STATUS_LABELS: Record<RequestStatus, string> = {
+  awaiting_payment: "Menunggu pembayaran",
   pending: "Menunggu konfirmasi",
   accepted: "Dikonfirmasi",
   assigned: "Teknisi ditugaskan",
@@ -442,6 +605,7 @@ export const STATUS_LABELS: Record<RequestStatus, string> = {
 };
 
 export const STATUS_STYLES: Record<RequestStatus, string> = {
+  awaiting_payment: "border-[#FDBA74] bg-[#FFEDD5] text-[#9A3412]",
   pending: "border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]",
   accepted: "border-[#BFDBFE] bg-[#EFF6FF] text-[#0F52BA]",
   assigned: "border-[#BAE6FD] bg-[#E0F2FE] text-[#075985]",

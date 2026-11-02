@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
+import { SlotWarning } from "@/components/SlotWarning";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
@@ -61,6 +62,7 @@ export function WarrantyClaimAdmin({ claim, technicians, originalTechnicianId }:
               </select>
             </label>
           </div>
+          <SlotWarning technicianId={chosenTech || null} date={chosenDate} slot={chosenSlot} excludeId={claim.request_id} testId="warranty-claim-admin-slot-warning" />
           <Button type="button" onClick={() => save.mutate({ preferred_date: chosenDate, time_slot: chosenSlot, technician_id: chosenTech || null })} disabled={!chosenTech || unchanged || save.isPending} className="w-full bg-[#059669] hover:bg-[#047857]" data-testid="warranty-claim-admin-save-button">
             {save.isPending && <Loader2 className="size-4 animate-spin" />}{data.technician_id ? "Simpan jadwal klaim" : "Tetapkan teknisi"}
           </Button>

@@ -4,6 +4,7 @@ import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
 import { EtaCard } from "@/components/EtaCard";
 import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
+import { CustomerPaymentPanel } from "@/components/PaymentPanel";
 import { PresenceButton } from "@/components/PresenceButton";
 import { ProofButtons } from "@/components/ProofButtons";
 import { WarrantyCard } from "@/components/WarrantyCard";
@@ -51,8 +52,9 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
                 <p className="mt-1 text-slate-600">{request.return_visit.request_code} · {formatDate(request.return_visit.preferred_date)} · {TIME_SLOT_LABELS[request.return_visit.time_slot]}{request.return_visit.technician_name ? ` · ${request.return_visit.technician_name}` : ""}</p>
               </div>
             )}
+            <CustomerPaymentPanel key={`payment-${request.id}`} request={request} />
             <EtaCard request={request} />
-            {!["completed", "cancelled"].includes(request.status) && (
+            {!["completed", "cancelled", "awaiting_payment"].includes(request.status) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-4" data-testid="request-detail-presence">
                 <p className="text-sm text-slate-700">{request.presence_confirmed_at ? "Teknisi tahu Anda ada di rumah saat kunjungan." : "Pastikan Anda ada di rumah saat kunjungan?"}</p>
                 <div className="flex flex-wrap gap-2">

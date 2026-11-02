@@ -1,3 +1,4 @@
+from lib.auth import ADMIN_ROLES
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -59,7 +60,7 @@ async def active_technician_or_error(technician_id: str) -> dict:
 async def find_scoped_or_404(request_id: str, user: dict) -> ServiceRequest:
     """Technicians may only open requests assigned to them; others look like they don't exist."""
     current = await find_request_or_404(request_id)
-    if user["role"] != "operator" and current.technician_id != user.get("technician_id"):
+    if user["role"] not in ADMIN_ROLES and current.technician_id != user.get("technician_id"):
         raise HTTPException(status_code=404, detail="Permintaan servis tidak ditemukan")
     return current
 
@@ -143,6 +144,8 @@ async def get_requests(
         if status not in STATUS_LABELS:
             raise HTTPException(status_code=400, detail="Status tidak dikenal")
         query["status"] = status
+    else:
+        query["status"] = {"$ne": "awaiting_payment"}
     documents = await db.service_requests.find(query).sort("created_at", -1).to_list(200)
     return [normalise_request(document) for document in documents]
 
@@ -155,7 +158,7 @@ async def get_calendar(
     today = today_iso("Asia/Jakarta")
     day = date or today
     documents = (
-        await db.service_requests.find({**scope_filter(user), "preferred_date": day, "status": {"$ne": "cancelled"}})
+        await db.service_requests.find({**scope_filter(user), "preferred_date": day, "status": {"$nin": ["cancelled", "awaiting_payment"]}})
         .sort("created_at", 1)
         .to_list(500)
     )
@@ -192,7 +195,7 @@ async def assign_technician(request_id: str, payload: AssignTechnician) -> Servi
 @router.post("/requests/{request_id}/status", response_model=ServiceRequest)
 async def update_status(request_id: str, payload: StatusUpdate, user: dict = Depends(get_current_user)) -> ServiceRequest:
     current = await find_scoped_or_404(request_id, user)
-    if user["role"] != "operator" and payload.status not in FIELD_STATUSES:
+    if user["role"] not in ADMIN_ROLES and payload.status not in FIELD_STATUSES:
         raise HTTPException(status_code=403, detail="Teknisi hanya bisa memperbarui status perjalanan, pengerjaan, dan selesai")
     if payload.status == "pending":
         raise HTTPException(status_code=400, detail="Status tidak bisa dikembalikan ke menunggu konfirmasi")
@@ -203,7 +206,7 @@ async def update_status(request_id: str, payload: StatusUpdate, user: dict = Dep
     work_note = payload.work_note.strip()
     extra = None
     if payload.status == "completed":
-        if user["role"] != "operator" and len(work_note) < 3:
+        if user["role"] not in ADMIN_ROLES and len(work_note) < 3:
             raise HTTPException(status_code=400, detail="Tulis catatan pengerjaan singkat sebelum menyelesaikan")
         extra = await verify_signature(user, payload.signature_photo_id, payload.signature_skip_reason)
         if work_note:
@@ -388,7 +391,7 @@ async def share_location(request_id: str, payload: LocationUpdate, user: dict = 
     now = utcnow()
     live = {**previous, "lat": payload.lat, "lng": payload.lng, "updated_at": now}
     if needs_recompute(previous):
-        estimate = await drive_estimate(payload.lat, payload.lng, current.address)
+        estimate = await drive_estimate(payload.lat, payload.lng, current.address, current.customer_location)
         live["eta_computed_at"] = now
         if estimate is None:
             live.update(eta_seconds=None, distance_meters=None, arrival_at=None)
@@ -450,7 +453,8 @@ async def map_stops(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2
     statuses: set[str] = set()
     counters: dict[str, int] = {}
     for document in documents:
-        lat, lng, status = await geocode(document["address"])
+        shared = document.get("customer_location")
+        lat, lng, status = (shared["lat"], shared["lng"], "OK") if shared else await geocode(document["address"])
         statuses.add(status)
         tech = document.get("technician_id")
         order = None

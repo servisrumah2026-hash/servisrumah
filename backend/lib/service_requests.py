@@ -1,5 +1,7 @@
 """Shared service-request helpers: datetime normalisation and status changes that notify the customer."""
 
+from lib.auth import ADMIN_ROLES
+
 from datetime import timedelta, timezone
 
 from fastapi import HTTPException
@@ -16,6 +18,7 @@ from models.service import (
 )
 
 NOTIFICATION_COPY: dict[str, tuple[str, str]] = {
+    "pending": ("Pembayaran diterima", "Biaya kunjungan {code} sudah kami terima. Pesanan masuk antrean dan segera dikonfirmasi."),
     "accepted": ("Permintaan dikonfirmasi", "Permintaan {code} sudah dikonfirmasi. Kami sedang menyiapkan teknisi."),
     "assigned": ("Teknisi ditugaskan", "{tech} akan menangani permintaan {code}."),
     "on_the_way": ("Teknisi dalam perjalanan", "{tech} sedang menuju alamat Anda."),
@@ -36,6 +39,14 @@ def normalise_request(document: dict) -> ServiceRequest:
     for field in ("created_at", "updated_at"):
         if field in document:
             document[field] = _aware(document[field])
+    if document.get("payment"):
+        payment = dict(document["payment"])
+        for kind in ("visit", "balance"):
+            if payment.get(kind):
+                payment[kind] = {**payment[kind], **{key: _aware(payment[kind].get(key)) for key in ("created_at", "expires_at", "paid_at")}}
+        if payment.get("estimate"):
+            payment["estimate"] = {**payment["estimate"], **{key: _aware(payment["estimate"].get(key)) for key in ("sent_at", "decided_at")}}
+        document["payment"] = payment
     document["status_history"] = [
         {**event, "at": _aware(event.get("at"))} for event in document.get("status_history", [])
     ]
@@ -81,6 +92,11 @@ async def apply_status(
 ) -> ServiceRequest:
     if current.status in CLOSED_STATUSES:
         raise HTTPException(status_code=400, detail="Permintaan ini sudah ditutup")
+    if current.status == "awaiting_payment" and status not in {"pending", "cancelled"}:
+        raise HTTPException(status_code=400, detail="Pesanan masih menunggu pembayaran biaya kunjungan")
+    payment = current.payment
+    if status == "completed" and payment is not None and (payment.estimate is None or payment.estimate.decision != "approved"):
+        raise HTTPException(status_code=400, detail="Kirim rincian biaya dan tunggu persetujuan pelanggan sebelum menyelesaikan servis")
 
     fields = dict(extra or {})
     now = utcnow()
@@ -125,6 +141,6 @@ async def verify_signature(user: dict, signature_photo_id: str | None, skip_reas
             raise HTTPException(status_code=400, detail="Tanda tangan tidak ditemukan, silakan ulangi")
         return {"signature_photo_id": signature_photo_id, "signature_skip_reason": ""}
     reason = skip_reason.strip()
-    if user["role"] != "operator" and len(reason) < 3:
+    if user["role"] not in ADMIN_ROLES and len(reason) < 3:
         raise HTTPException(status_code=400, detail="Minta tanda tangan pelanggan, atau tulis alasan bila tidak memungkinkan")
     return {"signature_photo_id": None, "signature_skip_reason": reason}

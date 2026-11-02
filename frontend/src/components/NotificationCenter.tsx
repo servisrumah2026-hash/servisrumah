@@ -8,7 +8,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
 import { PresenceButton } from "@/components/PresenceButton";
 import { cn } from "@/lib/utils";
-import { STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification , type ServiceRequest } from "@/lib/servis";
+import { proofPdfUrl, STATUS_STYLES, formatDateTime, type MarkAllReadResult, type ServiceNotification , type ServiceRequest } from "@/lib/servis";
 
 interface NotificationCenterProps {
   requestIds: string[];
@@ -115,6 +115,11 @@ export function NotificationCenter({ requestIds, onOpenRequest, requests = [] }:
                       <span className="shrink-0 text-[11px] text-slate-400">{formatDateTime(item.created_at)}</span>
                     </span>
                     <span className="mt-1 block text-sm leading-5 text-slate-600" data-testid={`notification-message-${item.id}`}>{item.message}</span>
+                    {item.status === "completed" && item.kind === "status" && (
+                      <a href={proofPdfUrl(item.request_id, true)} download onClick={(event) => event.stopPropagation()} className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-[#0F52BA] hover:underline" data-testid={`notification-proof-link-${item.id}`}>
+                        Unduh bukti servis (PDF)
+                      </a>
+                    )}
                     <span className={cn("mt-2 inline-block rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold", STATUS_STYLES[item.status])}>
                       {item.request_code}
                     </span>
