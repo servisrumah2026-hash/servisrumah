@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageSquareReply, Pencil, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { apiErrorMessage, apiPost, apiPut } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { formatDateTime, type RatingCreate, type RatingReply, type ServiceRating, type ServiceRequest } from "@/lib/servis";
+import { formatDateTime, type RatingCreate, type RatingReply, type ReplyTemplate, type ReplyTemplateSet, type ReplyTone, type ServiceRating, type ServiceRequest } from "@/lib/servis";
 
 const STAR_LABELS = ["", "Sangat kurang", "Kurang", "Cukup", "Bagus", "Luar biasa"];
 const MAX_REVIEW = 1000;
@@ -49,29 +49,16 @@ export function ReplyBubble({ text, at, testId }: { text: string; at: string | n
   );
 }
 
-/** Ready-made replies, picked by the star rating; {nama} is the customer's first name. One tap fills the box, still editable. */
-function replyTemplates(request: ServiceRequest): { label: string; text: string }[] {
-  const name = request.customer_name.trim().split(/\s+/)[0] || "Kak";
-  const tech = request.technician_name ?? "teknisi kami";
+/** Fill the super admin's reply templates for this review: {nama}, {teknisi}, {alat}; picked by star rating. */
+export function fillTemplates(templates: ReplyTemplate[], request: ServiceRequest): { label: string; text: string }[] {
   const stars = request.rating?.stars ?? 5;
-  if (stars >= 4) {
-    return [
-      { label: "Terima kasih", text: `Terima kasih banyak, ${name}, atas ulasannya! Senang sekali ${request.category_name} Anda sudah normal kembali.` },
-      { label: "Puji teknisi", text: `Terima kasih, ${name}! Pujian Anda akan kami sampaikan ke ${tech}. Semoga makin nyaman di rumah.` },
-      { label: "Ajak kembali", text: `Terima kasih sudah mempercayakan servis kepada ServisRumah, ${name}. Jangan ragu pesan lagi bila ada alat lain yang perlu dicek.` },
-    ];
-  }
-  if (stars === 3) {
-    return [
-      { label: "Terima masukan", text: `Terima kasih atas masukannya, ${name}. Kami akan terus memperbaiki layanan agar pengalaman berikutnya lebih baik.` },
-      { label: "Tanya kekurangan", text: `Terima kasih, ${name}. Boleh ceritakan bagian mana yang kurang memuaskan? Tim kami siap membantu lewat WhatsApp.` },
-    ];
-  }
-  return [
-    { label: "Minta maaf", text: `Mohon maaf, ${name}, atas pengalaman yang kurang menyenangkan. Tim kami akan segera menghubungi Anda untuk menyelesaikannya.` },
-    { label: "Tawarkan cek ulang", text: `Mohon maaf atas kendalanya, ${name}. Kami siap mengirim teknisi untuk pengecekan ulang tanpa biaya selama masa garansi.` },
-    { label: "Sudah ditindaklanjuti", text: `Terima kasih atas laporannya, ${name}. Keluhan Anda sudah kami tindak lanjuti dan kami pastikan tidak terulang.` },
-  ];
+  const tone: ReplyTone = stars >= 4 ? "positive" : stars === 3 ? "neutral" : "negative";
+  const values: Record<string, string> = {
+    nama: request.customer_name.trim().split(/\s+/)[0] || "Kak",
+    teknisi: request.technician_name ?? "teknisi kami",
+    alat: request.category_name,
+  };
+  return templates.filter((template) => template.tone === tone).map((template) => ({ label: template.label, text: template.text.replace(/\{(nama|teknisi|alat)\}/g, (_, key: string) => values[key]) }));
 }
 
 /** Operator: write, edit or remove the public reply to a customer's review. */
@@ -79,6 +66,7 @@ export function RatingReplyForm({ request }: { request: ServiceRequest }) {
   const queryClient = useQueryClient();
   const current = request.rating?.reply ?? "";
   const [editing, setEditing] = useState(false);
+  const templates = useQuery({ queryKey: ["reply-templates"], queryFn: () => apiGet<ReplyTemplateSet>("/technician/reply-templates"), staleTime: 60000 });
   const [text, setText] = useState(current);
   const save = useMutation({
     mutationFn: (reply: string) => apiPut<ServiceRequest>(`/technician/requests/${request.id}/rating-reply`, { reply } satisfies RatingReply),
@@ -100,7 +88,7 @@ export function RatingReplyForm({ request }: { request: ServiceRequest }) {
   return (
     <form className="mt-2 space-y-2" onSubmit={(event) => { event.preventDefault(); save.mutate(text.trim()); }} data-testid="rating-reply-form">
       <div className="flex flex-wrap gap-1.5" data-testid="rating-reply-templates">
-        {replyTemplates(request).map((template, index) => (
+        {fillTemplates(templates.data?.templates ?? [], request).map((template, index) => (
           <button key={template.label} type="button" onClick={() => setText(template.text)} className={cn("rounded-full border px-2.5 py-1 text-xs font-semibold transition-[background-color,border-color,color] duration-150", text === template.text ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-[#0F52BA]/50 hover:text-[#0F52BA]")} title={template.text} data-testid={`rating-reply-template-${index}`}>
             {template.label}
           </button>

@@ -16,6 +16,7 @@ from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refun
 from lib.service_requests import find_request_or_404, normalise_request, notify
 from lib.staff_alerts import lock_map
 from lib.staff_access import RESERVED_PATHS, get_staff_access, login_url, photo_url
+from models.service import ReplyTemplateSet
 from models.auth import StaffAccess, StaffAccessView, TemporaryPassword
 from models.service import ServiceRequest
 import asyncio
@@ -366,6 +367,20 @@ async def unlock_operator(user_id: str) -> OperatorAccount:
         raise HTTPException(status_code=404, detail="Akun operator tidak ditemukan")
     await db.login_attempts.delete_one({"email": user["email"]})
     return _operator(user)
+
+
+@router.put("/reply-templates", response_model=ReplyTemplateSet)
+async def update_reply_templates(payload: ReplyTemplateSet) -> ReplyTemplateSet:
+    await db.settings.update_one({"key": "reply_templates"}, {"$set": {"templates": [t.model_dump() for t in payload.templates]}}, upsert=True)
+    return payload
+
+
+@router.delete("/reply-templates", response_model=ReplyTemplateSet)
+async def reset_reply_templates() -> ReplyTemplateSet:
+    from lib.reply_templates import DEFAULT_TEMPLATES
+
+    await db.settings.delete_one({"key": "reply_templates"})
+    return ReplyTemplateSet(templates=DEFAULT_TEMPLATES)
 
 
 @router.get("/staff-access", response_model=StaffAccessView)

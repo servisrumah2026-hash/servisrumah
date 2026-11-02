@@ -57,6 +57,8 @@ import { RequestTimeline } from "@/components/RequestTimeline";
 import { RatingsRecap } from "@/components/RatingsRecap";
 import { RatingDisplay, RatingReplyForm, StarRow } from "@/components/ServiceRating";
 import { StaffAlertsBell } from "@/components/StaffAlertsBell";
+import { CustomerEmailCard } from "@/components/CustomerEmailCard";
+import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -272,6 +274,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
         )}
 
         {request.status === "completed" && <ProofButtons requestId={request.id} testIdPrefix="technician-detail" />}
+        {isOperator && <CustomerEmailCard request={request} />}
         {isOperator && request.warranty_claim && <WarrantyClaimAdmin key={request.warranty_claim.request_id} claim={request.warranty_claim} technicians={technicians} originalTechnicianId={request.technician_id} />}
 
         {request.status !== "cancelled" && <AfterPhotosManager request={request} />}
@@ -440,7 +443,7 @@ export default function TechnicianDashboard() {
             <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">{me.data ? (isSuperAdmin ? "Super admin" : isOperator ? "Operator" : "Teknisi") : "Panel teknisi"}</span>
           </div>
           <div className="flex items-center gap-3">
-            {isOperator && <StaffAlertsBell isSuperAdmin={me.data?.role === "superadmin"} />}
+            {isOperator && <StaffAlertsBell isSuperAdmin={me.data?.role === "superadmin"} onShowUnreplied={() => { setView("queue"); setLowOnly(false); setFilter("all"); setUnrepliedOnly(true); }} />}
             {me.data && <AccountMenu user={me.data} onChangePassword={() => setChangingPassword(true)} />}
             {me.data && <Button type="button" variant="outline" size="lg" onClick={() => void endSession(staffLoginPath())} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid="header-logout-button"><LogOut className="size-4" /><span className="hidden sm:inline">Keluar</span></Button>}
           </div>
@@ -477,7 +480,7 @@ export default function TechnicianDashboard() {
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5"><FinancePanel /></div>
         ) : view === "operators" && isSuperAdmin ? (
-          <div className="mt-5 space-y-5"><StaffAccessCard /><OperatorsPanel /></div>
+          <div className="mt-5 space-y-5"><StaffAccessCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (

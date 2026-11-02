@@ -22,7 +22,8 @@ async def list_alerts(user: dict = Depends(require_operator)) -> StaffAlertList:
     locks = await lock_map(list(users.values()))
     alerts = [StaffAlert(id=d["id"], kind=d["kind"], title=d["title"], message=d["message"], user_id=d.get("user_id"), technician_id=d.get("technician_id"),
                          role=d.get("role"), still_locked=users.get(d.get("user_id"), "") in locks, read=user["id"] in d.get("read_by", []), created_at=d["created_at"].replace(tzinfo=timezone.utc)) for d in documents]
-    return StaffAlertList(alerts=alerts, unread=sum(not a.read for a in alerts))
+    unreplied = await db.service_requests.count_documents({"rating": {"$ne": None}, "rating.reply": {"$in": [None, ""]}})
+    return StaffAlertList(alerts=alerts, unread=sum(not a.read for a in alerts), unreplied_reviews=unreplied)
 
 
 @router.post("/read-all", response_model=StaffAlertList)

@@ -12,6 +12,9 @@ from lib.geocode import DISABLED_MESSAGE, geocode
 from lib.db import db
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify, verify_signature
 from models.service import (
+    EmailLogEntry,
+    EmailResend,
+    ReplyTemplateSet,
     RatingReply,
     ACTIVE_STATUSES,
     AFTER_PHOTO_STATUSES,
@@ -101,6 +104,33 @@ async def reply_to_rating(request_id: str, payload: RatingReply, user: dict = De
     if text and first_reply:
         await notify(updated, "Ulasan Anda dibalas", f"ServisRumah membalas ulasan Anda untuk {updated.request_code}: “{text[:120]}”")
     return updated
+
+
+@router.post("/requests/{request_id}/send-email", response_model=EmailLogEntry, dependencies=[Operator])
+async def resend_customer_email(request_id: str, payload: EmailResend) -> EmailLogEntry:
+    """Operator re-sends a receipt or the service proof to the email the customer gave when ordering."""
+    from lib.email import send_customer_document
+
+    current = await find_request_or_404(request_id)
+    if not current.email:
+        raise HTTPException(status_code=400, detail="Pelanggan tidak mengisi email saat memesan")
+    if payload.kind == "proof" and current.status != "completed":
+        raise HTTPException(status_code=400, detail="Bukti servis tersedia setelah servis selesai")
+    if payload.kind != "proof":
+        invoice = getattr(current.payment, "visit" if payload.kind == "receipt_visit" else "balance") if current.payment else None
+        if invoice is None or invoice.status != "paid":
+            raise HTTPException(status_code=400, detail="Kuitansi tersedia setelah pembayaran lunas")
+    entry = await send_customer_document(request_id, payload.kind)
+    if entry.status == "failed":
+        raise HTTPException(status_code=502, detail=f"Email gagal terkirim: {entry.detail}")
+    return entry
+
+
+@router.get("/reply-templates", response_model=ReplyTemplateSet, dependencies=[Operator])
+async def reply_templates() -> ReplyTemplateSet:
+    from lib.reply_templates import get_reply_templates
+
+    return ReplyTemplateSet(templates=await get_reply_templates())
 
 
 @router.get("/ratings", response_model=RatingsOverview, dependencies=[Operator])

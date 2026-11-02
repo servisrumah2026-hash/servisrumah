@@ -133,6 +133,10 @@ async def apply_status(
         task = asyncio.create_task(send_status_update(current.id, status))
         _BACKGROUND.add(task)
         task.add_done_callback(_BACKGROUND.discard)
+    if status == "completed":
+        from lib.email import send_in_background
+
+        send_in_background(current.id, "proof")
     return await find_request_or_404(current.id)
 
 

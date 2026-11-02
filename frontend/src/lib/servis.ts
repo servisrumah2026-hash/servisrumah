@@ -531,6 +531,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   wa_log: WaLogEntry[];
   auto_assigned_score: number | null;
   needs_reassign: string | null;
+  email_log: EmailLogEntry[];
   payment: PaymentInfo | null;
   created_at: string;
   updated_at: string;
@@ -1057,4 +1058,32 @@ export interface StaffAlert {
 export interface StaffAlertList {
   alerts: StaffAlert[];
   unread: number;
+  unreplied_reviews: number;
+}
+
+export type EmailKind = "receipt_visit" | "receipt_balance" | "proof";
+
+export interface EmailLogEntry {
+  kind: EmailKind;
+  to: string;
+  status: "sent" | "failed" | "skipped";
+  detail: string;
+  provider_id: string;
+  at: string;
+}
+
+export interface EmailResend {
+  kind: EmailKind;
+}
+
+export type ReplyTone = "positive" | "neutral" | "negative";
+
+export interface ReplyTemplate {
+  label: string;
+  text: string;
+  tone: ReplyTone;
+}
+
+export interface ReplyTemplateSet {
+  templates: ReplyTemplate[];
 }

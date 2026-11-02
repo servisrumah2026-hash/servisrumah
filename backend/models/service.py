@@ -187,6 +187,22 @@ class CustomerReschedule(BaseModel):
     time_slot: TimeSlot
 
 
+EmailKind = Literal["receipt_visit", "receipt_balance", "proof"]
+
+
+class EmailLogEntry(BaseModel):
+    kind: EmailKind
+    to: str
+    status: Literal["sent", "failed", "skipped"]
+    detail: str = ""
+    provider_id: str = ""
+    at: datetime
+
+
+class EmailResend(BaseModel):
+    kind: EmailKind
+
+
 class ServiceRequest(ServiceRequestCreate):
     id: str = Field(default_factory=lambda: str(uuid4()))
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
@@ -213,7 +229,8 @@ class ServiceRequest(ServiceRequestCreate):
     live_eta: LiveEta | None = None
     wa_log: list["WaLogEntry"] = Field(default_factory=list)
     auto_assigned_score: int | None = None  # set when the system picked the technician
-    needs_reassign: str | None = None  # reason when automatic reassignment found no replacement
+    needs_reassign: str | None = None
+    email_log: list[EmailLogEntry] = []  # receipts / proof emailed to the customer
     payment: PaymentInfo | None = None  # None for free visits (return visits, warranty claims) and legacy orders
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -524,3 +541,17 @@ class StaffAlert(BaseModel):
 class StaffAlertList(BaseModel):
     alerts: list[StaffAlert]
     unread: int
+    unreplied_reviews: int = 0  # customer reviews with no workshop reply yet
+
+
+ReplyTone = Literal["positive", "neutral", "negative"]  # 4–5★, 3★, 1–2★
+
+
+class ReplyTemplate(BaseModel):
+    label: str = Field(min_length=2, max_length=40)
+    text: str = Field(min_length=5, max_length=1000)
+    tone: ReplyTone
+
+
+class ReplyTemplateSet(BaseModel):
+    templates: list[ReplyTemplate] = Field(max_length=30)

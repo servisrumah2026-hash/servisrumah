@@ -181,6 +181,9 @@ async def mark_paid(request_id: str, kind: str, method: str, paid_at: datetime |
     via = f" via {method}" if method else ""
     await notify(current, f"Kuitansi {label}", f"Pembayaran {label} {rupiah} untuk {current.request_code} diterima{via}. Unduh kuitansi untuk arsip Anda.",
                  kind="receipt", payment_kind=kind)
+    from lib.email import send_in_background
+
+    send_in_background(current.id, f"receipt_{kind}")
     return True
 
 
