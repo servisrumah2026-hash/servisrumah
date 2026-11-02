@@ -46,6 +46,27 @@ class StatusEvent(BaseModel):
     at: datetime = Field(default_factory=utcnow)
 
 
+class WaLogEntry(BaseModel):
+    kind: Literal["on_the_way", "completed"]
+    status: Literal["sent", "failed", "skipped"]
+    detail: str = ""
+    message_id: str | None = None
+    at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TechnicianSuggestion(BaseModel):
+    technician_id: str
+    name: str
+    specialty: str
+    score: int  # 0–100
+    skill_match: Literal["match", "general", "none"]
+    slot_taken: int
+    slot_limit: int
+    distance_km: float | None
+    distance_from: str  # "posisi langsung", "kunjungan lain hari itu", ""
+    reasons: list[str]
+
+
 class GeoPoint(BaseModel):
     """Customer's shared GPS position (browser geolocation) — used for the technician's route."""
     lat: float = Field(ge=-90, le=90)
@@ -65,6 +86,7 @@ class ServiceRequestCreate(BaseModel):
     photo_ids: list[str] = Field(default_factory=list, max_length=6)
     customer_location: GeoPoint | None = None
     promo_code: str = Field(default="", max_length=20)
+    whatsapp_opt_in: bool = True  # customer agreed to status updates on WhatsApp
 
 
 class ServiceRating(BaseModel):
@@ -165,6 +187,7 @@ class ServiceRequest(ServiceRequestCreate):
     presence_confirmed_at: datetime | None = None
     work_note: str = ""
     live_eta: LiveEta | None = None
+    wa_log: list["WaLogEntry"] = Field(default_factory=list)
     payment: PaymentInfo | None = None  # None for free visits (return visits, warranty claims) and legacy orders
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)

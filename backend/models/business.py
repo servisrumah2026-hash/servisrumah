@@ -15,6 +15,27 @@ class BusinessProfile(BaseModel):
     logo_photo_id: str | None = None
 
 
+class BulkAssign(BaseModel):
+    request_ids: list[str] = Field(min_length=1, max_length=100)
+    technician_id: str
+    force: bool = False
+
+
+class BulkSlotIssue(BaseModel):
+    date: str
+    time_slot: str
+    taken: int
+    adding: int
+    limit: int
+
+
+class BulkAssignResult(BaseModel):
+    assigned: list[str]
+    skipped: list[str]
+    slot_issues: list[BulkSlotIssue]
+    needs_confirmation: bool
+
+
 class SlotLoad(BaseModel):
     taken: int
     limit: int

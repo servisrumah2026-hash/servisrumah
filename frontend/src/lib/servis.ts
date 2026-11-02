@@ -38,6 +38,28 @@ export interface ServiceRequestCreate {
   photo_ids: string[];
   customer_location: GeoPoint | null;
   promo_code: string;
+  whatsapp_opt_in: boolean;
+}
+
+export interface WaLogEntry {
+  kind: "on_the_way" | "completed";
+  status: "sent" | "failed" | "skipped";
+  detail: string;
+  message_id: string | null;
+  at: string;
+}
+
+export interface TechnicianSuggestion {
+  technician_id: string;
+  name: string;
+  specialty: string;
+  score: number;
+  skill_match: "match" | "general" | "none";
+  slot_taken: number;
+  slot_limit: number;
+  distance_km: number | null;
+  distance_from: string;
+  reasons: string[];
 }
 
 export interface GeoPoint {
@@ -126,6 +148,88 @@ export interface PromoCode {
   phone_key: string | null;
   origin: "manual" | "winback";
   customer_name: string;
+  wa_sent_at: string | null;
+  wa_message_id: string | null;
+  wa_error: string;
+}
+
+export interface WinbackCandidate {
+  phone_key: string;
+  customer_name: string;
+  phone: string;
+  completed: number;
+  last_order_at: string;
+  days_idle: number;
+  code: string | null;
+  code_used: boolean;
+  code_ends_on: string | null;
+  wa_sent_at: string | null;
+  wa_error: string;
+}
+
+export interface WinbackOverview {
+  whatsapp_ready: boolean;
+  template_name: string;
+  template_language: string;
+  winback_days: number;
+  winback_percent: number;
+  candidates: WinbackCandidate[];
+}
+
+export interface WinbackSend {
+  phone_keys: string[];
+}
+
+export interface WinbackSendResult {
+  phone_key: string;
+  customer_name: string;
+  code: string;
+  sent: boolean;
+  message_id: string | null;
+  error: string;
+}
+
+export interface PromoReportRow {
+  code: string;
+  kind: PromoKind;
+  value: number;
+  origin: "manual" | "winback";
+  orders: number;
+  approved: number;
+  completed: number;
+  cancelled: number;
+  discount_given: number;
+  revenue: number;
+  repair_value: number;
+}
+
+export interface PromoReport {
+  month: string | null;
+  rows: PromoReportRow[];
+  total_orders: number;
+  total_discount: number;
+  total_revenue: number;
+}
+
+export interface BulkAssign {
+  request_ids: string[];
+  technician_id: string;
+  force: boolean;
+}
+
+export interface BulkSlotIssue {
+  date: string;
+  time_slot: string;
+  taken: number;
+  adding: number;
+  limit: number;
+}
+
+export interface BulkAssignResult {
+  assigned: string[];
+  skipped: string[];
+  slot_issues: BulkSlotIssue[];
+  needs_confirmation: boolean;
 }
 
 export interface PublicPromo {
@@ -388,6 +492,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   presence_confirmed_at: string | null;
   work_note: string;
   live_eta: LiveEta | null;
+  wa_log: WaLogEntry[];
   payment: PaymentInfo | null;
   created_at: string;
   updated_at: string;

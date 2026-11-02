@@ -16,10 +16,21 @@ from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refun
 from lib.service_requests import find_request_or_404, normalise_request, notify
 from models.auth import TemporaryPassword
 from models.service import ServiceRequest
-from lib.promos import normalise_code
+import asyncio
+
+import httpx
+
+from lib.promos import issue_winback, normalise_code, winback_candidates
+from lib.whatsapp import send_winback_template, template_language, template_name, whatsapp_configured
 from models.payment import (
     PromoCode,
     PromoCreate,
+    PromoReport,
+    PromoReportRow,
+    WinbackCandidate,
+    WinbackOverview,
+    WinbackSend,
+    WinbackSendResult,
     ActiveUpdate,
     DailyRevenue,
     RefundCreate,
@@ -74,6 +85,93 @@ async def set_promo_active(promo_id: str, payload: ActiveUpdate) -> PromoCode:
     if document is None:
         raise HTTPException(status_code=404, detail="Kode promo tidak ditemukan")
     return PromoCode(**document)
+
+
+@router.get("/promo-report", response_model=PromoReport)
+async def promo_report(month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> PromoReport:
+    """Per code: orders that used it (by order date), outcome, discount given and money actually collected."""
+    query: dict = {"payment.promo": {"$ne": None}}
+    if month:
+        year, mon = map(int, month.split("-"))
+        start = datetime(year, mon, 1, tzinfo=JAKARTA).astimezone(timezone.utc)
+        end = datetime(year + (mon == 12), mon % 12 + 1, 1, tzinfo=JAKARTA).astimezone(timezone.utc)
+        query["created_at"] = {"$gte": start, "$lt": end}
+    documents = await db.service_requests.find(query).to_list(10000)
+    promos = {p["code"]: p for p in await db.promo_codes.find({}, {"_id": 0, "code": 1, "kind": 1, "value": 1, "origin": 1}).to_list(5000)}
+    rows: dict[str, dict] = {}
+    for document in documents:
+        request = normalise_request(document)
+        payment = request.payment
+        promo = payment.promo
+        meta = promos.get(promo.code, {})
+        row = rows.setdefault(promo.code, {"code": promo.code, "kind": promo.kind, "value": promo.value, "origin": meta.get("origin", "manual"),
+                                           "orders": 0, "approved": 0, "completed": 0, "cancelled": 0, "discount_given": 0, "revenue": 0, "repair_value": 0})
+        row["orders"] += 1
+        row["completed"] += request.status == "completed"
+        row["cancelled"] += request.status == "cancelled"
+        if payment.estimate and payment.estimate.decision == "approved":
+            row["approved"] += 1
+            row["discount_given"] += payment.estimate.promo_discount
+            row["repair_value"] += payment.estimate.total
+        for invoice in (payment.visit, payment.balance):
+            if invoice and invoice.status == "paid":
+                row["revenue"] += invoice.amount
+        if payment.refund and payment.refund.status == "succeeded":
+            row["revenue"] -= payment.refund.amount
+    ordered = sorted(rows.values(), key=lambda row: (-row["revenue"], -row["orders"]))
+    # Winback codes are one per customer: roll them up into a single line so the table stays readable.
+    winback = [row for row in ordered if row["origin"] == "winback"]
+    manual = [PromoReportRow(**row) for row in ordered if row["origin"] != "winback"]
+    if winback:
+        total = {key: sum(row[key] for row in winback) for key in ("orders", "approved", "completed", "cancelled", "discount_given", "revenue", "repair_value")}
+        manual.append(PromoReportRow(code=f"KANGEN-* ({len(winback)} kode)", kind="percent", value=winback[0]["value"], origin="winback", **total))
+    return PromoReport(month=month, rows=manual, total_orders=sum(r.orders for r in manual),
+                       total_discount=sum(r.discount_given for r in manual), total_revenue=sum(r.revenue for r in manual))
+
+
+def _candidate_view(candidate: dict) -> WinbackCandidate:
+    promo: PromoCode | None = candidate["promo"]
+    return WinbackCandidate(
+        phone_key=candidate["key"], customer_name=candidate["name"], phone=candidate["phone"], completed=candidate["completed"],
+        last_order_at=candidate["last_order"], days_idle=(datetime.now(timezone.utc) - candidate["last_order"]).days,
+        code=promo.code if promo else None, code_used=bool(promo and promo.used >= (promo.max_uses or 1)),
+        code_ends_on=promo.ends_on if promo else None, wa_sent_at=_aware(promo.wa_sent_at) if promo else None, wa_error=promo.wa_error if promo else "",
+    )
+
+
+@router.get("/winback", response_model=WinbackOverview)
+async def winback_overview() -> WinbackOverview:
+    settings = await get_settings()
+    return WinbackOverview(whatsapp_ready=whatsapp_configured(), template_name=template_name(), template_language=template_language(),
+                           winback_days=settings.winback_days, winback_percent=settings.winback_percent,
+                           candidates=[_candidate_view(c) for c in await winback_candidates()])
+
+
+@router.post("/winback/send", response_model=list[WinbackSendResult])
+async def winback_send(payload: WinbackSend) -> list[WinbackSendResult]:
+    """Super admin button: issue (or reuse) each selected customer's personal code and send it via WhatsApp."""
+    if not whatsapp_configured():
+        raise HTTPException(status_code=400, detail="WhatsApp belum dihubungkan. Isi token & Phone Number ID WhatsApp Cloud API terlebih dahulu.")
+    if not (await get_settings()).winback_enabled:
+        raise HTTPException(status_code=400, detail="Hadiah kangen sedang nonaktif")
+    candidates = {c["key"]: c for c in await winback_candidates(set(payload.phone_keys))}
+    semaphore = asyncio.Semaphore(5)
+    async with httpx.AsyncClient(timeout=20) as client:
+        async def send(key: str) -> WinbackSendResult:
+            candidate = candidates.get(key)
+            if candidate is None:
+                return WinbackSendResult(phone_key=key, customer_name="", code="", sent=False, message_id=None, error="Bukan kandidat hadiah kangen lagi")
+            promo = await issue_winback(candidate)
+            if promo.used >= (promo.max_uses or 1):
+                return WinbackSendResult(phone_key=key, customer_name=candidate["name"], code=promo.code, sent=False, message_id=None, error="Kode sudah dipakai pelanggan")
+            async with semaphore:
+                message_id, error = await send_winback_template(client, candidate["phone"], candidate["name"].split(" ")[0], promo.code, promo.value, promo.ends_on)
+            update = {"wa_error": error}
+            if message_id:
+                update.update(wa_sent_at=datetime.now(timezone.utc), wa_message_id=message_id)
+            await db.promo_codes.update_one({"id": promo.id}, {"$set": update})
+            return WinbackSendResult(phone_key=key, customer_name=candidate["name"], code=promo.code, sent=bool(message_id), message_id=message_id, error=error)
+        return list(await asyncio.gather(*(send(key) for key in dict.fromkeys(payload.phone_keys))))
 
 
 def refundable(request: ServiceRequest) -> bool:

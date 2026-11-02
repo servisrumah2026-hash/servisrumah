@@ -28,7 +28,7 @@ import {
   type TimeSlot,
 } from "@/lib/servis";
 
-type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location" | "promo_code"> & { time_slot: TimeSlot | "" };
+type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location" | "promo_code" | "whatsapp_opt_in"> & { time_slot: TimeSlot | "" };
 
 const INITIAL_FORM: BookingForm = {
   customer_name: "",
@@ -56,6 +56,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
   const [submittedRequest, setSubmittedRequest] = useState<ServiceRequest | null>(null);
   const [location, setLocation] = useState<ServiceRequestCreate["customer_location"]>(null);
   const [promoInput, setPromoInput] = useState("");
+  const [whatsappOptIn, setWhatsappOptIn] = useState(true);
   const [promo, setPromo] = useState<PromoCheck | null>(null);
   const checkPromo = useMutation({
     mutationFn: (code: string) => apiGet<PromoCheck>(`/payments/promo?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(form.phone)}`),
@@ -125,7 +126,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.time_slot) return;
-    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "" });
+    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "", whatsapp_opt_in: whatsappOptIn });
   };
 
   if (submittedRequest) {
@@ -219,6 +220,10 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
                   <p className="mt-0.5">Anda sudah {loyalty.completed}× memakai ServisRumah. Pesanan ini dapat {[loyalty.free_visit && "gratis biaya kunjungan", loyalty.percent > 0 && `diskon ${loyalty.percent}% dari total perbaikan`].filter(Boolean).join(" dan ")}.</p>
                 </div>
               )}
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 transition-[border-color,background-color] duration-150 has-[:checked]:border-[#25D366]/60 has-[:checked]:bg-[#25D366]/5" data-testid="service-request-whatsapp-optin">
+                <input type="checkbox" checked={whatsappOptIn} onChange={(event) => setWhatsappOptIn(event.target.checked)} className="mt-0.5 size-4 accent-[#128C7E]" data-testid="whatsapp-optin-checkbox" />
+                <span className="text-sm"><b className="text-slate-800">Kirim kabar via WhatsApp</b><span className="block text-slate-500">Kami kabari ke {form.phone || "nomor Anda"} saat teknisi berangkat dan saat servis selesai (dengan tautan bukti servis).</span></span>
+              </label>
               <div className="rounded-xl border border-slate-200 p-4" data-testid="service-request-promo">
                 <label htmlFor="promo-code-input" className="text-sm font-semibold text-slate-700">Kode promo <span className="font-normal text-slate-400">(opsional)</span></label>
                 {appliedPromo ? (

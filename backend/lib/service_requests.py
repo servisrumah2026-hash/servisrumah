@@ -44,11 +44,12 @@ def normalise_request(document: dict) -> ServiceRequest:
         for kind in ("visit", "balance"):
             if payment.get(kind):
                 payment[kind] = {**payment[kind], **{key: _aware(payment[kind].get(key)) for key in ("created_at", "expires_at", "paid_at")}}
-        if payment.get("refund"):
+        if payment.get("refund"):  # noqa: SIM102
             payment["refund"] = {**payment["refund"], "at": _aware(payment["refund"].get("at"))}
         if payment.get("estimate"):
             payment["estimate"] = {**payment["estimate"], **{key: _aware(payment["estimate"].get(key)) for key in ("sent_at", "decided_at")}}
         document["payment"] = payment
+    document["wa_log"] = [{**entry, "at": _aware(entry.get("at"))} for entry in document.get("wa_log") or []]
     document["status_history"] = [
         {**event, "at": _aware(event.get("at"))} for event in document.get("status_history", [])
     ]
@@ -121,7 +122,18 @@ async def apply_status(
         created_at=now,
     )
     await db.notifications.insert_one(notification.model_dump())
+    if status in {"on_the_way", "completed"}:
+        import asyncio
+
+        from lib.whatsapp import send_status_update
+
+        task = asyncio.create_task(send_status_update(current.id, status))
+        _BACKGROUND.add(task)
+        task.add_done_callback(_BACKGROUND.discard)
     return await find_request_or_404(current.id)
+
+
+_BACKGROUND: set = set()  # keep references so background WhatsApp sends aren't garbage-collected
 
 
 async def notify(current: ServiceRequest, title: str, message: str, kind: str = "info", payment_kind: str | None = None, promo_code: str | None = None) -> None:

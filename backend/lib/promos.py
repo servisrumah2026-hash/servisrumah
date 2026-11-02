@@ -76,45 +76,77 @@ async def public_promos() -> list[PublicPromo]:
                         remaining=None if p.max_uses is None else p.max_uses - p.used) for p in usable]
 
 
-async def ensure_winback_promos(ids: list[str]) -> None:
-    """Lazy, idempotent: loyal phone numbers on this device whose last order is older than `winback_days`
-    get one personal single-use code (at most once per idle period), delivered as an in-app notification."""
-    from lib.payments import get_settings, loyalty_for, phone_key
-    from lib.service_requests import normalise_request, notify
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+async def winback_candidates(only_keys: set[str] | None = None) -> list[dict]:
+    """Loyal phone numbers whose last order is older than `winback_days`.
+    Each item: key, name, phone, latest (request doc), last_order, completed, promo (open win-back code for this idle period or None)."""
+    from lib.payments import get_settings, phone_key
 
     settings = await get_settings()
-    if not settings.winback_enabled or not ids:
-        return
-    now = datetime.now(timezone.utc)
-    idle_since = now - timedelta(days=settings.winback_days)
-    documents = await db.service_requests.find({"id": {"$in": ids}}).to_list(200)
-    by_phone: dict[str, dict] = {}
+    idle_since = datetime.now(timezone.utc) - timedelta(days=settings.winback_days)
+    import re
+
+    query = {"$or": [{"phone": {"$regex": re.escape(key[-4:])}} for key in only_keys]} if only_keys else {}
+    if only_keys is not None and not only_keys:
+        return []
+    documents = await db.service_requests.find(query, {"_id": 0, "id": 1, "phone": 1, "customer_name": 1, "created_at": 1, "status": 1, "is_free": 1}).to_list(20000)
+    groups: dict[str, dict] = {}
     for document in documents:
         key = phone_key(document.get("phone", ""))
-        if len(key) >= 8 and (key not in by_phone or document["created_at"] > by_phone[key]["created_at"]):
-            by_phone[key] = document
-    for key, latest_on_device in by_phone.items():
-        candidates = await db.service_requests.find({"phone": {"$regex": key[-4:]}}, {"phone": 1, "created_at": 1}).to_list(2000)
-        last_order = max((d["created_at"] for d in candidates if phone_key(d["phone"]) == key), default=None)
-        if last_order is None:
+        if len(key) < 8 or (only_keys is not None and key not in only_keys):
             continue
-        last_order = last_order if last_order.tzinfo else last_order.replace(tzinfo=timezone.utc)
-        if last_order > idle_since:
+        group = groups.setdefault(key, {"key": key, "latest": document, "completed": 0})
+        if _aware(document["created_at"]) > _aware(group["latest"]["created_at"]):
+            group["latest"] = document
+        if document.get("status") == "completed" and not document.get("is_free"):
+            group["completed"] += 1
+    result = []
+    for group in groups.values():
+        last_order = _aware(group["latest"]["created_at"])
+        if group["completed"] < settings.loyalty_threshold or last_order > idle_since:
             continue
-        if await db.promo_codes.find_one({"phone_key": key, "origin": "winback", "created_at": {"$gt": max(last_order, idle_since)}}):
-            continue
-        loyalty = await loyalty_for(latest_on_device["phone"])
-        if not loyalty.eligible:
-            continue
-        today = today_iso("Asia/Jakarta")
-        ends = (datetime.fromisoformat(today) + timedelta(days=settings.winback_valid_days)).strftime("%Y-%m-%d")
-        code = "KANGEN-" + "".join(secrets.choice(WINBACK_ALPHABET) for _ in range(5))
-        request = normalise_request(latest_on_device)
-        promo = PromoCode(id=str(uuid.uuid4()), code=code, kind="percent", value=settings.winback_percent,
-                          description="Hadiah kangen untuk pelanggan setia", starts_on=today, ends_on=ends, max_uses=1,
-                          phone_key=key, origin="winback", customer_name=request.customer_name)
-        await db.promo_codes.insert_one(promo.model_dump())
-        first_name = request.customer_name.split(" ")[0]
-        await notify(request, "Hadiah kangen untuk Anda",
-                     f"Halo {first_name}, sudah lama tidak servis! Pakai kode {code} untuk diskon {settings.winback_percent}% dari total perbaikan. Berlaku sampai {ends}, khusus nomor Anda.",
-                     kind="promo", promo_code=code)
+        promo = await db.promo_codes.find_one({"phone_key": group["key"], "origin": "winback", "created_at": {"$gt": max(last_order, idle_since)}})
+        result.append({**group, "name": group["latest"]["customer_name"], "phone": group["latest"]["phone"], "last_order": last_order,
+                       "promo": PromoCode(**promo) if promo else None})
+    result.sort(key=lambda item: item["last_order"])
+    return result
+
+
+async def issue_winback(candidate: dict) -> PromoCode:
+    """Return the candidate's open code, or create one + its in-app notification."""
+    from lib.payments import get_settings
+    from lib.service_requests import find_request_or_404, notify
+
+    if candidate["promo"] is not None:
+        return candidate["promo"]
+    settings = await get_settings()
+    today = today_iso("Asia/Jakarta")
+    ends = (datetime.fromisoformat(today) + timedelta(days=settings.winback_valid_days)).strftime("%Y-%m-%d")
+    code = "KANGEN-" + "".join(secrets.choice(WINBACK_ALPHABET) for _ in range(5))
+    promo = PromoCode(id=str(uuid.uuid4()), code=code, kind="percent", value=settings.winback_percent,
+                      description="Hadiah kangen untuk pelanggan setia", starts_on=today, ends_on=ends, max_uses=1,
+                      phone_key=candidate["key"], origin="winback", customer_name=candidate["name"])
+    await db.promo_codes.insert_one(promo.model_dump())
+    request = await find_request_or_404(candidate["latest"]["id"])
+    first_name = request.customer_name.split(" ")[0]
+    await notify(request, "Hadiah kangen untuk Anda",
+                 f"Halo {first_name}, sudah lama tidak servis! Pakai kode {code} untuk diskon {promo.value}% dari total perbaikan. Berlaku sampai {ends}, khusus nomor Anda.",
+                 kind="promo", promo_code=code)
+    candidate["promo"] = promo
+    return promo
+
+
+async def ensure_winback_promos(ids: list[str]) -> None:
+    """Lazy, idempotent: loyal numbers on this device that went quiet get one personal code per idle period."""
+    from lib.payments import get_settings, phone_key
+
+    if not ids or not (await get_settings()).winback_enabled:
+        return
+    documents = await db.service_requests.find({"id": {"$in": ids}}, {"phone": 1}).to_list(200)
+    keys = {phone_key(document.get("phone", "")) for document in documents}
+    for candidate in await winback_candidates(keys):
+        if candidate["promo"] is None:
+            await issue_winback(candidate)

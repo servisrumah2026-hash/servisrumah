@@ -38,6 +38,8 @@ import { MonthlyReportCard } from "@/components/OperatorSettings";
 import { ProofButtons } from "@/components/ProofButtons";
 import { SlotWarning } from "@/components/SlotWarning";
 import { QuickAssign } from "@/components/QuickAssign";
+import { TechnicianSuggestions } from "@/components/TechnicianSuggestions";
+import { BulkAssignBar } from "@/components/BulkAssignBar";
 import { RouteToCustomerButton, StaffPaymentCard } from "@/components/StaffPaymentCard";
 import { FinancePanel, OperatorsPanel } from "@/components/SuperAdminPanels";
 import { WarrantyClaimAdmin } from "@/components/WarrantyClaimAdmin";
@@ -96,6 +98,7 @@ const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: s
 };
 
 type QueueSort = "action" | "schedule" | "newest";
+const BULK_STATUSES: RequestStatus[] = ["pending", "accepted", "assigned"];
 const PAGE_SIZE = 20;
 // Lower = needs the operator first: new/unassigned work, then today's field work, then closed.
 const ATTENTION_RANK: Partial<Record<RequestStatus, number>> = { pending: 0, accepted: 1, awaiting_payment: 2, assigned: 3, on_the_way: 3, in_progress: 3, completed: 5, cancelled: 6 };
@@ -237,6 +240,17 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
         </div>
 
         {!closed && <div className="flex flex-wrap items-center gap-2" data-testid="technician-detail-route"><RouteToCustomerButton request={request} testId="technician-route-to-customer-button" />{request.customer_location ? <span className="text-xs text-slate-500">Pelanggan membagikan lokasi GPS (±{request.customer_location.accuracy ?? "?"} m)</span> : <span className="text-xs text-slate-500">Lokasi GPS tidak dibagikan — rute memakai alamat.</span>}</div>}
+        {request.wa_log.length > 0 && (
+          <div className="rounded-xl border border-slate-200 px-4 py-3 text-xs" data-testid="technician-detail-wa-log">
+            <p className="mb-1 font-bold uppercase tracking-[0.16em] text-slate-500">Kabar WhatsApp</p>
+            {request.wa_log.map((entry, index) => (
+              <p key={index} className={entry.status === "sent" ? "text-emerald-700" : entry.status === "failed" ? "text-red-700" : "text-slate-500"} data-testid={`technician-wa-log-${index}`}>
+                {entry.kind === "on_the_way" ? "Teknisi berangkat" : "Servis selesai"} · {entry.status === "sent" ? "terkirim" : entry.status === "failed" ? "gagal" : "tidak dikirim"}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
+              </p>
+            ))}
+            {!request.whatsapp_opt_in && <p className="text-slate-500">Pelanggan tidak memilih kabar WhatsApp.</p>}
+          </div>
+        )}
         <StaffPaymentCard key={`pay-${request.id}-${request.payment?.estimate?.sent_at ?? "none"}`} request={request} onUpdated={(updated) => { invalidate(); queryClientSet(updated); }} />
 
         {request.work_note && (
@@ -283,6 +297,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
                   </select>
                   <Button type="button" onClick={() => assign.mutate(assignee)} disabled={!assignee || busy} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-assign-button">Tetapkan</Button>
                 </div>
+                {!closed && request.status !== "awaiting_payment" && <TechnicianSuggestions requestId={request.id} onPick={setAssignee} testId="technician-assign-suggestions" />}
                 {assignee && assignee !== request.technician_id && <div className="mt-2"><SlotWarning technicianId={assignee} date={request.preferred_date} slot={request.time_slot} excludeId={request.id} testId="technician-assign-slot-warning" /></div>}
               </div>
               ) : (
@@ -334,6 +349,8 @@ export default function TechnicianDashboard() {
   const [lowOnly, setLowOnly] = useState(false);
   const [sort, setSort] = useState<QueueSort>("action");
   const [compact, setCompact] = useState(true);
+  const [bulkIds, setBulkIds] = useState<string[]>([]);
+  const toggleBulk = (id: string) => setBulkIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   const queueKey = `${filter}|${term}|${lowOnly}|${sort}`;
   const [visibleState, setVisible] = useState({ key: queueKey, count: PAGE_SIZE });
   const visibleCount = visibleState.key === queueKey ? visibleState.count : PAGE_SIZE;
@@ -513,6 +530,13 @@ export default function TechnicianDashboard() {
               return (
               <div key={request.id}>
               {dayHeader && <p className="sticky top-0 z-10 -mx-1 mb-1.5 mt-2 bg-[#F1F5F9]/95 px-1 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 backdrop-blur first:mt-0" data-testid={`queue-day-${request.preferred_date}`}>{formatDate(request.preferred_date)}</p>}
+              <div className="flex items-stretch gap-2">
+              {isOperator && (
+                <label className={cn("flex w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-[background-color] duration-150", BULK_STATUSES.includes(request.status) ? "hover:bg-blue-50" : "invisible")} title="Pilih untuk tugaskan massal">
+                  <input type="checkbox" checked={bulkIds.includes(request.id)} onChange={() => toggleBulk(request.id)} disabled={!BULK_STATUSES.includes(request.status)} className="size-4 accent-[#0F52BA]" aria-label={`Pilih ${request.request_code}`} data-testid={`queue-bulk-checkbox-${request.id}`} />
+                </label>
+              )}
+              <div className="min-w-0 flex-1">
               <button type="button" onClick={() => selectRequest(request.id)} className={cn("w-full rounded-xl border bg-white text-left shadow-sm transition-[transform,border-color,box-shadow] duration-200 hover:shadow-md", compact ? "px-3 py-2.5" : "p-4 hover:-translate-y-0.5", selectedId === request.id ? "border-[#0F52BA] ring-2 ring-blue-100" : "border-slate-200")} data-testid={`queue-item-${request.id}`}>
                 {compact ? (
                   <div className="flex items-center gap-3">
@@ -550,9 +574,16 @@ export default function TechnicianDashboard() {
               </button>
               {isOperator && !request.technician_id && (request.status === "pending" || request.status === "accepted") && <QuickAssign request={request} technicians={technicians.data ?? []} />}
               </div>
+              </div>
+              </div>
               );
             })}
             </div>
+            {isOperator && visibleQueue.some((request) => BULK_STATUSES.includes(request.status)) && (
+              <button type="button" onClick={() => { const ids = visibleQueue.filter((request) => BULK_STATUSES.includes(request.status)).map((request) => request.id); setBulkIds((current) => (ids.every((id) => current.includes(id)) ? current.filter((id) => !ids.includes(id)) : [...new Set([...current, ...ids])])); }} className="mt-3 text-xs font-bold text-[#0F52BA] hover:underline" data-testid="queue-bulk-select-visible">
+                Pilih / batal pilih semua yang tampil
+              </button>
+            )}
             {sortedQueue.length > visibleQueue.length && (
               <Button type="button" variant="outline" onClick={() => setVisible((count) => ({ key: queueKey, count: count.count + PAGE_SIZE }))} className="mt-3 w-full" data-testid="technician-queue-show-more">
                 Tampilkan {Math.min(PAGE_SIZE, sortedQueue.length - visibleQueue.length)} lagi · {visibleQueue.length} dari {sortedQueue.length}
@@ -582,6 +613,7 @@ export default function TechnicianDashboard() {
         </>
         )}
       </div>
+      {isOperator && <BulkAssignBar selectedIds={bulkIds} technicians={technicians.data ?? []} onClear={() => setBulkIds([])} />}
       {me.data && <ChangePasswordDialog open={mustChangePassword || changingPassword} forced={mustChangePassword} onClose={() => setChangingPassword(false)} />}
     </main>
   );

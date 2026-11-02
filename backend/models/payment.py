@@ -98,6 +98,9 @@ class PromoCode(BaseModel):
     active: bool = True
     created_at: datetime = Field(default_factory=_utcnow)
     phone_key: str | None = None  # personal (win-back) code: only this phone number may use it
+    wa_sent_at: datetime | None = None
+    wa_message_id: str | None = None
+    wa_error: str = ""
     origin: Literal["manual", "winback"] = "manual"
     customer_name: str = ""
 
@@ -120,6 +123,64 @@ class PromoCreate(BaseModel):
     starts_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     ends_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     max_uses: int | None = Field(default=None, ge=1, le=100_000)
+
+
+class WinbackCandidate(BaseModel):
+    phone_key: str
+    customer_name: str
+    phone: str
+    completed: int
+    last_order_at: datetime
+    days_idle: int
+    code: str | None
+    code_used: bool
+    code_ends_on: str | None
+    wa_sent_at: datetime | None
+    wa_error: str
+
+
+class WinbackOverview(BaseModel):
+    whatsapp_ready: bool
+    template_name: str
+    template_language: str
+    winback_days: int
+    winback_percent: int
+    candidates: list[WinbackCandidate]
+
+
+class WinbackSend(BaseModel):
+    phone_keys: list[str] = Field(min_length=1, max_length=100)
+
+
+class WinbackSendResult(BaseModel):
+    phone_key: str
+    customer_name: str
+    code: str
+    sent: bool
+    message_id: str | None
+    error: str
+
+
+class PromoReportRow(BaseModel):
+    code: str
+    kind: PromoKind
+    value: int
+    origin: Literal["manual", "winback"]
+    orders: int
+    approved: int
+    completed: int
+    cancelled: int
+    discount_given: int
+    revenue: int  # visit fees + balances actually paid on orders that used the code (net of refunds)
+    repair_value: int  # approved estimate totals
+
+
+class PromoReport(BaseModel):
+    month: str | None
+    rows: list[PromoReportRow]
+    total_orders: int
+    total_discount: int
+    total_revenue: int
 
 
 class PromoCheck(BaseModel):

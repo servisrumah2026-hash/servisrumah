@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
+import { TechnicianSuggestions } from "@/components/TechnicianSuggestions";
 import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 import { TIME_SLOT_LABELS, type ServiceRequest, type SlotLoad, type Technician } from "@/lib/servis";
 
@@ -42,6 +43,8 @@ export function QuickAssign({ request, technicians }: { request: ServiceRequest;
           <button type="button" onClick={() => setFull(null)} className="font-bold text-slate-500 hover:text-slate-800" data-testid={`quick-assign-cancel-${request.id}`}>Pilih lain</button>
         </div>
       ) : (
+        <div className="space-y-2">
+        <TechnicianSuggestions requestId={request.id} compact onPick={(id) => { const technician = active.find((item) => item.id === id); if (technician && !busy) check.mutate(technician); }} testId={`quick-assign-suggest-${request.id}`} />
         <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <UserPlus className="size-3.5" />}
           <span className="shrink-0">Tugaskan cepat</span>
@@ -59,6 +62,7 @@ export function QuickAssign({ request, technicians }: { request: ServiceRequest;
             {active.map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
           </select>
         </label>
+        </div>
       )}
     </div>
   );

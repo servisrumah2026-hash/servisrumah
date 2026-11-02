@@ -13,8 +13,10 @@ from lib.auth import require_operator
 from lib.business import get_business
 from lib.db import db
 from lib.service_requests import normalise_request
-from models.business import BusinessProfile, SlotLoad
-from models.service import CLOSED_STATUSES, DEFAULT_MAX_PER_SLOT, STATUS_LABELS, TIME_SLOT_LABELS
+from lib.service_requests import apply_status, find_request_or_404
+from lib.suggest import suggest_technicians
+from models.business import BulkAssign, BulkAssignResult, BulkSlotIssue, BusinessProfile, SlotLoad
+from models.service import TechnicianSuggestion, CLOSED_STATUSES, DEFAULT_MAX_PER_SLOT, STATUS_LABELS, TIME_SLOT_LABELS
 
 router = APIRouter(prefix="/operator", tags=["operator"], dependencies=[Depends(require_operator)])
 JAKARTA = ZoneInfo("Asia/Jakarta")
@@ -52,6 +54,62 @@ async def slot_load(
     taken = await db.service_requests.count_documents(query)
     limit = technician.get("max_per_slot", DEFAULT_MAX_PER_SLOT)
     return SlotLoad(taken=taken, limit=limit, full=taken >= limit)
+
+
+BULK_ASSIGNABLE = {"pending", "accepted", "assigned"}
+
+
+@router.get("/requests/{request_id}/suggestions", response_model=list[TechnicianSuggestion])
+async def technician_suggestions(request_id: str) -> list[TechnicianSuggestion]:
+    return await suggest_technicians(await find_request_or_404(request_id))
+
+
+async def _bulk_slot_issues(technician: dict, requests: list) -> list[BulkSlotIssue]:
+    """Slots that would exceed the technician's per-slot limit after assigning all selected visits."""
+    limit = technician.get("max_per_slot", DEFAULT_MAX_PER_SLOT)
+    incoming: dict[tuple[str, str], int] = {}
+    for request in requests:
+        if request.technician_id != technician["id"]:
+            incoming[(request.preferred_date, request.time_slot)] = incoming.get((request.preferred_date, request.time_slot), 0) + 1
+    issues = []
+    for (date, slot), extra in sorted(incoming.items()):
+        taken = await db.service_requests.count_documents({"technician_id": technician["id"], "preferred_date": date, "time_slot": slot, "status": {"$nin": sorted(CLOSED_STATUSES)}})
+        if taken + extra > limit:
+            issues.append(BulkSlotIssue(date=date, time_slot=slot, taken=taken, adding=extra, limit=limit))
+    return issues
+
+
+@router.post("/bulk-assign", response_model=BulkAssignResult)
+async def bulk_assign(payload: BulkAssign) -> BulkAssignResult:
+    """Assign many visits to one technician. Without `force`, full slots are reported (nothing changes) so the operator can confirm."""
+    technician = await db.technicians.find_one({"id": payload.technician_id})
+    if technician is None or not technician.get("active", True):
+        raise HTTPException(status_code=400, detail="Teknisi tidak ditemukan atau nonaktif")
+    requests, skipped = [], []
+    for request_id in dict.fromkeys(payload.request_ids):
+        try:
+            request = await find_request_or_404(request_id)
+        except HTTPException:
+            skipped.append(f"{request_id[:8]}: tidak ditemukan")
+            continue
+        if request.status not in BULK_ASSIGNABLE:
+            skipped.append(f"{request.request_code}: status {STATUS_LABELS[request.status].lower()}")
+        elif request.technician_id == technician["id"]:
+            skipped.append(f"{request.request_code}: sudah ditugaskan ke {technician['name']}")
+        else:
+            requests.append(request)
+    issues = await _bulk_slot_issues(technician, requests)
+    if issues and not payload.force:
+        return BulkAssignResult(assigned=[], skipped=skipped, slot_issues=issues, needs_confirmation=True)
+    assigned = []
+    for request in requests:
+        try:
+            await apply_status(request, "assigned", note=f"Ditugaskan ke {technician['name']}",
+                               extra={"technician_id": technician["id"], "technician_name": technician["name"]})
+            assigned.append(request.request_code)
+        except HTTPException as exc:
+            skipped.append(f"{request.request_code}: {exc.detail}")
+    return BulkAssignResult(assigned=assigned, skipped=skipped, slot_issues=issues, needs_confirmation=False)
 
 
 def _local(value: datetime | None) -> str:

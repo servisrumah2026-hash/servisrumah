@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, FileSpreadsheet, FlaskConical, Gift, Target, Ticket, Undo2, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { PromoReportCard, WinbackWhatsAppPanel } from "@/components/PromoInsights";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
@@ -293,6 +294,8 @@ export function FinancePanel() {
       ))}
       <VisitFeeCard />
       <PromoPanel />
+      <PromoReportCard />
+      <WinbackWhatsAppPanel />
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-heading text-base font-bold text-slate-900">Ringkasan keuangan</p>
