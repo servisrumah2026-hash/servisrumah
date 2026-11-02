@@ -38,6 +38,7 @@ import {
   formatDate,
   getMyRequestIds,
   type ServiceCategory,
+  type TechnicianUser,
   type ServiceRequest,
 } from "@/lib/servis";
 
@@ -74,6 +75,8 @@ export default function Home() {
   const [openRequestId, setOpenRequestId] = useState<string | null>(null);
   const idsKey = myIds.join(",");
 
+  const staffSession = useQuery({ queryKey: ["auth", "session"], queryFn: () => apiGet<TechnicianUser | null>("/auth/session"), retry: false, staleTime: 60000 });
+  const isStaff = Boolean(staffSession.data);
   const categoriesQuery = useQuery({ queryKey: ["service-categories"], queryFn: () => apiGet<ServiceCategory[]>("/services/categories"), retry: false });
   const requestsQuery = useQuery({
     queryKey: ["my-requests", idsKey],
@@ -121,7 +124,7 @@ export default function Home() {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl" data-testid="site-header">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <button type="button" className="flex items-center gap-2.5" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} data-testid="brand-home-button"><span className="flex size-9 items-center justify-center rounded-xl bg-[#0F52BA] text-white shadow-sm"><Wrench className="size-5" /></span><span className="font-heading text-lg font-bold tracking-tight text-slate-950" data-testid="brand-name">Servis<span className="text-[#0F52BA]">Rumah</span></span></button>
-          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" data-testid="desktop-navigation"><button type="button" onClick={() => scrollTo("services-section")} className="transition-colors hover:text-[#0F52BA]" data-testid="nav-services-button">Layanan</button><button type="button" onClick={() => scrollTo("tracking-section")} className="transition-colors hover:text-[#0F52BA]" data-testid="nav-tracking-button">Lacak servis</button><Link to="/teknisi" className="flex items-center gap-1.5 transition-colors hover:text-[#0F52BA]" data-testid="nav-technician-link"><ClipboardList className="size-4" />Panel teknisi</Link></nav>
+          <nav className="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex" data-testid="desktop-navigation"><button type="button" onClick={() => scrollTo("services-section")} className="transition-colors hover:text-[#0F52BA]" data-testid="nav-services-button">Layanan</button><button type="button" onClick={() => scrollTo("tracking-section")} className="transition-colors hover:text-[#0F52BA]" data-testid="nav-tracking-button">Lacak servis</button>{isStaff && <Link to="/teknisi" className="flex items-center gap-1.5 transition-colors hover:text-[#0F52BA]" data-testid="nav-technician-link"><ClipboardList className="size-4" />Panel teknisi</Link>}</nav>
           <div className="flex items-center gap-2">
             <NotificationCenter requestIds={myIds} onOpenRequest={setOpenRequestId} requests={requestsQuery.data ?? []} />
             <Button type="button" onClick={() => scrollTo("request-section")} className="hidden bg-[#0F52BA] hover:bg-[#0B3C88] sm:inline-flex" size="lg" data-testid="header-book-button">Pesan teknisi <ArrowRight className="size-4" /></Button>
@@ -176,7 +179,7 @@ export default function Home() {
         )}
       </section>
 
-      <footer className="border-t border-slate-200 bg-white" data-testid="site-footer"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><div><p className="font-heading font-bold text-slate-900" data-testid="footer-brand">ServisRumah</p><p className="mt-1 text-sm text-slate-500" data-testid="footer-tagline">Bikin rumah kembali nyaman.</p></div><div className="flex flex-wrap items-center gap-4 text-sm text-slate-500"><Link to="/teknisi" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-technician-link"><ClipboardList className="size-4" />Panel teknisi</Link><a href="tel:08001234567" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-phone-link"><Phone className="size-4" />0800-123-4567</a><a href="https://wa.me/628001234567" className="flex items-center gap-2 hover:text-[#059669]" data-testid="footer-whatsapp-link"><MessageCircle className="size-4" />WhatsApp</a></div></div></footer>
+      <footer className="border-t border-slate-200 bg-white" data-testid="site-footer"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><div><p className="font-heading font-bold text-slate-900" data-testid="footer-brand">ServisRumah</p><p className="mt-1 text-sm text-slate-500" data-testid="footer-tagline">Bikin rumah kembali nyaman.</p></div><div className="flex flex-wrap items-center gap-4 text-sm text-slate-500">{isStaff && <Link to="/teknisi" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-technician-link"><ClipboardList className="size-4" />Panel teknisi</Link>}<a href="tel:08001234567" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-phone-link"><Phone className="size-4" />0800-123-4567</a><a href="https://wa.me/628001234567" className="flex items-center gap-2 hover:text-[#059669]" data-testid="footer-whatsapp-link"><MessageCircle className="size-4" />WhatsApp</a></div></div></footer>
 
       <RequestDetailDialog requestId={openRequestId} onClose={() => setOpenRequestId(null)} />
     </main>

@@ -48,6 +48,15 @@ async def logout(request: Request, response: Response) -> dict[str, bool]:
     return {"ok": True}
 
 
+@router.get("/session", response_model=UserPublic | None)
+async def session(request: Request) -> UserPublic | None:
+    """Like /me but returns null for visitors, so public pages can check for a staff login without a 401."""
+    try:
+        return to_public(await get_current_user(request))
+    except HTTPException:
+        return None
+
+
 @router.get("/me", response_model=UserPublic)
 async def me(user: dict = Depends(get_current_user)) -> UserPublic:
     return to_public(user)
