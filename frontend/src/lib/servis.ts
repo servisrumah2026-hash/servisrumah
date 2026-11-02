@@ -37,6 +37,7 @@ export interface ServiceRequestCreate {
   notes: string;
   photo_ids: string[];
   customer_location: GeoPoint | null;
+  promo_code: string;
 }
 
 export interface GeoPoint {
@@ -76,6 +77,8 @@ export interface Estimate {
   total: number;
   discount_percent: number;
   discount: number;
+  promo_code: string;
+  promo_discount: number;
   note: string;
   sent_by_name: string;
   sent_at: string;
@@ -99,6 +102,46 @@ export interface LoyaltyInfo {
   percent: number;
   free_visit: boolean;
 }
+
+export type PromoKind = "percent" | "amount";
+
+export interface AppliedPromo {
+  code: string;
+  kind: PromoKind;
+  value: number;
+}
+
+export interface PromoCode {
+  id: string;
+  code: string;
+  kind: PromoKind;
+  value: number;
+  description: string;
+  starts_on: string;
+  ends_on: string;
+  max_uses: number | null;
+  used: number;
+  active: boolean;
+  created_at: string;
+}
+
+export interface PromoCreate {
+  code: string;
+  kind: PromoKind;
+  value: number;
+  description: string;
+  starts_on: string;
+  ends_on: string;
+  max_uses: number | null;
+}
+
+export interface PromoCheck {
+  valid: boolean;
+  message: string;
+  promo: AppliedPromo | null;
+}
+
+export const promoLabel = (promo: { kind: PromoKind; value: number }) => (promo.kind === "percent" ? `${promo.value}%` : formatRupiah(promo.value));
 
 export interface RefundInfo {
   amount: number;
@@ -142,6 +185,7 @@ export interface PaymentInfo {
   fee_outcome: FeeOutcome | null;
   attempts: number;
   loyalty: LoyaltyInfo | null;
+  promo: AppliedPromo | null;
   refund: RefundInfo | null;
 }
 
@@ -155,6 +199,7 @@ export interface PaymentSettings {
   loyalty_threshold: number;
   loyalty_percent: number;
   loyalty_free_visit: boolean;
+  monthly_target: number;
 }
 
 export interface PaymentCheckout {
@@ -198,6 +243,7 @@ export interface FinanceSummary {
   total_received: number;
   outstanding_balance: number;
   awaiting_payment_orders: number;
+  monthly_target: number;
   transactions: FinanceTransaction[];
   daily: DailyRevenue[];
 }

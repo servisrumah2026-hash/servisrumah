@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, FileSpreadsheet, FlaskConical, Gift, Undo2, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Banknote, FileSpreadsheet, FlaskConical, Gift, Target, Ticket, Undo2, KeyRound, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ import {
   type ActiveUpdate,
   type DailyRevenue,
   type FinanceTransaction,
+  type PromoCode,
+  type PromoCreate,
+  promoLabel,
   type RefundCreate,
   type ServiceRequest,
   type FinanceSummary,
@@ -61,6 +64,13 @@ function VisitFeeCard() {
           <label className="flex h-10 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={current.loyalty_free_visit} onChange={(event) => set({ loyalty_free_visit: event.target.checked })} className="size-4 accent-[#0F52BA]" data-testid="loyalty-free-visit-checkbox" />Gratis biaya kunjungan</label>
         </div>
       </div>
+      <div className="lg:col-span-2">
+        <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Target className="size-4 text-[#D97706]" />Target pendapatan bulanan</p>
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <div className="space-y-1.5"><Label htmlFor="monthly-target-input">Target (Rp)</Label><Input id="monthly-target-input" inputMode="numeric" value={String(current.monthly_target)} onChange={(event) => set({ monthly_target: num(event.target.value) })} className="h-10 w-48" data-testid="monthly-target-input" /></div>
+          <p className="pb-2 text-xs text-slate-500">Isi 0 untuk menyembunyikan garis target di grafik.</p>
+        </div>
+      </div>
       <div className="flex items-center gap-3 lg:col-span-2">
         <Button type="button" onClick={() => save.mutate(current)} disabled={draft === null || save.isPending} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="visit-fee-save-button">{save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan pengaturan</Button>
         {settings.data && <span className="text-sm text-slate-500" data-testid="visit-fee-current">Saat ini {formatRupiah(settings.data.visit_fee)} · setia setelah {settings.data.loyalty_threshold}× servis</span>}
@@ -75,29 +85,133 @@ const shortRupiah = (value: number) => {
   return sign + (abs >= 1_000_000 ? `${(abs / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })}jt` : abs >= 1000 ? `${Math.round(abs / 1000)}rb` : String(abs));
 };
 
-function RevenueChart({ daily }: { daily: DailyRevenue[] }) {
-  const rows = daily.map((day) => ({ ...day, label: String(Number(day.date.slice(8))), refunded: -day.refunded }));
+function RevenueChart({ daily, target }: { daily: DailyRevenue[]; target: number }) {
+  const dailyTarget = target > 0 && daily.length ? Math.round(target / daily.length) : 0;
+  let running = 0;
+  const rows = daily.map((day, index) => {
+    running += day.visit + day.balance - day.refunded;
+    return { ...day, label: String(Number(day.date.slice(8))), refunded: -day.refunded, cumulative: running, pace: target > 0 ? Math.round((target * (index + 1)) / daily.length) : null };
+  });
+  const net = running;
   const empty = daily.every((day) => !day.visit && !day.balance && !day.refunded);
+  const percent = target > 0 ? Math.round((net / target) * 100) : null;
   return (
-    <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50/60 p-3" data-testid="finance-revenue-chart">
-      <p className="mb-2 text-sm font-semibold text-slate-700">Pendapatan harian</p>
-      {empty ? <p className="py-10 text-center text-sm text-slate-400" data-testid="finance-chart-empty">Belum ada pemasukan di bulan ini.</p> : (
-        <div className="h-56 w-full">
+    <div className="mt-5 grid gap-4 xl:grid-cols-2" data-testid="finance-revenue-chart">
+      <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+        <p className="mb-2 text-sm font-semibold text-slate-700">Pendapatan harian{dailyTarget > 0 && <span className="font-normal text-slate-500"> · target {formatRupiah(dailyTarget)}/hari</span>}</p>
+        {empty ? <p className="py-10 text-center text-sm text-slate-400" data-testid="finance-chart-empty">Belum ada pemasukan di bulan ini.</p> : (
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={rows} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} stackOffset="sign">
+                <CartesianGrid vertical={false} stroke="#E2E8F0" />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
+                <YAxis tickFormatter={shortRupiah} tickLine={false} axisLine={false} fontSize={11} width={56} />
+                <Tooltip formatter={(value, name) => [formatRupiah(Math.abs(Number(value))), String(name)]} labelFormatter={(label) => `Tanggal ${label}`} cursor={{ fill: "rgba(15,82,186,0.06)" }} />
+                <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="visit" name="Biaya kunjungan" stackId="a" fill="#0F52BA" />
+                <Bar dataKey="balance" name="Pelunasan" stackId="a" fill="#059669" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="refunded" name="Dikembalikan" stackId="a" fill="#DC2626" />
+                {dailyTarget > 0 && <ReferenceLine y={dailyTarget} stroke="#D97706" strokeDasharray="6 4" strokeWidth={2} label={{ value: "Target harian", position: "insideTopRight", fill: "#B45309", fontSize: 11 }} />}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+      <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3" data-testid="finance-cumulative-chart">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm font-semibold text-slate-700">Akumulasi bulan ini</p>
+          <p className="text-sm" data-testid="finance-target-progress">
+            <b className="tabular-nums">{formatRupiah(net)}</b>
+            {percent !== null ? <span className={percent >= 100 ? "font-bold text-emerald-700" : "text-slate-500"}> dari {formatRupiah(target)} · {percent}%</span> : <span className="text-slate-400"> · belum ada target</span>}
+          </p>
+        </div>
+        {target > 0 && (
+          <div className="mb-3 h-2 overflow-hidden rounded-full bg-slate-200" data-testid="finance-target-bar">
+            <div className={`h-full rounded-full transition-[width] duration-700 ${percent !== null && percent >= 100 ? "bg-emerald-500" : "bg-[#D97706]"}`} style={{ width: `${Math.min(percent ?? 0, 100)}%` }} />
+          </div>
+        )}
+        <div className="h-48 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} stackOffset="sign">
+            <LineChart data={rows} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#E2E8F0" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} interval="preserveStartEnd" />
-              <YAxis tickFormatter={shortRupiah} tickLine={false} axisLine={false} fontSize={11} width={56} />
-              <Tooltip formatter={(value, name) => [formatRupiah(Math.abs(Number(value))), String(name)]} labelFormatter={(label) => `Tanggal ${label}`} cursor={{ fill: "rgba(15,82,186,0.06)" }} />
+              <YAxis tickFormatter={shortRupiah} tickLine={false} axisLine={false} fontSize={11} width={56} domain={[0, (max: number) => Math.max(max, target)]} />
+              <Tooltip formatter={(value, name) => [formatRupiah(Number(value)), String(name)]} labelFormatter={(label) => `Sampai tanggal ${label}`} />
               <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="visit" name="Biaya kunjungan" stackId="a" fill="#0F52BA" radius={[0, 0, 0, 0]} />
-              <Bar dataKey="balance" name="Pelunasan" stackId="a" fill="#059669" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="refunded" name="Dikembalikan" stackId="a" fill="#DC2626" />
-            </BarChart>
+              <Line type="monotone" dataKey="cumulative" name="Pendapatan bersih" stroke="#0F52BA" strokeWidth={2.5} dot={false} />
+              {target > 0 && <Line type="linear" dataKey="pace" name="Laju target" stroke="#D97706" strokeDasharray="6 4" strokeWidth={2} dot={false} />}
+              {target > 0 && <ReferenceLine y={target} stroke="#B45309" strokeWidth={1} label={{ value: "Target", position: "insideTopLeft", fill: "#B45309", fontSize: 11 }} />}
+            </LineChart>
           </ResponsiveContainer>
         </div>
-      )}
+      </div>
     </div>
+  );
+}
+
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+const EMPTY_PROMO = (): PromoCreate => ({ code: "", kind: "percent", value: 10, description: "", starts_on: today(), ends_on: today(), max_uses: null });
+
+export function PromoPanel() {
+  const queryClient = useQueryClient();
+  const promos = useQuery({ queryKey: ["superadmin-promos"], queryFn: () => apiGet<PromoCode[]>("/superadmin/promos") });
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<PromoCreate>(EMPTY_PROMO);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["superadmin-promos"] });
+  const create = useMutation({
+    mutationFn: (payload: PromoCreate) => apiPost<PromoCode>("/superadmin/promos", payload),
+    onSuccess: (promo) => { refresh(); setOpen(false); setForm(EMPTY_PROMO()); toast.success(`Kode ${promo.code} dibuat`); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Kode promo gagal dibuat")),
+  });
+  const toggle = useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => apiPatch<PromoCode>(`/superadmin/promos/${id}/active`, { active } satisfies ActiveUpdate),
+    onSuccess: refresh,
+    onError: (error) => toast.error(apiErrorMessage(error, "Status promo gagal diubah")),
+  });
+  const now = today();
+  const valid = form.code.length >= 3 && form.value > 0 && form.ends_on >= form.starts_on && (form.kind === "amount" || form.value <= 90);
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="promo-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Ticket className="size-4 text-emerald-600" />Kode promo musiman</p><p className="text-sm text-slate-500">Pelanggan memasukkan kode saat memesan. Bisa digabung dengan diskon pelanggan setia.</p></div>
+        <Button type="button" onClick={() => setOpen(true)} className="bg-[#059669] hover:bg-[#047857]" data-testid="promo-create-button"><Plus className="size-4" />Buat kode</Button>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[560px] text-left text-sm" data-testid="promo-table">
+          <thead className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><tr><th className="py-2 pr-3">Kode</th><th className="py-2 pr-3">Diskon</th><th className="py-2 pr-3">Berlaku</th><th className="py-2 pr-3">Dipakai</th><th className="py-2">Status</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {(promos.data ?? []).map((promo) => {
+              const state = !promo.active ? "Nonaktif" : now > promo.ends_on ? "Berakhir" : now < promo.starts_on ? "Terjadwal" : promo.max_uses !== null && promo.used >= promo.max_uses ? "Kuota habis" : "Aktif";
+              return (
+                <tr key={promo.id} data-testid={`promo-row-${promo.code}`}>
+                  <td className="py-2 pr-3"><p className="font-mono font-bold">{promo.code}</p>{promo.description && <p className="text-xs text-slate-500">{promo.description}</p>}</td>
+                  <td className="py-2 pr-3 font-semibold">{promoLabel(promo)}</td>
+                  <td className="py-2 pr-3 text-xs">{promo.starts_on} → {promo.ends_on}</td>
+                  <td className="py-2 pr-3 tabular-nums" data-testid={`promo-used-${promo.code}`}>{promo.used}{promo.max_uses !== null ? ` / ${promo.max_uses}` : ""}</td>
+                  <td className="py-2"><span className={`mr-2 rounded-md px-2 py-0.5 text-xs font-bold ${state === "Aktif" ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`} data-testid={`promo-state-${promo.code}`}>{state}</span><Button type="button" variant="outline" onClick={() => toggle.mutate({ id: promo.id, active: !promo.active })} className="h-7 px-2 text-xs" data-testid={`promo-toggle-${promo.code}`}>{promo.active ? "Nonaktifkan" : "Aktifkan"}</Button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {promos.data?.length === 0 && <p className="py-6 text-center text-sm text-slate-400" data-testid="promo-empty">Belum ada kode promo.</p>}
+      </div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent data-testid="promo-create-dialog">
+          <DialogHeader><DialogTitle>Buat kode promo</DialogTitle><DialogDescription>Diskon dipotong dari total perbaikan saat teknisi mengirim rincian biaya.</DialogDescription></DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="promo-code">Kode</Label><Input id="promo-code" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20) })} placeholder="LEBARAN25" className="font-mono" data-testid="promo-code-field" /></div>
+            <div className="space-y-1.5"><Label>Jenis</Label><div className="flex gap-1 rounded-lg bg-slate-100 p-1">{(["percent", "amount"] as const).map((kind) => <button key={kind} type="button" onClick={() => setForm({ ...form, kind })} className={`flex-1 rounded-md px-2 py-1.5 text-xs font-bold transition-[background-color,color] duration-150 ${form.kind === kind ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500"}`} data-testid={`promo-kind-${kind}`}>{kind === "percent" ? "Persen" : "Nominal"}</button>)}</div></div>
+            <div className="space-y-1.5"><Label htmlFor="promo-value">{form.kind === "percent" ? "Diskon (%)" : "Potongan (Rp)"}</Label><Input id="promo-value" inputMode="numeric" value={String(form.value)} onChange={(event) => setForm({ ...form, value: Number(event.target.value.replace(/\D/g, "") || 0) })} data-testid="promo-value-field" /></div>
+            <div className="space-y-1.5"><Label htmlFor="promo-start">Mulai</Label><Input id="promo-start" type="date" value={form.starts_on} onChange={(event) => setForm({ ...form, starts_on: event.target.value })} data-testid="promo-start-field" /></div>
+            <div className="space-y-1.5"><Label htmlFor="promo-end">Berakhir</Label><Input id="promo-end" type="date" value={form.ends_on} onChange={(event) => setForm({ ...form, ends_on: event.target.value })} data-testid="promo-end-field" /></div>
+            <div className="space-y-1.5"><Label htmlFor="promo-quota">Kuota (kosong = tanpa batas)</Label><Input id="promo-quota" inputMode="numeric" value={form.max_uses === null ? "" : String(form.max_uses)} onChange={(event) => { const digits = event.target.value.replace(/\D/g, ""); setForm({ ...form, max_uses: digits ? Number(digits) : null }); }} data-testid="promo-quota-field" /></div>
+            <div className="space-y-1.5"><Label htmlFor="promo-desc">Keterangan</Label><Input id="promo-desc" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value.slice(0, 120) })} placeholder="Promo Lebaran" data-testid="promo-description-field" /></div>
+          </div>
+          <DialogFooter><Button type="button" onClick={() => create.mutate(form)} disabled={!valid || create.isPending} className="bg-[#059669] hover:bg-[#047857]" data-testid="promo-create-submit">{create.isPending && <Loader2 className="size-4 animate-spin" />}Buat kode</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
 
@@ -164,6 +278,7 @@ export function FinancePanel() {
         <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="finance-mode-banner"><ShieldCheck className="size-4" />Terhubung ke Xendit.</p>
       ))}
       <VisitFeeCard />
+      <PromoPanel />
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-heading text-base font-bold text-slate-900">Ringkasan keuangan</p>
@@ -185,7 +300,7 @@ export function FinancePanel() {
               <Stat label="Dikembalikan ke pelanggan" value={formatRupiah(data.visit_fees_refunded)} tone="border-red-100 bg-white text-red-800" testId="finance-refunded" />
               <Stat label="Pesanan belum bayar" value={String(data.awaiting_payment_orders)} tone="border-orange-200 bg-orange-50 text-orange-900" testId="finance-awaiting-orders" />
             </div>
-            <RevenueChart daily={data.daily} />
+            <RevenueChart daily={data.daily} target={data.monthly_target} />
             <div className="mt-5 overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm" data-testid="finance-transactions-table">
                 <thead className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><tr><th className="py-2 pr-3">Pesanan</th><th className="py-2 pr-3">Jenis</th><th className="py-2 pr-3">Jumlah</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Metode</th><th className="py-2 pr-3">Waktu</th><th className="py-2">Pengembalian</th></tr></thead>

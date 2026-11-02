@@ -118,6 +118,8 @@ async def build_proof_pdf(request: ServiceRequest) -> bytes:
         rows += [["<b>Total</b>", idr(payment.estimate.total)]]
         if payment.estimate.discount:
             rows.append([f"Diskon pelanggan setia {payment.estimate.discount_percent}%", "- " + idr(payment.estimate.discount)])
+        if payment.estimate.promo_discount:
+            rows.append([f"Kode promo {payment.estimate.promo_code}", "- " + idr(payment.estimate.promo_discount)])
         rows += [["Dipotong biaya kunjungan (sudah dibayar)" if payment.visit_fee else "Biaya kunjungan (gratis pelanggan setia)", "- " + idr(payment.visit_fee)],
                  ["Sisa tagihan", idr(payment.balance_due or 0) + (" · LUNAS" if not payment.balance_due or (payment.balance and payment.balance.status == "paid") else " · belum dibayar")]]
         cost = Table([[Paragraph(a, styles["body"]), b] for a, b in rows], colWidths=[None, 45 * mm], hAlign="LEFT")
@@ -210,6 +212,8 @@ async def build_receipt_pdf(request: ServiceRequest, kind: str) -> bytes:
         rows += [["<b>Total perbaikan</b>", _idr(payment.estimate.total)]]
         if payment.estimate.discount:
             rows.append([f"Diskon pelanggan setia {payment.estimate.discount_percent}%", "- " + _idr(payment.estimate.discount)])
+        if payment.estimate.promo_discount:
+            rows.append([f"Kode promo {payment.estimate.promo_code}", "- " + _idr(payment.estimate.promo_discount)])
         rows += [["Potongan biaya kunjungan", "- " + _idr(payment.visit_fee)],
                  ["<b>Pelunasan (kuitansi ini)</b>", _idr(invoice.amount)]]
         cost = Table([[Paragraph(a, body), b] for a, b in rows], colWidths=[None, 45 * mm], hAlign="LEFT")

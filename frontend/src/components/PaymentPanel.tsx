@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage, apiPost } from "@/lib/api";
-import { FEE_OUTCOME_LABELS, formatRupiah, receiptPdfUrl, type PaymentInvoice, type EstimateDecision, type PaymentCheckout, type PaymentKind, type ServiceRequest } from "@/lib/servis";
+import { FEE_OUTCOME_LABELS, formatRupiah, promoLabel, receiptPdfUrl, type PaymentInvoice, type EstimateDecision, type PaymentCheckout, type PaymentKind, type ServiceRequest } from "@/lib/servis";
 
 /** Opens the payment page (Xendit, or the in-app simulation while no key is configured). */
 export function PayButton({ requestId, kind, amount, testId, className }: { requestId: string; kind: PaymentKind; amount: number; testId: string; className?: string }) {
@@ -94,6 +94,7 @@ export function CustomerPaymentPanel({ request }: { request: ServiceRequest }) {
           Pelanggan setia ({payment.loyalty.completed_before}× servis): {[payment.loyalty.free_visit && "gratis biaya kunjungan", payment.loyalty.percent > 0 && `diskon ${payment.loyalty.percent}% dari total perbaikan`].filter(Boolean).join(" + ")}
         </p>
       )}
+      {payment.promo && !estimate && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900" data-testid="customer-promo-badge">Kode promo <span className="font-mono">{payment.promo.code}</span> aktif · diskon {promoLabel(payment.promo)} dipotong saat teknisi mengirim rincian biaya</p>}
       {payment.refund && (
         <p className={`rounded-lg px-3 py-2 text-xs font-semibold ${payment.refund.status === "succeeded" ? "bg-emerald-50 text-emerald-900" : payment.refund.status === "failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`} data-testid="customer-refund-status">
           {payment.refund.status === "succeeded" ? `Biaya kunjungan ${formatRupiah(payment.refund.amount)} sudah dikembalikan${payment.refund.method === "manual" ? ` (transfer, ref. ${payment.refund.reference})` : ""}.` : payment.refund.status === "pending" ? "Pengembalian biaya kunjungan sedang diproses." : "Pengembalian otomatis gagal — tim kami akan mentransfer manual."}
@@ -119,8 +120,9 @@ export function CustomerPaymentPanel({ request }: { request: ServiceRequest }) {
           <div className="mt-1 border-t border-blue-200 pt-1">
             <Row label="Total perbaikan" value={formatRupiah(estimate.total)} strong testId="customer-estimate-total" />
             {estimate.decision !== "declined" && estimate.discount > 0 && <Row label={`Diskon pelanggan setia ${estimate.discount_percent}%`} value={`− ${formatRupiah(estimate.discount)}`} testId="customer-estimate-discount" />}
+            {estimate.decision !== "declined" && estimate.promo_discount > 0 && <Row label={`Kode promo ${estimate.promo_code}`} value={`− ${formatRupiah(estimate.promo_discount)}`} testId="customer-estimate-promo" />}
             {estimate.decision !== "declined" && payment.visit_fee > 0 && <Row label="Potongan biaya kunjungan" value={`− ${formatRupiah(payment.visit_fee)}`} testId="customer-estimate-credit" />}
-            {estimate.decision !== "declined" && <Row label="Sisa yang dibayar" value={formatRupiah(Math.max(estimate.total - estimate.discount - payment.visit_fee, 0))} strong testId="customer-estimate-balance" />}
+            {estimate.decision !== "declined" && <Row label="Sisa yang dibayar" value={formatRupiah(Math.max(estimate.total - estimate.discount - estimate.promo_discount - payment.visit_fee, 0))} strong testId="customer-estimate-balance" />}
           </div>
           {estimate.note && <p className="mt-2 text-xs text-slate-600" data-testid="customer-estimate-note">Catatan: {estimate.note}</p>}
           {estimate.decision === "pending" && (

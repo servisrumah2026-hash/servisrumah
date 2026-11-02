@@ -94,6 +94,22 @@ const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: s
   in_progress: { status: "completed", label: "Selesaikan servis" },
 };
 
+type QueueSort = "action" | "schedule" | "newest";
+const PAGE_SIZE = 20;
+// Lower = needs the operator first: new/unassigned work, then today's field work, then closed.
+const ATTENTION_RANK: Partial<Record<RequestStatus, number>> = { pending: 0, accepted: 1, awaiting_payment: 2, assigned: 3, on_the_way: 3, in_progress: 3, completed: 5, cancelled: 6 };
+const ATTENTION_DOT: Partial<Record<RequestStatus, string>> = { pending: "bg-amber-500", accepted: "bg-[#0F52BA]", awaiting_payment: "bg-orange-400", assigned: "bg-sky-500", on_the_way: "bg-teal-500", in_progress: "bg-indigo-500", completed: "bg-emerald-500", cancelled: "bg-red-400" };
+const SLOT_RANK = { pagi: 0, siang: 1, sore: 2 } as const;
+
+function sortQueue(list: ServiceRequest[], sort: QueueSort): ServiceRequest[] {
+  const bySchedule = (a: ServiceRequest, b: ServiceRequest) => a.preferred_date.localeCompare(b.preferred_date) || SLOT_RANK[a.time_slot] - SLOT_RANK[b.time_slot];
+  const copy = [...list];
+  if (sort === "newest") return copy.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (sort === "schedule") return copy.sort(bySchedule);
+  const complaint = (r: ServiceRequest) => (r.rating && r.rating.stars <= 2 && !r.complaint_followup ? -1 : 0);
+  return copy.sort((a, b) => complaint(a) - complaint(b) || (ATTENTION_RANK[a.status] ?? 4) - (ATTENTION_RANK[b.status] ?? 4) || bySchedule(a, b));
+}
+
 function useInvalidateQueue() {
   const queryClient = useQueryClient();
   return () => {
@@ -315,6 +331,11 @@ export default function TechnicianDashboard() {
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
+  const [sort, setSort] = useState<QueueSort>("action");
+  const [compact, setCompact] = useState(true);
+  const queueKey = `${filter}|${term}|${lowOnly}|${sort}`;
+  const [visibleState, setVisible] = useState({ key: queueKey, count: PAGE_SIZE });
+  const visibleCount = visibleState.key === queueKey ? visibleState.count : PAGE_SIZE;
   useEffect(() => {
     const timer = window.setTimeout(() => setTerm(search.trim()), 300);
     return () => window.clearTimeout(timer);
@@ -344,9 +365,30 @@ export default function TechnicianDashboard() {
   const summary = useQuery({ queryKey: ["technician-summary"], queryFn: () => apiGet<DashboardSummary>("/technician/summary"), enabled: authed, refetchInterval: 20000 });
   const technicians = useQuery({ queryKey: ["technician-roster"], queryFn: () => apiGet<Technician[]>("/technician/technicians"), enabled: authed });
 
+  // Desktop: ↑/↓ moves through the queue without scrolling the page (ignored while typing).
+  useEffect(() => {
+    if (view !== "queue") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      const list = sortQueue(requests.data ?? [], sort).slice(0, visibleCount);
+      if (list.length === 0) return;
+      event.preventDefault();
+      const index = list.findIndex((request) => request.id === selectedId);
+      const next = list[Math.max(0, Math.min(list.length - 1, index === -1 ? 0 : index + (event.key === "ArrowDown" ? 1 : -1)))];
+      setSelectedId(next.id);
+      document.querySelector(`[data-testid="queue-item-${next.id}"]`)?.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, requests.data, sort, visibleCount, selectedId]);
+
   if (unauthorized) return <Navigate to="/teknisi/login" replace />;
 
   const queue = requests.isError ? [] : requests.data ?? [];
+  const sortedQueue = sortQueue(queue, sort);
+  const visibleQueue = sortedQueue.slice(0, visibleCount);
   const stats = summary.isError ? undefined : summary.data;
 
   const selectRequest = (id: string) => {
@@ -445,14 +487,43 @@ export default function TechnicianDashboard() {
           </button>}
         </div>
 
-        <p className="mt-3 text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
-          {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : ""}`}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
+            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : ""}`}
+            <span className="ml-2 hidden font-normal text-slate-400 lg:inline">· tombol ↑ ↓ untuk berpindah</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <select value={sort} onChange={(event) => setSort(event.target.value as QueueSort)} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" aria-label="Urutkan antrean" data-testid="technician-queue-sort">
+              <option value="action">Perlu tindakan dulu</option>
+              <option value="schedule">Jadwal terdekat</option>
+              <option value="newest">Terbaru masuk</option>
+            </select>
+            <button type="button" onClick={() => setCompact((value) => !value)} className={cn("h-8 rounded-lg border px-2.5 text-xs font-bold transition-[background-color,color,border-color] duration-150", compact ? "border-[#0F52BA] bg-blue-50 text-[#0F52BA]" : "border-slate-200 bg-white text-slate-600")} data-testid="technician-queue-compact-toggle">
+              {compact ? "Ringkas" : "Lengkap"}
+            </button>
+          </div>
+        </div>
 
         <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
-          <div className="min-w-0 space-y-3" data-testid="technician-queue">
-            {queue.map((request) => (
-              <button key={request.id} type="button" onClick={() => selectRequest(request.id)} className={cn("w-full rounded-xl border bg-white p-4 text-left shadow-sm transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md", selectedId === request.id ? "border-[#0F52BA] ring-2 ring-blue-100" : "border-slate-200")} data-testid={`queue-item-${request.id}`}>
+          <div className="min-w-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1" data-testid="technician-queue">
+            <div className={compact ? "space-y-1.5" : "space-y-3"}>
+            {visibleQueue.map((request, index) => {
+              const dayHeader = sort === "schedule" && (index === 0 || visibleQueue[index - 1].preferred_date !== request.preferred_date);
+              return (
+              <div key={request.id}>
+              {dayHeader && <p className="sticky top-0 z-10 -mx-1 mb-1.5 mt-2 bg-[#F1F5F9]/95 px-1 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 backdrop-blur first:mt-0" data-testid={`queue-day-${request.preferred_date}`}>{formatDate(request.preferred_date)}</p>}
+              <button type="button" onClick={() => selectRequest(request.id)} className={cn("w-full rounded-xl border bg-white text-left shadow-sm transition-[transform,border-color,box-shadow] duration-200 hover:shadow-md", compact ? "px-3 py-2.5" : "p-4 hover:-translate-y-0.5", selectedId === request.id ? "border-[#0F52BA] ring-2 ring-blue-100" : "border-slate-200")} data-testid={`queue-item-${request.id}`}>
+                {compact ? (
+                  <div className="flex items-center gap-3">
+                    <span className={cn("size-2 shrink-0 rounded-full", ATTENTION_DOT[request.status] ?? "bg-slate-300")} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-900" data-testid={`queue-title-${request.id}`}>{request.category_name} · {request.issue}</p>
+                      <p className="truncate text-xs text-slate-500" data-testid={`queue-customer-${request.id}`}><span className="font-mono font-bold text-slate-400">{request.request_code}</span> · {request.customer_name} · {formatDate(request.preferred_date)} {request.time_slot}{request.technician_name ? ` · ${request.technician_name}` : ""}</p>
+                    </div>
+                    {isOperator && request.rating && request.rating.stars <= 2 && !request.complaint_followup && <span className="shrink-0 rounded bg-[#FEE2E2] px-1.5 py-0.5 text-[10px] font-bold text-[#991B1B]" data-testid={`queue-followup-${request.id}`}>Keluhan</span>}
+                    <StatusBadge status={request.status} testId={`queue-status-${request.id}`} className="shrink-0" />
+                  </div>
+                ) : (<>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-mono text-[11px] font-bold tracking-wider text-slate-400" data-testid={`queue-code-${request.id}`}>{request.request_code}</p>
@@ -474,8 +545,17 @@ export default function TechnicianDashboard() {
                     </span>
                   )}
                 </div>
+                </>)}
               </button>
-            ))}
+              </div>
+              );
+            })}
+            </div>
+            {sortedQueue.length > visibleQueue.length && (
+              <Button type="button" variant="outline" onClick={() => setVisible((count) => ({ key: queueKey, count: count.count + PAGE_SIZE }))} className="mt-3 w-full" data-testid="technician-queue-show-more">
+                Tampilkan {Math.min(PAGE_SIZE, sortedQueue.length - visibleQueue.length)} lagi · {visibleQueue.length} dari {sortedQueue.length}
+              </Button>
+            )}
             {queue.length === 0 && (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="technician-queue-empty">
                 <ClipboardList className="mx-auto size-8 text-slate-300" />
@@ -485,7 +565,8 @@ export default function TechnicianDashboard() {
             )}
           </div>
 
-          <div id="technician-detail-anchor" className="min-w-0 scroll-mt-20 lg:sticky lg:top-24">
+          <div id="technician-detail-anchor" className="min-w-0 scroll-mt-20 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-xl">
+            {selectedId && <button type="button" onClick={() => document.querySelector(`[data-testid="queue-item-${selectedId}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })} className="mb-2 flex items-center gap-1 text-xs font-bold text-[#0F52BA] lg:hidden" data-testid="technician-back-to-queue">↑ Kembali ke antrean</button>}
             {selectedId ? (
               <RequestDetailPanel key={selectedId} requestId={selectedId} technicians={technicians.data ?? []} isOperator={isOperator} />
             ) : (

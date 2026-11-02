@@ -19,6 +19,8 @@ import {
   formatRupiah,
   type LoyaltyStatus,
   type PaymentConfig,
+  type PromoCheck,
+  promoLabel,
   type PhotoUpload,
   type ServiceCategory,
   type ServiceRequest,
@@ -26,7 +28,7 @@ import {
   type TimeSlot,
 } from "@/lib/servis";
 
-type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location"> & { time_slot: TimeSlot | "" };
+type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location" | "promo_code"> & { time_slot: TimeSlot | "" };
 
 const INITIAL_FORM: BookingForm = {
   customer_name: "",
@@ -51,6 +53,14 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
   const [submittedRequest, setSubmittedRequest] = useState<ServiceRequest | null>(null);
   const [location, setLocation] = useState<ServiceRequestCreate["customer_location"]>(null);
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState<PromoCheck | null>(null);
+  const checkPromo = useMutation({
+    mutationFn: (code: string) => apiGet<PromoCheck>(`/payments/promo?code=${encodeURIComponent(code)}`),
+    onSuccess: (result) => { setPromo(result); if (result.valid) toast.success("Kode promo dipakai"); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Kode promo belum bisa dicek")),
+  });
+  const appliedPromo = promo?.valid ? promo.promo : null;
   const config = useQuery({ queryKey: ["payment-config"], queryFn: () => apiGet<PaymentConfig>("/payments/config"), staleTime: 60000 });
   const phoneDigits = form.phone.replace(/\D/g, "");
   const loyaltyQuery = useQuery({
@@ -94,13 +104,15 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
     setPhotos([]);
     setStep(1);
     setLocation(null);
+    setPromo(null);
+    setPromoInput("");
     setSubmittedRequest(null);
   };
 
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.time_slot) return;
-    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location });
+    createRequest.mutate({ ...form, time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "" });
   };
 
   if (submittedRequest) {
@@ -194,6 +206,21 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
                   <p className="mt-0.5">Anda sudah {loyalty.completed}× memakai ServisRumah. Pesanan ini dapat {[loyalty.free_visit && "gratis biaya kunjungan", loyalty.percent > 0 && `diskon ${loyalty.percent}% dari total perbaikan`].filter(Boolean).join(" dan ")}.</p>
                 </div>
               )}
+              <div className="rounded-xl border border-slate-200 p-4" data-testid="service-request-promo">
+                <label htmlFor="promo-code-input" className="text-sm font-semibold text-slate-700">Kode promo <span className="font-normal text-slate-400">(opsional)</span></label>
+                {appliedPromo ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm animate-reveal-up" data-testid="promo-applied">
+                    <span><b className="font-mono">{appliedPromo.code}</b> · diskon {promoLabel(appliedPromo)} dari total perbaikan</span>
+                    <button type="button" onClick={() => { setPromo(null); setPromoInput(""); }} className="text-xs font-bold text-slate-500 hover:text-red-700" data-testid="promo-remove-button">Hapus</button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex gap-2">
+                    <Input id="promo-code-input" value={promoInput} onChange={(event) => { setPromoInput(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20)); setPromo(null); }} placeholder="Contoh: LEBARAN25" className="h-10 font-mono uppercase" data-testid="promo-code-input" />
+                    <Button type="button" variant="outline" onClick={() => promoInput && checkPromo.mutate(promoInput)} disabled={!promoInput || checkPromo.isPending} className="h-10" data-testid="promo-apply-button">Pakai</Button>
+                  </div>
+                )}
+                {promo && !promo.valid && <p className="mt-1.5 text-xs font-semibold text-red-700" data-testid="promo-error">{promo.message}</p>}
+              </div>
               <div className="flex gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900" data-testid="service-request-trust-note"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#0F52BA]" /><p>{visitFee > 0 ? <>Biaya kunjungan <b>{formatRupiah(visitFee)}</b> dibayar online setelah pesanan dikirim. Jika Anda melanjutkan perbaikan, biaya ini <b>dipotong dari total tagihan</b>. Jika tidak, biaya ini menjadi pengganti transport teknisi.</> : "Gratis biaya survei awal. Estimasi harga dikonfirmasi teknisi setelah melihat kondisi alat."}</p></div>
             </div>
           )}

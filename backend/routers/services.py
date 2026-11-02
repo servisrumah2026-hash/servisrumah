@@ -8,6 +8,7 @@ from lib.service_requests import notify
 
 from lib.db import db
 from lib.payments import get_visit_fee, loyalty_for
+from lib.promos import redeem_promo
 from models.payment import LoyaltyInfo
 from lib.service_requests import find_request_or_404, normalise_request
 from models.payment import PaymentInfo
@@ -126,13 +127,19 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
     loyal = LoyaltyInfo(completed_before=loyalty.completed, percent=loyalty.percent, free_visit=loyalty.free_visit) if loyalty.eligible else None
     if loyal and loyal.free_visit:
         visit_fee = 0
-    needs_payment_flow = visit_fee > 0 or loyal is not None
+    promo = None
+    if payload.promo_code.strip():
+        try:
+            promo = await redeem_promo(payload.promo_code)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    needs_payment_flow = visit_fee > 0 or loyal is not None or promo is not None
     first_status = "awaiting_payment" if visit_fee > 0 else "pending"
     request = ServiceRequest(
-        **{**payload.model_dump(), "photo_ids": photo_ids},
+        **{**payload.model_dump(), "photo_ids": photo_ids, "promo_code": promo.code if promo else ""},
         category_name=category.name,
         status=first_status,
-        payment=PaymentInfo(visit_fee=visit_fee, loyalty=loyal) if needs_payment_flow else None,
+        payment=PaymentInfo(visit_fee=visit_fee, loyalty=loyal, promo=promo) if needs_payment_flow else None,
         status_history=[StatusEvent(status=first_status, label=STATUS_LABELS[first_status], note="Permintaan dibuat")],
     )
     await db.service_requests.insert_one(request.model_dump())

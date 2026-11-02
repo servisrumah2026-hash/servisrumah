@@ -16,7 +16,10 @@ from lib.payments import get_settings, get_visit_fee, payment_mode, xendit_refun
 from lib.service_requests import find_request_or_404, normalise_request, notify
 from models.auth import TemporaryPassword
 from models.service import ServiceRequest
+from lib.promos import normalise_code
 from models.payment import (
+    PromoCode,
+    PromoCreate,
     ActiveUpdate,
     DailyRevenue,
     RefundCreate,
@@ -41,6 +44,34 @@ async def read_settings() -> PaymentSettings:
 async def update_settings(payload: PaymentSettings) -> PaymentSettings:
     await db.settings.update_one({"key": "payment"}, {"$set": {"key": "payment", **payload.model_dump()}}, upsert=True)
     return await get_settings()
+
+
+@router.get("/promos", response_model=list[PromoCode])
+async def list_promos() -> list[PromoCode]:
+    documents = await db.promo_codes.find().sort("created_at", -1).to_list(200)
+    return [PromoCode(**document) for document in documents]
+
+
+@router.post("/promos", response_model=PromoCode)
+async def create_promo(payload: PromoCreate) -> PromoCode:
+    if payload.ends_on < payload.starts_on:
+        raise HTTPException(status_code=400, detail="Tanggal berakhir harus setelah tanggal mulai")
+    if payload.kind == "percent" and payload.value > 90:
+        raise HTTPException(status_code=400, detail="Diskon persen maksimal 90%")
+    code = normalise_code(payload.code)
+    if await db.promo_codes.find_one({"code": code}):
+        raise HTTPException(status_code=409, detail="Kode promo ini sudah ada")
+    promo = PromoCode(id=str(uuid.uuid4()), **{**payload.model_dump(), "code": code, "description": payload.description.strip()})
+    await db.promo_codes.insert_one(promo.model_dump())
+    return promo
+
+
+@router.patch("/promos/{promo_id}/active", response_model=PromoCode)
+async def set_promo_active(promo_id: str, payload: ActiveUpdate) -> PromoCode:
+    document = await db.promo_codes.find_one_and_update({"id": promo_id}, {"$set": {"active": payload.active}}, return_document=True)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Kode promo tidak ditemukan")
+    return PromoCode(**document)
 
 
 def refundable(request: ServiceRequest) -> bool:
@@ -149,6 +180,7 @@ async def finance(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> Fin
         balances_paid=totals["balance"], total_received=totals["paid"] + totals["balance"] - totals["refunded"],
         outstanding_balance=totals["outstanding"],
         awaiting_payment_orders=await db.service_requests.count_documents({"status": "awaiting_payment"}),
+        monthly_target=(await get_settings()).monthly_target,
         transactions=transactions,
         daily=[DailyRevenue(date=date, **values) for date, values in sorted(days.items())],
     )

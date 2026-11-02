@@ -49,6 +49,8 @@ class Estimate(BaseModel):
     total: int
     discount_percent: int = 0  # loyal-customer discount applied to the repair total
     discount: int = 0
+    promo_code: str = ""
+    promo_discount: int = 0  # stacks with the loyalty discount; both capped at the total
     note: str = ""
     sent_by_name: str
     sent_at: datetime = Field(default_factory=_utcnow)
@@ -72,6 +74,45 @@ class LoyaltyInfo(BaseModel):
     completed_before: int
     percent: int
     free_visit: bool
+
+
+PromoKind = Literal["percent", "amount"]
+
+
+class AppliedPromo(BaseModel):
+    code: str
+    kind: PromoKind
+    value: int
+
+
+class PromoCode(BaseModel):
+    id: str
+    code: str
+    kind: PromoKind
+    value: int
+    description: str = ""
+    starts_on: str  # YYYY-MM-DD (WIB), inclusive
+    ends_on: str
+    max_uses: int | None = None
+    used: int = 0
+    active: bool = True
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
+class PromoCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=20, pattern=r"^[A-Za-z0-9-]+$")
+    kind: PromoKind
+    value: int = Field(ge=1, le=10_000_000)
+    description: str = Field(default="", max_length=120)
+    starts_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    ends_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    max_uses: int | None = Field(default=None, ge=1, le=100_000)
+
+
+class PromoCheck(BaseModel):
+    valid: bool
+    message: str
+    promo: AppliedPromo | None = None
 
 
 class RefundInfo(BaseModel):
@@ -101,6 +142,7 @@ class PaymentInfo(BaseModel):
     fee_outcome: FeeOutcome | None = None  # None until the visit fee is paid
     attempts: int = 0
     loyalty: LoyaltyInfo | None = None
+    promo: AppliedPromo | None = None
     refund: RefundInfo | None = None
 
 
@@ -114,6 +156,7 @@ class PaymentSettings(BaseModel):
     loyalty_threshold: int = Field(default=DEFAULT_LOYALTY_THRESHOLD, ge=1, le=50)
     loyalty_percent: int = Field(default=DEFAULT_LOYALTY_PERCENT, ge=0, le=50)
     loyalty_free_visit: bool = True
+    monthly_target: int = Field(default=0, ge=0, le=10_000_000_000)  # 0 = no target
 
 
 class LoyaltyStatus(BaseModel):
@@ -168,6 +211,7 @@ class FinanceSummary(BaseModel):
     total_received: int
     outstanding_balance: int
     awaiting_payment_orders: int
+    monthly_target: int
     transactions: list[FinanceTransaction]
     daily: list[DailyRevenue]
 

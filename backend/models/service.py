@@ -64,6 +64,7 @@ class ServiceRequestCreate(BaseModel):
     notes: str = Field(default="", max_length=1000)
     photo_ids: list[str] = Field(default_factory=list, max_length=6)
     customer_location: GeoPoint | None = None
+    promo_code: str = Field(default="", max_length=20)
 
 
 class ServiceRating(BaseModel):

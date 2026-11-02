@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from lib.auth import get_current_user
 from lib.db import db
 from lib.proof_pdf import build_receipt_pdf
+from lib.promos import check_promo, promo_amount
 from lib.payments import create_invoice, fetch_xendit_status, is_expired, loyalty_for, mark_expired, mark_paid, payment_mode, get_visit_fee
 from lib.service_requests import apply_status, find_request_or_404, notify
 from models.payment import (
@@ -16,6 +17,7 @@ from models.payment import (
     EstimateCreate,
     EstimateDecision,
     LoyaltyStatus,
+    PromoCheck,
     PaymentCheckout,
     PaymentConfig,
     PaymentKind,
@@ -46,6 +48,11 @@ async def payment_config() -> PaymentConfig:
 @router.get("/payments/loyalty", response_model=LoyaltyStatus)
 async def loyalty_status(phone: str = Query(min_length=8, max_length=25)) -> LoyaltyStatus:
     return await loyalty_for(phone)
+
+
+@router.get("/payments/promo", response_model=PromoCheck)
+async def promo_check(code: str = Query(min_length=1, max_length=20)) -> PromoCheck:
+    return await check_promo(code)
 
 
 def _amount_for(request: ServiceRequest, kind: str) -> int:
@@ -183,7 +190,7 @@ async def decide_estimate(request_id: str, payload: EstimateDecision) -> Service
         raise HTTPException(status_code=409, detail="Rincian biaya ini sudah diputuskan")
     now = utcnow()
     if payload.approve:
-        balance_due = max(payment.estimate.total - payment.estimate.discount - payment.visit_fee, 0)
+        balance_due = max(payment.estimate.total - payment.estimate.discount - payment.estimate.promo_discount - payment.visit_fee, 0)
         result = await db.service_requests.update_one(
             {"id": request_id, "payment.estimate.decision": "pending"},
             {"$set": {"payment.estimate.decision": "approved", "payment.estimate.decided_at": now,
@@ -195,6 +202,7 @@ async def decide_estimate(request_id: str, payload: EstimateDecision) -> Service
         await notify(refreshed, "Perbaikan disetujui",
                      f"Total {rupiah(payment.estimate.total)}"
                      + (f", diskon pelanggan setia −{rupiah(payment.estimate.discount)}" if payment.estimate.discount else "")
+                     + (f", promo {payment.estimate.promo_code} −{rupiah(payment.estimate.promo_discount)}" if payment.estimate.promo_discount else "")
                      + (f", biaya kunjungan −{rupiah(payment.visit_fee)}" if payment.visit_fee else "") + ". "
                      + (f"Sisa tagihan {rupiah(balance_due)} bisa dibayar dari aplikasi." if balance_due else "Tidak ada sisa tagihan."))
         return _customer_view(refreshed)
@@ -229,7 +237,10 @@ async def send_estimate(request_id: str, payload: EstimateCreate, user: dict = D
     items = [item.model_copy(update={"name": item.name.strip()}) for item in payload.items]
     total = sum(item.amount for item in items)
     percent = payment.loyalty.percent if payment.loyalty else 0
-    estimate = Estimate(items=items, total=total, discount_percent=percent, discount=round(total * percent / 100),
+    loyalty_discount = round(total * percent / 100)
+    promo_discount = min(promo_amount(payment.promo, total), total - loyalty_discount)
+    estimate = Estimate(items=items, total=total, discount_percent=percent, discount=loyalty_discount,
+                        promo_code=payment.promo.code if payment.promo else "", promo_discount=max(promo_discount, 0),
                         note=payload.note.strip(), sent_by_name=user["name"])
     if estimate.total <= 0:
         raise HTTPException(status_code=400, detail="Total biaya harus lebih dari 0")
@@ -239,6 +250,7 @@ async def send_estimate(request_id: str, payload: EstimateCreate, user: dict = D
     await notify(refreshed, "Rincian biaya diperbarui" if revised else "Rincian biaya dari teknisi",
                  f"Total {rupiah(estimate.total)}"
                  + (f", diskon pelanggan setia {percent}% (−{rupiah(estimate.discount)})" if estimate.discount else "")
+                 + (f", promo {estimate.promo_code} (−{rupiah(estimate.promo_discount)})" if estimate.promo_discount else "")
                  + (f", dipotong biaya kunjungan {rupiah(payment.visit_fee)} bila Anda setuju" if payment.visit_fee else "")
                  + ". Buka pesanan untuk menyetujui atau menolak.")
     return refreshed
