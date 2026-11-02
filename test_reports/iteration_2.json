@@ -1,0 +1,86 @@
+{
+  "passed": 10,
+  "failed": 1,
+  "bugs": [
+    {
+      "severity": "medium",
+      "criterion": "Responsif",
+      "name": "technician-mobile-responsive-dashboard",
+      "description": "Technician dashboard (/teknisi) causes real document-level horizontal overflow at 390px mobile viewport once a queue item is selected and the detail panel opens. document.documentElement.scrollWidth grows to 432px while clientWidth stays 390px (confirmed with two independent runs). The horizontally-scrollable status filter tabs row (technician-filter-tabs, buttons like technician-filter-on_the_way-button / in_progress / completed / cancelled) combined with the two-column detail grid pushes the page itself wider than the viewport, producing a visible horizontal scrollbar/page shift on screen, violating 'tanpa overflow horizontal'.",
+      "evidence": "Playwright page.evaluate on /teknisi after login + opening a queue item: {\"docWidth\":432,\"clientWidth\":390} with offending elements technician-filter-on_the_way-button (right=465..559), technician-filter-in_progress-button, technician-filter-completed-button, technician-filter-cancelled-button. Screenshot technician-mobile-debug-overflow-detail-open-mobile.png shows the filter tab row extending past the 390px frame. Reproduced twice (ran-inline and reran-persisted) with the same failure."
+    }
+  ],
+  "action_items": [
+    {
+      "type": "bug_followup",
+      "description": "Fix technician dashboard mobile layout so the filter tabs / detail grid do not expand document width beyond the viewport at 390px when a queue item is selected.",
+      "severity": "medium"
+    }
+  ],
+  "retest_needed": true,
+  "checks": [
+    {
+      "criterion": "Pelanggan dapat melampirkan foto kerusakan di langkah 3 wizard (jadwal & foto)",
+      "name": "wizard-photo-upload-validation",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Uploaded a valid PNG -> preview shown and removable; non-image file rejected with toast 'bukan file gambar'; >5MB file rejected with toast 'melebihi batas 5 MB'; wizard continued to step 4 with summary-value-foto showing '1 foto terlampir'."
+    },
+    {
+      "criterion": "Wizard tidak terkirim otomatis dan permintaan dapat dikirim",
+      "name": "wizard-manual-submit-and-track",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "After 'Lanjut' on step 3, confirmation step rendered and GET /api/service-requests confirmed the fixture customer name was NOT yet present; clicking 'Kirim permintaan' produced success card with code matching /^SRV-/; 'Lihat progres' opened tracking/detail showing the same code."
+    },
+    {
+      "criterion": "Login teknisi",
+      "name": "technician-login-logout-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "GET /teknisi redirected to /teknisi/login; wrong password showed technician-login-error; correct credentials (teknisi@servisrumah.id / Teknisi123!) opened dashboard (technician-title visible, URL /teknisi); Keluar returned to /teknisi/login and re-visiting /teknisi redirected again. Expected 401 console errors noted per spec_deviations."
+    },
+    {
+      "criterion": "Dashboard antrean teknisi",
+      "name": "technician-dashboard-queue-detail",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "summary-pending/active/completed/cancelled-value cards visible; filter 'Baru' showed created fixture queue-item; clicking it opened technician-detail-panel with correct customer name, phone, address and notes; 'Semua' filter restored the item."
+    },
+    {
+      "criterion": "Aksi teknisi: terima, tetapkan teknisi, perbarui status",
+      "name": "technician-request-actions-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Accept -> assignee select appeared; assigned tech-andi -> technician-current-assignee showed 'Andi Saputra'; 3x technician-next-status-button clicks progressed to completed; technician-actions-closed shown when closed; GET /api/technician/requests/{id} confirmed status=completed, technician_name=Andi Saputra."
+    },
+    {
+      "criterion": "Notifikasi in-app pelanggan",
+      "name": "customer-notifications-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Technician accept/assign/status(on_the_way) via API produced notifications (GET /api/notifications?request_ids=... non-empty); with localStorage containing the request id, bell badge matched unread count; opening sheet showed unread dot; clicking item opened request-detail-dialog with request-detail-timeline; 'Tandai semua sudah dibaca' removed the badge (notification-unread-count count 0)."
+    },
+    {
+      "criterion": "Privasi data pelanggan",
+      "name": "test_tscheck_privacy",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/service-requests (no ids) -> 200 []; GET /api/service-requests?ids={created.id} -> 200 with the fixture row; GET /api/technician/summary, /technician/requests, /technician/technicians without session -> 401 each."
+    },
+    {
+      "criterion": "Responsif (halaman pelanggan)",
+      "name": "mobile-responsive-service-flow",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran existing check at 390x844: header, CTA, wizard and tracking tabs visible with no document horizontal overflow."
+    },
+    {
+      "criterion": "Responsif (dashboard teknisi)",
+      "name": "technician-mobile-responsive-dashboard",
+      "lane": "browser",
+      "status": "failed",
+      "evidence": "document.documentElement.scrollWidth=432 vs clientWidth=390 after opening a queue item's detail panel at 390px viewport (horizontal overflow). See bugs[] for full evidence."
+    }
+  ]
+}

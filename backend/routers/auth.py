@@ -1,0 +1,43 @@
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+
+from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_technician, verify_password
+from lib.db import db
+from models.auth import LoginRequest, UserPublic
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def to_public(user: dict) -> UserPublic:
+    return UserPublic(id=user["id"], email=user["email"], name=user["name"], role=user["role"])
+
+
+@router.post("/login", response_model=UserPublic)
+async def login(payload: LoginRequest, response: Response) -> UserPublic:
+    user = await db.users.find_one({"email": payload.email.strip().lower()})
+    if user is None or not verify_password(payload.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email atau kata sandi salah")
+    token = await create_session(user["id"])
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=int(SESSION_TTL.total_seconds()),
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
+    return to_public(user)
+
+
+@router.post("/logout")
+async def logout(request: Request, response: Response) -> dict[str, bool]:
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        await db.sessions.delete_one({"token": token})
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return {"ok": True}
+
+
+@router.get("/me", response_model=UserPublic)
+async def me(user: dict = Depends(get_current_technician)) -> UserPublic:
+    return to_public(user)

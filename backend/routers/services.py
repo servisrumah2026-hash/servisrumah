@@ -1,9 +1,8 @@
-from datetime import timezone
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from lib.db import db
-from models.service import ServiceCategory, ServiceRequest, ServiceRequestCreate
+from lib.service_requests import find_request_or_404, normalise_request
+from models.service import STATUS_LABELS, ServiceCategory, ServiceRequest, ServiceRequestCreate, StatusEvent
 
 
 router = APIRouter(prefix="/services", tags=["services"])
@@ -49,11 +48,8 @@ CATEGORIES = [
 CATEGORY_BY_ID = {category.id: category for category in CATEGORIES}
 
 
-def _normalise_request(document: dict) -> ServiceRequest:
-    created_at = document.get("created_at")
-    if created_at is not None and created_at.tzinfo is None:
-        document["created_at"] = created_at.replace(tzinfo=timezone.utc)
-    return ServiceRequest(**document)
+def parse_ids(raw: str) -> list[str]:
+    return [value for value in (part.strip() for part in raw.split(",")) if value][:50]
 
 
 @router.get("/categories", response_model=list[ServiceCategory])
@@ -62,9 +58,13 @@ async def get_categories() -> list[ServiceCategory]:
 
 
 @requests_router.get("", response_model=list[ServiceRequest])
-async def get_service_requests() -> list[ServiceRequest]:
-    documents = await db.service_requests.find().sort("created_at", -1).to_list(100)
-    return [_normalise_request(document) for document in documents]
+async def get_service_requests(ids: str = Query(default="")) -> list[ServiceRequest]:
+    """Customers only see the requests whose ids their device stored; the full queue is technician-only."""
+    request_ids = parse_ids(ids)
+    if not request_ids:
+        return []
+    documents = await db.service_requests.find({"id": {"$in": request_ids}}).sort("created_at", -1).to_list(50)
+    return [normalise_request(document) for document in documents]
 
 
 @requests_router.post("", response_model=ServiceRequest)
@@ -73,9 +73,16 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
     if category is None:
         raise HTTPException(status_code=400, detail="Kategori layanan tidak ditemukan")
 
+    photo_ids = list(dict.fromkeys(payload.photo_ids))
+    if photo_ids:
+        found = await db.photos.count_documents({"id": {"$in": photo_ids}})
+        if found != len(photo_ids):
+            raise HTTPException(status_code=400, detail="Sebagian foto tidak ditemukan, silakan unggah ulang")
+
     request = ServiceRequest(
-        **payload.model_dump(),
+        **{**payload.model_dump(), "photo_ids": photo_ids},
         category_name=category.name,
+        status_history=[StatusEvent(status="pending", label=STATUS_LABELS["pending"], note="Permintaan dibuat")],
     )
     await db.service_requests.insert_one(request.model_dump())
     return request
@@ -83,7 +90,4 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
 
 @requests_router.get("/{request_id}", response_model=ServiceRequest)
 async def get_service_request(request_id: str) -> ServiceRequest:
-    document = await db.service_requests.find_one({"id": request_id})
-    if document is None:
-        raise HTTPException(status_code=404, detail="Permintaan servis tidak ditemukan")
-    return _normalise_request(document)
+    return await find_request_or_404(request_id)

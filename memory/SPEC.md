@@ -1,20 +1,28 @@
-# ServisRumah MVP
+# ServisRumah
 
 ## What it does
-ServisRumah membantu pelanggan mengajukan jasa servis alat rumah tangga dan melihat status permintaan mereka.
+Pelanggan mengajukan servis alat rumah tangga (dengan foto kerusakan opsional) dan memantau progres lewat pusat notifikasi in-app. Teknisi/operator masuk ke panel teknisi untuk mengelola antrean.
 
-## Data model
-- `ServiceCategory`: kategori AC, kulkas, mesin cuci, kompor, dan lainnya.
-- `ServiceRequest`: identitas pelanggan, telepon, kategori, keluhan, alamat, tanggal dan slot kunjungan, catatan, kode permintaan, status, dan waktu dibuat.
+## Data model (MongoDB)
+- `service_requests`: customer_name, phone, category_id/category_name, issue, address, preferred_date (YYYY-MM-DD), time_slot (pagi|siang|sore), notes, photo_ids[], request_code (SRV-XXXXXX), status, technician_id/technician_name, status_history[{status,label,note,at}], created_at, updated_at.
+- Status: pending → accepted → assigned → on_the_way → in_progress → completed; cancelled kapan saja sebelum ditutup. completed/cancelled = ditutup (tidak bisa diubah).
+- `notifications`: request_id, request_code, status, title, message, read, created_at. Dibuat otomatis tiap perubahan status oleh teknisi (bukan saat pembuatan).
+- `photos`: id, content_type, size, data (binary). Maks 5 MB, JPG/PNG/WEBP/GIF/HEIC. Maks 6 foto per permintaan.
+- `technicians` (daftar penugasan, seed): tech-andi Andi Saputra, tech-budi Budi Hartono, tech-citra Citra Lestari.
+- `users` + `sessions` (TTL): akun login teknisi.
 
 ## Key flows
-1. Pelanggan memilih kategori dan keluhan.
-2. Pelanggan mengisi nama, nomor telepon, alamat, tanggal, dan slot waktu.
-3. Pelanggan meninjau ringkasan lalu mengirim permintaan servis.
-4. Permintaan tersimpan ke MongoDB dengan status `pending` dan tampil di bagian Lacak Servis.
+1. Pelanggan: wizard 4 langkah (kategori/keluhan → kontak/alamat → jadwal + foto + catatan → konfirmasi) → kode permintaan. ID permintaan disimpan di localStorage perangkat (`servisrumah.my-request-ids`); bagian "Lacak servis" & notifikasi hanya menampilkan permintaan dari perangkat ini.
+2. Notifikasi: ikon lonceng di header, badge jumlah belum dibaca, klik item → tandai dibaca + buka dialog detail permintaan (timeline). "Tandai semua sudah dibaca". Polling 15 detik.
+3. Teknisi: /teknisi/login → /teknisi. Ringkasan (Baru/Aktif/Selesai/Dibatalkan), filter status, antrean, panel detail (data pelanggan, foto, tindakan: Terima, Tetapkan teknisi, langkah berikutnya, ubah status manual, garis waktu).
+
+## API
+- Publik: GET /api/services/categories; POST /api/service-requests; GET /api/service-requests?ids=a,b; GET /api/service-requests/{id}; POST /api/photos (multipart `file`); GET /api/photos/{id}; GET /api/notifications?request_ids=a,b; POST /api/notifications/{id}/read; POST /api/notifications/read-all {request_ids}.
+- Auth: POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me (cookie httpOnly `sr_session`).
+- Teknisi (butuh login, 401 jika tidak): GET /api/technician/summary, /technicians, /requests?status=, /requests/{id}; POST /requests/{id}/accept, /assign {technician_id}, /status {status}.
 
 ## Auth and roles
-Tidak ada autentikasi pada MVP ini. Semua permintaan ditampilkan sebagai demo pelanggan pada perangkat yang sama.
+Satu peran `technician` (operator). Akun di-seed saat startup dari backend/.env (TECHNICIAN_EMAIL / TECHNICIAN_PASSWORD) — lihat memory/test_credentials.md. Pelanggan tanpa akun.
 
 ## Integrations
-Tidak ada integrasi pihak ketiga. WhatsApp/telepon ditampilkan sebagai tautan kontak biasa.
+Tidak ada integrasi pihak ketiga. Notifikasi hanya in-app (tanpa WhatsApp/SMS/email).

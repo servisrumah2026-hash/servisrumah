@@ -1,0 +1,186 @@
+// Hand-written mirrors of backend/models/service.py and backend/models/auth.py — keep in sync.
+
+export type TimeSlot = "pagi" | "siang" | "sore";
+export type RequestStatus =
+  | "pending"
+  | "accepted"
+  | "assigned"
+  | "on_the_way"
+  | "in_progress"
+  | "completed"
+  | "cancelled";
+
+export interface ServiceCategory {
+  id: string;
+  name: string;
+  description: string;
+  price_estimate: string;
+  icon_key: string;
+}
+
+export interface StatusEvent {
+  status: RequestStatus;
+  label: string;
+  note: string;
+  at: string;
+}
+
+export interface ServiceRequestCreate {
+  customer_name: string;
+  phone: string;
+  category_id: string;
+  issue: string;
+  address: string;
+  preferred_date: string;
+  time_slot: TimeSlot;
+  notes: string;
+  photo_ids: string[];
+}
+
+export interface ServiceRequest extends ServiceRequestCreate {
+  id: string;
+  request_code: string;
+  category_name: string;
+  status: RequestStatus;
+  technician_id: string | null;
+  technician_name: string | null;
+  status_history: StatusEvent[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServiceNotification {
+  id: string;
+  request_id: string;
+  request_code: string;
+  status: RequestStatus;
+  title: string;
+  message: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface MarkAllReadResult {
+  updated: number;
+}
+
+export interface PhotoUpload {
+  id: string;
+  url: string;
+  content_type: string;
+  size: number;
+}
+
+export interface Technician {
+  id: string;
+  name: string;
+  phone: string;
+  specialty: string;
+}
+
+export interface DashboardSummary {
+  pending: number;
+  active: number;
+  completed: number;
+  cancelled: number;
+  total: number;
+}
+
+export interface TechnicianUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+}
+
+export const STATUS_LABELS: Record<RequestStatus, string> = {
+  pending: "Menunggu konfirmasi",
+  accepted: "Dikonfirmasi",
+  assigned: "Teknisi ditugaskan",
+  on_the_way: "Teknisi dalam perjalanan",
+  in_progress: "Sedang dikerjakan",
+  completed: "Selesai",
+  cancelled: "Dibatalkan",
+};
+
+export const STATUS_STYLES: Record<RequestStatus, string> = {
+  pending: "border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]",
+  accepted: "border-[#BFDBFE] bg-[#EFF6FF] text-[#0F52BA]",
+  assigned: "border-[#BAE6FD] bg-[#E0F2FE] text-[#075985]",
+  on_the_way: "border-[#99F6E4] bg-[#CCFBF1] text-[#115E59]",
+  in_progress: "border-[#C7D2FE] bg-[#E0E7FF] text-[#3730A3]",
+  completed: "border-[#A7F3D0] bg-[#D1FAE5] text-[#065F46]",
+  cancelled: "border-[#FCA5A5] bg-[#FEE2E2] text-[#991B1B]",
+};
+
+export const STATUS_FLOW: RequestStatus[] = [
+  "pending",
+  "accepted",
+  "assigned",
+  "on_the_way",
+  "in_progress",
+  "completed",
+];
+
+export const CLOSED_STATUSES: RequestStatus[] = ["completed", "cancelled"];
+
+export const TIME_SLOT_LABELS: Record<TimeSlot, string> = {
+  pagi: "Pagi · 08.00–11.00",
+  siang: "Siang · 11.00–14.00",
+  sore: "Sore · 14.00–17.00",
+};
+
+export const CATEGORY_FALLBACKS: ServiceCategory[] = [
+  { id: "ac", name: "AC", description: "Tidak dingin, bocor, atau perlu cuci AC", price_estimate: "Mulai dari Rp 75.000", icon_key: "wind" },
+  { id: "kulkas", name: "Kulkas", description: "Kurang dingin, bunga es, atau kompresor bising", price_estimate: "Mulai dari Rp 100.000", icon_key: "refrigerator" },
+  { id: "mesin_cuci", name: "Mesin Cuci", description: "Tidak berputar, bocor, atau modul error", price_estimate: "Mulai dari Rp 90.000", icon_key: "washing-machine" },
+  { id: "kompor", name: "Kompor", description: "Api kecil, pemantik mati, atau bocor gas", price_estimate: "Mulai dari Rp 80.000", icon_key: "flame" },
+  { id: "lainnya", name: "Lainnya", description: "Microwave, dispenser, pompa air, dan lainnya", price_estimate: "Konsultasi awal gratis", icon_key: "package" },
+];
+
+export const ISSUE_OPTIONS: Record<string, string[]> = {
+  ac: ["Tidak dingin", "Bocor air", "Suara bising", "Cuci AC / maintenance", "Mati total"],
+  kulkas: ["Kurang dingin", "Bocor / bunga es", "Lampu mati", "Kompresor bising", "Freon habis"],
+  mesin_cuci: ["Tidak mau berputar", "Air tidak mengalir", "Bocor", "Suara bergetar kencang", "Modul error"],
+  kompor: ["Api merah / kecil", "Pemantik mati", "Bocor gas", "Tersumbat", "Service berkala"],
+  lainnya: ["Microwave / oven", "Dispenser air", "Water heater", "Pompa air", "TV / smart device"],
+};
+
+export const photoUrl = (id: string) => `/api/photos/${id}`;
+
+export function formatDate(value: string) {
+  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(
+    new Date(`${value}T00:00:00`),
+  );
+}
+
+export function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+// Customers have no account: the device remembers which requests it created.
+const MY_REQUESTS_KEY = "servisrumah.my-request-ids";
+
+export function getMyRequestIds(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(MY_REQUESTS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function addMyRequestId(id: string): string[] {
+  const next = [id, ...getMyRequestIds().filter((value) => value !== id)].slice(0, 50);
+  try {
+    window.localStorage.setItem(MY_REQUESTS_KEY, JSON.stringify(next));
+  } catch {
+    // Storage may be unavailable (private mode); tracking then lasts for this visit only.
+  }
+  return next;
+}

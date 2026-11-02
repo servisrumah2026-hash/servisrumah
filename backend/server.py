@@ -17,13 +17,33 @@ load_dotenv(ROOT_DIR / '.env')
 
 # MongoDB connection
 from lib.db import client, db, ensure_indexes
+from lib.auth import ensure_seed_data
+from routers.auth import router as auth_router
+from routers.notifications import router as notifications_router
+from routers.photos import router as photos_router
 from routers.services import requests_router, router as services_router
+from routers.technician import router as technician_router
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+
+async def _seed() -> None:
+    try:
+        await ensure_seed_data()
+    except Exception as exc:  # never block boot on seeding; the log names what to fix
+        logger.error("ensure_seed_data: %s", exc)
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    app.state.seed_task = asyncio.create_task(_seed())
     yield
     client.close()
 
@@ -35,6 +55,10 @@ app = FastAPI(lifespan=lifespan)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(services_router)
 api_router.include_router(requests_router)
+api_router.include_router(photos_router)
+api_router.include_router(notifications_router)
+api_router.include_router(auth_router)
+api_router.include_router(technician_router)
 
 
 # Define Models
@@ -63,6 +87,7 @@ async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
 
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
@@ -70,13 +95,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 # Keep the /api router mounted last so every endpoint above is reachable.
 app.include_router(api_router)

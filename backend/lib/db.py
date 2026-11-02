@@ -22,6 +22,21 @@ INDEXES: dict[str, list[IndexModel]] = {
     "service_requests": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_at_desc"),
+        IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
+    ],
+    "notifications": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("request_id", ASCENDING), ("created_at", DESCENDING)], name="request_created"),
+    ],
+    "photos": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "technicians": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "users": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("email", ASCENDING)], name="email", unique=True),
+    ],
+    "sessions": [
+        IndexModel([("token", ASCENDING)], name="token", unique=True),
+        IndexModel([("expires_at", ASCENDING)], name="expires_ttl", expireAfterSeconds=0),
     ],
 }
 

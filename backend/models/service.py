@@ -6,7 +6,25 @@ from pydantic import BaseModel, Field
 
 
 TimeSlot = Literal["pagi", "siang", "sore"]
-RequestStatus = Literal["pending", "assigned", "in_progress", "completed", "cancelled"]
+RequestStatus = Literal[
+    "pending", "accepted", "assigned", "on_the_way", "in_progress", "completed", "cancelled"
+]
+
+STATUS_LABELS: dict[str, str] = {
+    "pending": "Menunggu konfirmasi",
+    "accepted": "Dikonfirmasi",
+    "assigned": "Teknisi ditugaskan",
+    "on_the_way": "Teknisi dalam perjalanan",
+    "in_progress": "Sedang dikerjakan",
+    "completed": "Selesai",
+    "cancelled": "Dibatalkan",
+}
+CLOSED_STATUSES = {"completed", "cancelled"}
+ACTIVE_STATUSES = ["accepted", "assigned", "on_the_way", "in_progress"]
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class ServiceCategory(BaseModel):
@@ -15,6 +33,13 @@ class ServiceCategory(BaseModel):
     description: str
     price_estimate: str
     icon_key: str
+
+
+class StatusEvent(BaseModel):
+    status: RequestStatus
+    label: str
+    note: str = ""
+    at: datetime = Field(default_factory=utcnow)
 
 
 class ServiceRequestCreate(BaseModel):
@@ -26,6 +51,7 @@ class ServiceRequestCreate(BaseModel):
     preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     time_slot: TimeSlot
     notes: str = Field(default="", max_length=1000)
+    photo_ids: list[str] = Field(default_factory=list, max_length=6)
 
 
 class ServiceRequest(ServiceRequestCreate):
@@ -33,4 +59,58 @@ class ServiceRequest(ServiceRequestCreate):
     request_code: str = Field(default_factory=lambda: f"SRV-{uuid4().hex[:6].upper()}")
     category_name: str
     status: RequestStatus = "pending"
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    technician_id: str | None = None
+    technician_name: str | None = None
+    status_history: list[StatusEvent] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Notification(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid4()))
+    request_id: str
+    request_code: str
+    status: RequestStatus
+    title: str
+    message: str
+    read: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class MarkAllRead(BaseModel):
+    request_ids: list[str] = Field(max_length=50)
+
+
+class MarkAllReadResult(BaseModel):
+    updated: int
+
+
+class PhotoUpload(BaseModel):
+    id: str
+    url: str
+    content_type: str
+    size: int
+
+
+class Technician(BaseModel):
+    id: str
+    name: str
+    phone: str
+    specialty: str
+
+
+class StatusUpdate(BaseModel):
+    status: RequestStatus
+    note: str = Field(default="", max_length=300)
+
+
+class AssignTechnician(BaseModel):
+    technician_id: str
+
+
+class DashboardSummary(BaseModel):
+    pending: int
+    active: int
+    completed: int
+    cancelled: int
+    total: int

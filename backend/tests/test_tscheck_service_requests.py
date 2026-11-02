@@ -17,7 +17,7 @@ def test_created_request_is_returned_by_tracking_list(client):
     assert create_response.status_code == 200
     created = create_response.json()
 
-    list_response = client.get("/service-requests")
+    list_response = client.get("/service-requests", params={"ids": created["id"]})
     assert list_response.status_code == 200
     matching = [item for item in list_response.json() if item["id"] == created["id"]]
     assert len(matching) == 1

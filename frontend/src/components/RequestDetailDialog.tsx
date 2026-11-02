@@ -1,0 +1,61 @@
+import { useQuery } from "@tanstack/react-query";
+import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
+
+import { RequestTimeline } from "@/components/RequestTimeline";
+import { StatusBadge } from "@/components/StatusBadge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { apiGet } from "@/lib/api";
+import { TIME_SLOT_LABELS, formatDate, photoUrl, type ServiceRequest } from "@/lib/servis";
+
+export function RequestDetailDialog({ requestId, onClose }: { requestId: string | null; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ["service-request", requestId],
+    queryFn: () => apiGet<ServiceRequest>(`/service-requests/${requestId}`),
+    enabled: requestId !== null,
+    refetchInterval: 15000,
+    retry: false,
+  });
+  const request = detail.isError ? undefined : detail.data;
+
+  return (
+    <Dialog open={requestId !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" data-testid="request-detail-dialog">
+        <DialogHeader>
+          <p className="font-mono text-xs font-bold tracking-wider text-slate-400" data-testid="request-detail-code">
+            {request?.request_code ?? "Memuat..."}
+          </p>
+          <DialogTitle className="font-heading text-xl font-bold" data-testid="request-detail-title">
+            {request ? `${request.category_name} · ${request.issue}` : "Detail permintaan"}
+          </DialogTitle>
+          <DialogDescription data-testid="request-detail-description">
+            {detail.isError ? "Detail belum bisa dimuat. Coba lagi sebentar." : "Progres servis diperbarui otomatis."}
+          </DialogDescription>
+        </DialogHeader>
+        {request && (
+          <div className="space-y-5">
+            <StatusBadge status={request.status} testId="request-detail-status" />
+            <div className="grid gap-2.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+              <p className="flex items-center gap-2" data-testid="request-detail-schedule"><CalendarDays className="size-4 text-slate-400" />{formatDate(request.preferred_date)} · {TIME_SLOT_LABELS[request.time_slot]}</p>
+              <p className="flex items-start gap-2" data-testid="request-detail-address"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.address}</p>
+              <p className="flex items-center gap-2" data-testid="request-detail-technician"><UserRound className="size-4 text-slate-400" />{request.technician_name ?? "Teknisi belum ditetapkan"}</p>
+              {request.notes && <p className="flex items-start gap-2" data-testid="request-detail-notes"><NotebookPen className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.notes}</p>}
+            </div>
+            {request.photo_ids.length > 0 && (
+              <div className="grid grid-cols-4 gap-2" data-testid="request-detail-photos">
+                {request.photo_ids.map((id, index) => (
+                  <a key={id} href={photoUrl(id)} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-lg border border-slate-200" data-testid={`request-detail-photo-${index}`}>
+                    <img src={photoUrl(id)} alt={`Foto kerusakan ${index + 1}`} className="size-full object-cover transition-transform duration-300 hover:scale-105" />
+                  </a>
+                ))}
+              </div>
+            )}
+            <div>
+              <p className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Progres servis</p>
+              <RequestTimeline request={request} testIdPrefix="request-detail" />
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

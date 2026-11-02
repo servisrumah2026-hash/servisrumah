@@ -1,0 +1,85 @@
+"""Shared service-request helpers: datetime normalisation and status changes that notify the customer."""
+
+from datetime import timezone
+
+from fastapi import HTTPException
+
+from lib.db import db
+from models.service import (
+    CLOSED_STATUSES,
+    STATUS_LABELS,
+    Notification,
+    ServiceRequest,
+    StatusEvent,
+    utcnow,
+)
+
+NOTIFICATION_COPY: dict[str, tuple[str, str]] = {
+    "accepted": ("Permintaan dikonfirmasi", "Permintaan {code} sudah dikonfirmasi. Kami sedang menyiapkan teknisi."),
+    "assigned": ("Teknisi ditugaskan", "{tech} akan menangani permintaan {code}."),
+    "on_the_way": ("Teknisi dalam perjalanan", "{tech} sedang menuju alamat Anda."),
+    "in_progress": ("Pengerjaan dimulai", "Teknisi mulai memperbaiki {category} Anda."),
+    "completed": ("Servis selesai", "Permintaan {code} telah selesai. Terima kasih telah memakai ServisRumah!"),
+    "cancelled": ("Permintaan dibatalkan", "Permintaan {code} dibatalkan. Hubungi kami jika masih butuh bantuan."),
+}
+
+
+def _aware(value):
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def normalise_request(document: dict) -> ServiceRequest:
+    document = dict(document)
+    for field in ("created_at", "updated_at"):
+        if field in document:
+            document[field] = _aware(document[field])
+    document["status_history"] = [
+        {**event, "at": _aware(event.get("at"))} for event in document.get("status_history", [])
+    ]
+    return ServiceRequest(**document)
+
+
+def normalise_notification(document: dict) -> Notification:
+    document = dict(document)
+    document["created_at"] = _aware(document.get("created_at"))
+    return Notification(**document)
+
+
+async def find_request_or_404(request_id: str) -> ServiceRequest:
+    document = await db.service_requests.find_one({"id": request_id})
+    if document is None:
+        raise HTTPException(status_code=404, detail="Permintaan servis tidak ditemukan")
+    return normalise_request(document)
+
+
+async def apply_status(
+    current: ServiceRequest,
+    status: str,
+    note: str = "",
+    extra: dict | None = None,
+) -> ServiceRequest:
+    if current.status in CLOSED_STATUSES:
+        raise HTTPException(status_code=400, detail="Permintaan ini sudah ditutup")
+
+    fields = dict(extra or {})
+    now = utcnow()
+    event = StatusEvent(status=status, label=STATUS_LABELS[status], note=note, at=now)
+    await db.service_requests.update_one(
+        {"id": current.id},
+        {"$set": {"status": status, "updated_at": now, **fields}, "$push": {"status_history": event.model_dump()}},
+    )
+
+    title, template = NOTIFICATION_COPY[status]
+    technician_name = fields.get("technician_name", current.technician_name) or "Teknisi kami"
+    notification = Notification(
+        request_id=current.id,
+        request_code=current.request_code,
+        status=status,
+        title=title,
+        message=template.format(code=current.request_code, tech=technician_name, category=current.category_name),
+        created_at=now,
+    )
+    await db.notifications.insert_one(notification.model_dump())
+    return await find_request_or_404(current.id)

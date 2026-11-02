@@ -1,0 +1,334 @@
+import { useState } from "react";
+import { Link, Navigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  Clock3,
+  ImageIcon,
+  Inbox,
+  LogOut,
+  MapPin,
+  NotebookPen,
+  Phone,
+  RefreshCw,
+  UserRound,
+  Wrench,
+  XCircle,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { RequestTimeline } from "@/components/RequestTimeline";
+import { StatusBadge } from "@/components/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { ApiError, apiErrorMessage, apiGet, apiPost } from "@/lib/api";
+import { endSession } from "@/lib/session";
+import { cn } from "@/lib/utils";
+import {
+  CLOSED_STATUSES,
+  STATUS_LABELS,
+  TIME_SLOT_LABELS,
+  formatDate,
+  formatDateTime,
+  photoUrl,
+  type DashboardSummary,
+  type RequestStatus,
+  type ServiceRequest,
+  type Technician,
+  type TechnicianUser,
+} from "@/lib/servis";
+
+type QueueFilter = "all" | RequestStatus;
+
+const FILTERS: { value: QueueFilter; label: string }[] = [
+  { value: "all", label: "Semua" },
+  { value: "pending", label: "Baru" },
+  { value: "accepted", label: "Dikonfirmasi" },
+  { value: "assigned", label: "Ditugaskan" },
+  { value: "on_the_way", label: "Dalam perjalanan" },
+  { value: "in_progress", label: "Dikerjakan" },
+  { value: "completed", label: "Selesai" },
+  { value: "cancelled", label: "Dibatalkan" },
+];
+
+// Field statuses an operator can set by hand; "pending" is the creation state only.
+const MANUAL_STATUSES: RequestStatus[] = ["accepted", "on_the_way", "in_progress", "completed", "cancelled"];
+
+const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: string }>> = {
+  assigned: { status: "on_the_way", label: "Tandai teknisi berangkat" },
+  on_the_way: { status: "in_progress", label: "Mulai pengerjaan" },
+  in_progress: { status: "completed", label: "Selesaikan servis" },
+};
+
+function useInvalidateQueue() {
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({ queryKey: ["technician-requests"] });
+    queryClient.invalidateQueries({ queryKey: ["technician-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["technician-request"] });
+  };
+}
+
+function SummaryCard({ label, value, icon: Icon, tone, testId }: { label: string; value: number | undefined; icon: typeof Inbox; tone: string; testId: string }) {
+  return (
+    <Card className="border-slate-200 shadow-sm" data-testid={testId}>
+      <CardContent className="flex items-center gap-4 p-4 sm:p-5">
+        <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", tone)}><Icon className="size-5" /></span>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+          <p className="font-heading text-2xl font-bold text-slate-950" data-testid={`${testId}-value`}>{value ?? "–"}</p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RequestDetailPanel({ requestId, technicians }: { requestId: string; technicians: Technician[] }) {
+  const invalidate = useInvalidateQueue();
+  const detail = useQuery({
+    queryKey: ["technician-request", requestId],
+    queryFn: () => apiGet<ServiceRequest>(`/technician/requests/${requestId}`),
+    retry: false,
+  });
+  const request = detail.isError ? undefined : detail.data;
+  const [assignee, setAssignee] = useState("");
+  const [manualStatus, setManualStatus] = useState<RequestStatus | "">("");
+
+  const onSuccess = (message: string) => (updated: ServiceRequest) => {
+    invalidate();
+    toast.success(`${message} · notifikasi terkirim ke pelanggan`, { description: `${updated.request_code} → ${STATUS_LABELS[updated.status]}` });
+  };
+  const onError = (error: unknown) => toast.error(apiErrorMessage(error, "Aksi gagal. Coba lagi."));
+
+  const accept = useMutation({
+    mutationFn: () => apiPost<ServiceRequest>(`/technician/requests/${requestId}/accept`),
+    onSuccess: onSuccess("Permintaan diterima"),
+    onError,
+  });
+  const assign = useMutation({
+    mutationFn: (technicianId: string) => apiPost<ServiceRequest>(`/technician/requests/${requestId}/assign`, { technician_id: technicianId }),
+    onSuccess: onSuccess("Teknisi ditetapkan"),
+    onError,
+  });
+  const changeStatus = useMutation({
+    mutationFn: (status: RequestStatus) => apiPost<ServiceRequest>(`/technician/requests/${requestId}/status`, { status }),
+    onSuccess: (updated) => {
+      setManualStatus("");
+      onSuccess("Status diperbarui")(updated);
+    },
+    onError,
+  });
+  const busy = accept.isPending || assign.isPending || changeStatus.isPending;
+
+  if (!request) {
+    return (
+      <Card className="border-slate-200" data-testid="technician-detail-panel">
+        <CardContent className="px-6 py-16 text-center text-sm text-slate-500" data-testid="technician-detail-loading">
+          {detail.isError ? "Detail belum bisa dimuat." : "Memuat detail..."}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const closed = CLOSED_STATUSES.includes(request.status);
+  const next = NEXT_STEP[request.status];
+
+  return (
+    <Card className="animate-reveal-up border-slate-200 shadow-[0_24px_60px_-36px_rgba(15,23,42,0.4)]" data-testid="technician-detail-panel">
+      <CardContent className="space-y-6 p-5 sm:p-6">
+        <div className="flex min-w-0 items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-mono text-xs font-bold tracking-wider text-slate-400" data-testid="technician-detail-code">{request.request_code}</p>
+            <h2 className="mt-1 break-words font-heading text-xl font-bold text-slate-950" data-testid="technician-detail-title">{request.category_name} · {request.issue}</h2>
+            <p className="mt-1 text-xs text-slate-500" data-testid="technician-detail-created">Masuk {formatDateTime(request.created_at)}</p>
+          </div>
+          <StatusBadge status={request.status} testId="technician-detail-status" />
+        </div>
+
+        <div className="grid gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-2">
+          <p className="flex items-center gap-2" data-testid="technician-detail-customer"><UserRound className="size-4 text-slate-400" />{request.customer_name}</p>
+          <a href={`tel:${request.phone}`} className="flex items-center gap-2 font-semibold text-[#0F52BA] hover:underline" data-testid="technician-detail-phone"><Phone className="size-4" />{request.phone}</a>
+          <p className="flex items-center gap-2 sm:col-span-2" data-testid="technician-detail-schedule"><CalendarDays className="size-4 text-slate-400" />{formatDate(request.preferred_date)} · {TIME_SLOT_LABELS[request.time_slot]}</p>
+          <p className="flex min-w-0 items-start gap-2 break-words sm:col-span-2" data-testid="technician-detail-address"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.address}</p>
+          {request.notes && <p className="flex items-start gap-2 sm:col-span-2" data-testid="technician-detail-notes"><NotebookPen className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.notes}</p>}
+        </div>
+
+        <div>
+          <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"><ImageIcon className="size-3.5" />Foto kerusakan</p>
+          {request.photo_ids.length > 0 ? (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" data-testid="technician-detail-photos">
+              {request.photo_ids.map((id, index) => (
+                <a key={id} href={photoUrl(id)} target="_blank" rel="noreferrer" className="aspect-square overflow-hidden rounded-lg border border-slate-200" data-testid={`technician-detail-photo-${index}`}>
+                  <img src={photoUrl(id)} alt={`Foto kerusakan ${index + 1}`} className="size-full object-cover transition-transform duration-300 hover:scale-105" />
+                </a>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400" data-testid="technician-detail-no-photos">Pelanggan tidak melampirkan foto.</p>
+          )}
+        </div>
+
+        <div className="space-y-4 rounded-xl border border-slate-200 p-4" data-testid="technician-actions">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Tindakan</p>
+          {closed ? (
+            <p className="text-sm text-slate-500" data-testid="technician-actions-closed">Permintaan sudah ditutup — tidak ada tindakan lanjutan.</p>
+          ) : (
+            <>
+              {request.status === "pending" && (
+                <Button type="button" onClick={() => accept.mutate()} disabled={busy} className="h-10 w-full bg-[#059669] hover:bg-[#047857]" data-testid="technician-accept-button">
+                  <CheckCircle2 className="size-4" /> Terima permintaan
+                </Button>
+              )}
+              <div>
+                <label htmlFor="assignee-select" className="text-sm font-semibold text-slate-700">Teknisi bertugas</label>
+                <p className="text-xs text-slate-500" data-testid="technician-current-assignee">Saat ini: {request.technician_name ?? "belum ada"}</p>
+                <div className="mt-2 flex gap-2">
+                  <select id="assignee-select" value={assignee} onChange={(event) => setAssignee(event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="technician-assignee-select">
+                    <option value="">Pilih teknisi...</option>
+                    {technicians.map((technician) => <option key={technician.id} value={technician.id}>{technician.name} · {technician.specialty}</option>)}
+                  </select>
+                  <Button type="button" onClick={() => assign.mutate(assignee)} disabled={!assignee || busy} className="h-10 bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-assign-button">Tetapkan</Button>
+                </div>
+              </div>
+              {next && (
+                <Button type="button" onClick={() => changeStatus.mutate(next.status)} disabled={busy} className="h-10 w-full bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-next-status-button">
+                  {next.label}
+                </Button>
+              )}
+              <div>
+                <label htmlFor="manual-status-select" className="text-sm font-semibold text-slate-700">Ubah status manual</label>
+                <div className="mt-2 flex gap-2">
+                  <select id="manual-status-select" value={manualStatus} onChange={(event) => setManualStatus(event.target.value as RequestStatus | "")} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none transition-[border-color,box-shadow] focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="technician-status-select">
+                    <option value="">Pilih status...</option>
+                    {MANUAL_STATUSES.filter((status) => status !== request.status).map((status) => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}
+                  </select>
+                  <Button type="button" variant="outline" onClick={() => manualStatus && changeStatus.mutate(manualStatus)} disabled={!manualStatus || busy} className="h-10" data-testid="technician-status-update-button">Perbarui</Button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Garis waktu</p>
+          <RequestTimeline request={request} testIdPrefix="technician-detail" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function TechnicianDashboard() {
+  const [filter, setFilter] = useState<QueueFilter>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const me = useQuery({ queryKey: ["auth", "me"], queryFn: () => apiGet<TechnicianUser>("/auth/me"), retry: false });
+  const authed = Boolean(me.data) && !me.isError;
+  const unauthorized = me.error instanceof ApiError && me.error.status === 401;
+
+  const requests = useQuery({
+    queryKey: ["technician-requests", filter],
+    queryFn: () => apiGet<ServiceRequest[]>(`/technician/requests${filter === "all" ? "" : `?status=${filter}`}`),
+    enabled: authed,
+    refetchInterval: 20000,
+  });
+  const summary = useQuery({ queryKey: ["technician-summary"], queryFn: () => apiGet<DashboardSummary>("/technician/summary"), enabled: authed, refetchInterval: 20000 });
+  const technicians = useQuery({ queryKey: ["technician-roster"], queryFn: () => apiGet<Technician[]>("/technician/technicians"), enabled: authed });
+
+  if (unauthorized) return <Navigate to="/teknisi/login" replace />;
+
+  const queue = requests.isError ? [] : requests.data ?? [];
+  const stats = summary.isError ? undefined : summary.data;
+
+  const selectRequest = (id: string) => {
+    setSelectedId(id);
+    if (window.innerWidth < 1024) {
+      window.setTimeout(() => document.getElementById("technician-detail-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#F1F5F9] text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-xl" data-testid="technician-header">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-2.5" data-testid="technician-brand-link">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[#0F52BA] text-white"><Wrench className="size-5" /></span>
+              <span className="hidden font-heading text-lg font-bold sm:inline">Servis<span className="text-[#0F52BA]">Rumah</span></span>
+            </Link>
+            <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600" data-testid="technician-panel-label">Panel teknisi</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm font-semibold text-slate-600 sm:inline" data-testid="technician-user-name">{me.data?.name ?? ""}</span>
+            <Button type="button" variant="outline" size="lg" onClick={() => endSession("/teknisi/login")} data-testid="technician-logout-button"><LogOut className="size-4" />Keluar</Button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">Operasional hari ini</p>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">Antrean servis</h1>
+          </div>
+          <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="technician-summary">
+          <SummaryCard label="Baru" value={stats?.pending} icon={Inbox} tone="bg-[#FEF3C7] text-[#92400E]" testId="summary-pending" />
+          <SummaryCard label="Aktif" value={stats?.active} icon={Clock3} tone="bg-blue-50 text-[#0F52BA]" testId="summary-active" />
+          <SummaryCard label="Selesai" value={stats?.completed} icon={CheckCircle2} tone="bg-[#D1FAE5] text-[#065F46]" testId="summary-completed" />
+          <SummaryCard label="Dibatalkan" value={stats?.cancelled} icon={XCircle} tone="bg-[#FEE2E2] text-[#991B1B]" testId="summary-cancelled" />
+        </div>
+
+        <div className="mt-6 flex gap-1.5 overflow-x-auto pb-1" data-testid="technician-filter-tabs">
+          {FILTERS.map((item) => (
+            <button key={item.value} type="button" onClick={() => setFilter(item.value)} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", filter === item.value ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900")} data-testid={`technician-filter-${item.value}-button`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start">
+          <div className="min-w-0 space-y-3" data-testid="technician-queue">
+            {queue.map((request) => (
+              <button key={request.id} type="button" onClick={() => selectRequest(request.id)} className={cn("w-full rounded-xl border bg-white p-4 text-left shadow-sm transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md", selectedId === request.id ? "border-[#0F52BA] ring-2 ring-blue-100" : "border-slate-200")} data-testid={`queue-item-${request.id}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[11px] font-bold tracking-wider text-slate-400" data-testid={`queue-code-${request.id}`}>{request.request_code}</p>
+                    <p className="mt-0.5 truncate font-heading text-sm font-bold text-slate-900" data-testid={`queue-title-${request.id}`}>{request.category_name} · {request.issue}</p>
+                  </div>
+                  <StatusBadge status={request.status} testId={`queue-status-${request.id}`} />
+                </div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <span className="flex items-center gap-1.5" data-testid={`queue-customer-${request.id}`}><UserRound className="size-3.5" />{request.customer_name}</span>
+                  <span className="flex items-center gap-1.5" data-testid={`queue-schedule-${request.id}`}><CalendarDays className="size-3.5" />{formatDate(request.preferred_date)} · {request.time_slot}</span>
+                  {request.technician_name && <span className="flex items-center gap-1.5" data-testid={`queue-technician-${request.id}`}><Wrench className="size-3.5" />{request.technician_name}</span>}
+                  {request.photo_ids.length > 0 && <span className="flex items-center gap-1.5" data-testid={`queue-photos-${request.id}`}><ImageIcon className="size-3.5" />{request.photo_ids.length}</span>}
+                </div>
+              </button>
+            ))}
+            {queue.length === 0 && (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="technician-queue-empty">
+                <ClipboardList className="mx-auto size-8 text-slate-300" />
+                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : "Tidak ada permintaan di status ini"}</p>
+              </div>
+            )}
+          </div>
+
+          <div id="technician-detail-anchor" className="min-w-0 scroll-mt-20 lg:sticky lg:top-24">
+            {selectedId ? (
+              <RequestDetailPanel key={selectedId} requestId={selectedId} technicians={technicians.data ?? []} />
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center" data-testid="technician-detail-placeholder">
+                <p className="font-heading font-bold text-slate-800">Pilih permintaan dari antrean</p>
+                <p className="mt-1 text-sm text-slate-500">Detail pelanggan, foto, dan tindakan akan tampil di sini.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
