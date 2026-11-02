@@ -37,6 +37,7 @@ import { LiveMap } from "@/components/LiveMap";
 import { MonthlyReportCard } from "@/components/OperatorSettings";
 import { ProofButtons } from "@/components/ProofButtons";
 import { SlotWarning } from "@/components/SlotWarning";
+import { QuickAssign } from "@/components/QuickAssign";
 import { RouteToCustomerButton, StaffPaymentCard } from "@/components/StaffPaymentCard";
 import { FinancePanel, OperatorsPanel } from "@/components/SuperAdminPanels";
 import { WarrantyClaimAdmin } from "@/components/WarrantyClaimAdmin";
@@ -547,6 +548,7 @@ export default function TechnicianDashboard() {
                 </div>
                 </>)}
               </button>
+              {isOperator && !request.technician_id && (request.status === "pending" || request.status === "accepted") && <QuickAssign request={request} technicians={technicians.data ?? []} />}
               </div>
               );
             })}

@@ -123,6 +123,18 @@ export interface PromoCode {
   used: number;
   active: boolean;
   created_at: string;
+  phone_key: string | null;
+  origin: "manual" | "winback";
+  customer_name: string;
+}
+
+export interface PublicPromo {
+  code: string;
+  kind: PromoKind;
+  value: number;
+  description: string;
+  ends_on: string;
+  remaining: number | null;
 }
 
 export interface PromoCreate {
@@ -200,6 +212,10 @@ export interface PaymentSettings {
   loyalty_percent: number;
   loyalty_free_visit: boolean;
   monthly_target: number;
+  winback_enabled: boolean;
+  winback_days: number;
+  winback_percent: number;
+  winback_valid_days: number;
 }
 
 export interface PaymentCheckout {
@@ -384,8 +400,9 @@ export interface ServiceNotification {
   status: RequestStatus;
   title: string;
   message: string;
-  kind: "status" | "reminder" | "info" | "receipt" | "payment_reminder";
+  kind: "status" | "reminder" | "info" | "receipt" | "payment_reminder" | "promo";
   payment_kind: PaymentKind | null;
+  promo_code: string | null;
   read: boolean;
   created_at: string;
 }

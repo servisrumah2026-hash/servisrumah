@@ -121,6 +121,11 @@ export function NotificationCenter({ requestIds, onOpenRequest, requests = [] }:
                         Unduh bukti servis (PDF)
                       </a>
                     )}
+                    {item.kind === "promo" && item.promo_code && (
+                      <a href={`/?promo=${encodeURIComponent(item.promo_code)}`} onClick={(event) => event.stopPropagation()} className="mt-1.5 flex w-fit items-center gap-1.5 rounded-lg border border-dashed border-emerald-400 bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-100" data-testid={`notification-promo-link-${item.id}`}>
+                        <span className="font-mono">{item.promo_code}</span> · Pakai sekarang
+                      </a>
+                    )}
                     {item.kind === "receipt" && item.payment_kind && (
                       <a href={receiptPdfUrl(item.request_id, item.payment_kind)} download onClick={(event) => event.stopPropagation()} className="mt-1.5 flex w-fit items-center gap-1 text-xs font-bold text-[#059669] hover:underline" data-testid={`notification-receipt-link-${item.id}`}>
                         Unduh kuitansi (PDF)

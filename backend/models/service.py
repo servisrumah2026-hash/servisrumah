@@ -177,8 +177,9 @@ class Notification(BaseModel):
     status: RequestStatus
     title: str
     message: str
-    kind: Literal["status", "reminder", "info", "receipt", "payment_reminder"] = "status"
+    kind: Literal["status", "reminder", "info", "receipt", "payment_reminder", "promo"] = "status"
     payment_kind: Literal["visit", "balance"] | None = None  # set on receipt / payment-reminder notifications
+    promo_code: str | None = None  # set on win-back promo notifications
     read: bool = False
     created_at: datetime = Field(default_factory=utcnow)
 

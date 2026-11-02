@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, R
 from lib.auth import get_current_user
 from lib.db import db
 from lib.proof_pdf import build_receipt_pdf
-from lib.promos import check_promo, promo_amount
+from lib.promos import check_promo, promo_amount, public_promos
 from lib.payments import create_invoice, fetch_xendit_status, is_expired, loyalty_for, mark_expired, mark_paid, payment_mode, get_visit_fee
 from lib.service_requests import apply_status, find_request_or_404, notify
 from models.payment import (
@@ -18,6 +18,7 @@ from models.payment import (
     EstimateDecision,
     LoyaltyStatus,
     PromoCheck,
+    PublicPromo,
     PaymentCheckout,
     PaymentConfig,
     PaymentKind,
@@ -51,8 +52,13 @@ async def loyalty_status(phone: str = Query(min_length=8, max_length=25)) -> Loy
 
 
 @router.get("/payments/promo", response_model=PromoCheck)
-async def promo_check(code: str = Query(min_length=1, max_length=20)) -> PromoCheck:
-    return await check_promo(code)
+async def promo_check(code: str = Query(min_length=1, max_length=20), phone: str = Query(default="", max_length=25)) -> PromoCheck:
+    return await check_promo(code, phone)
+
+
+@router.get("/payments/promos/active", response_model=list[PublicPromo])
+async def active_promos() -> list[PublicPromo]:
+    return await public_promos()
 
 
 def _amount_for(request: ServiceRequest, kind: str) -> int:

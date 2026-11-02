@@ -1,7 +1,8 @@
 import { BalanceReminders } from "@/components/PaymentPanel";
 import { LoyaltyCard } from "@/components/LoyaltyCard";
+import { PromoBanner } from "@/components/PromoBanner";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -101,6 +102,19 @@ export default function Home() {
   );
 
   const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const [prefillPromo, setPrefillPromo] = useState<{ code: string; nonce: number } | null>(null);
+  const applyPromo = (code: string) => {
+    setPrefillPromo({ code, nonce: Date.now() });
+    window.setTimeout(() => scrollTo("request-section"), 50);
+  };
+  const [searchParams, setSearchParams] = useSearchParams();
+  const promoFromLink = searchParams.get("promo");
+  useEffect(() => {
+    if (!promoFromLink) return;
+    applyPromo(promoFromLink.toUpperCase());
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promoFromLink]);
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#F8FAFC] text-slate-900">
@@ -115,6 +129,7 @@ export default function Home() {
         </div>
       </header>
 
+      <PromoBanner onUse={applyPromo} />
       <section className="relative border-b border-slate-200 bg-white" data-testid="hero-section">
         <div className="pointer-events-none absolute -right-24 -top-28 size-80 rounded-full bg-blue-100/60 blur-3xl" />
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-16 lg:px-8 lg:py-20">
@@ -143,7 +158,7 @@ export default function Home() {
       <section id="request-section" className="scroll-mt-20 border-y border-slate-200 bg-[#F1F5F9]" data-testid="request-section">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[0.82fr_1.18fr] lg:items-start lg:gap-20 lg:px-8 lg:py-20">
           <div className="pt-2 lg:sticky lg:top-24"><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="request-eyebrow">Mudah dan cepat</p><h2 className="mt-3 font-heading text-3xl font-bold leading-tight tracking-tight text-slate-950 sm:text-4xl" data-testid="request-title">Ceritakan masalahnya, kami carikan solusinya.</h2><p className="mt-5 max-w-md text-base leading-7 text-slate-600" data-testid="request-description">Isi detail singkat dan lampirkan foto agar teknisi datang dengan persiapan yang tepat.</p><div className="mt-8 space-y-5" data-testid="request-benefits"><div className="flex gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F52BA] shadow-sm"><Clock3 className="size-4" /></span><div><p className="text-sm font-bold text-slate-800" data-testid="benefit-fast-title">Konfirmasi dalam 15 menit</p><p className="mt-1 text-sm text-slate-500" data-testid="benefit-fast-description">Kabar terbaru langsung masuk ke notifikasi.</p></div></div><div className="flex gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F52BA] shadow-sm"><ShieldCheck className="size-4" /></span><div><p className="text-sm font-bold text-slate-800" data-testid="benefit-trust-title">Teknisi terverifikasi</p><p className="mt-1 text-sm text-slate-500" data-testid="benefit-trust-description">Pengerjaan rapi dan ada garansi servis.</p></div></div></div></div>
-          <RequestWizard categories={categories} onSubmitted={(request) => setMyIds(addMyRequestId(request.id))} onViewRequest={setOpenRequestId} />
+          <RequestWizard categories={categories} onSubmitted={(request) => setMyIds(addMyRequestId(request.id))} onViewRequest={setOpenRequestId} prefillPromo={prefillPromo} />
         </div>
       </section>
 

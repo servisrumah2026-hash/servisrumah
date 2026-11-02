@@ -97,6 +97,19 @@ class PromoCode(BaseModel):
     used: int = 0
     active: bool = True
     created_at: datetime = Field(default_factory=_utcnow)
+    phone_key: str | None = None  # personal (win-back) code: only this phone number may use it
+    origin: Literal["manual", "winback"] = "manual"
+    customer_name: str = ""
+
+
+class PublicPromo(BaseModel):
+    """What the home-page banner shows: seasonal, public, currently redeemable codes."""
+    code: str
+    kind: PromoKind
+    value: int
+    description: str
+    ends_on: str
+    remaining: int | None
 
 
 class PromoCreate(BaseModel):
@@ -157,6 +170,10 @@ class PaymentSettings(BaseModel):
     loyalty_percent: int = Field(default=DEFAULT_LOYALTY_PERCENT, ge=0, le=50)
     loyalty_free_visit: bool = True
     monthly_target: int = Field(default=0, ge=0, le=10_000_000_000)  # 0 = no target
+    winback_enabled: bool = True
+    winback_days: int = Field(default=60, ge=14, le=365)  # loyal customer idle this long gets a personal code
+    winback_percent: int = Field(default=15, ge=1, le=90)
+    winback_valid_days: int = Field(default=30, ge=1, le=180)
 
 
 class LoyaltyStatus(BaseModel):

@@ -130,7 +130,7 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
     promo = None
     if payload.promo_code.strip():
         try:
-            promo = await redeem_promo(payload.promo_code)
+            promo = await redeem_promo(payload.promo_code, payload.phone)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
     needs_payment_flow = visit_fee > 0 or loyal is not None or promo is not None

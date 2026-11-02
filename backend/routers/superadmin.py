@@ -61,6 +61,8 @@ async def create_promo(payload: PromoCreate) -> PromoCode:
     code = normalise_code(payload.code)
     if await db.promo_codes.find_one({"code": code}):
         raise HTTPException(status_code=409, detail="Kode promo ini sudah ada")
+    if code.startswith("KANGEN-"):
+        raise HTTPException(status_code=400, detail="Awalan KANGEN- dipakai untuk kode pribadi otomatis")
     promo = PromoCode(id=str(uuid.uuid4()), **{**payload.model_dump(), "code": code, "description": payload.description.strip()})
     await db.promo_codes.insert_one(promo.model_dump())
     return promo

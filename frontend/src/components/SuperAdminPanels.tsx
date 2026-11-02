@@ -65,6 +65,16 @@ function VisitFeeCard() {
         </div>
       </div>
       <div className="lg:col-span-2">
+        <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Ticket className="size-4 text-emerald-600" />Hadiah kangen otomatis</p>
+        <p className="mt-1 text-sm text-slate-500">Pelanggan setia yang lama tidak memesan menerima kode promo pribadi (sekali pakai, khusus nomornya) lewat notifikasi aplikasi.</p>
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <label className="flex h-10 items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={current.winback_enabled} onChange={(event) => set({ winback_enabled: event.target.checked })} className="size-4 accent-[#059669]" data-testid="winback-enabled-checkbox" />Aktif</label>
+          <div className="space-y-1.5"><Label htmlFor="winback-days-input">Tidak memesan selama (hari)</Label><Input id="winback-days-input" inputMode="numeric" value={String(current.winback_days)} onChange={(event) => set({ winback_days: num(event.target.value) })} className="h-10 w-28" data-testid="winback-days-input" /></div>
+          <div className="space-y-1.5"><Label htmlFor="winback-percent-input">Diskon (%)</Label><Input id="winback-percent-input" inputMode="numeric" value={String(current.winback_percent)} onChange={(event) => set({ winback_percent: num(event.target.value) })} className="h-10 w-24" data-testid="winback-percent-input" /></div>
+          <div className="space-y-1.5"><Label htmlFor="winback-valid-input">Berlaku (hari)</Label><Input id="winback-valid-input" inputMode="numeric" value={String(current.winback_valid_days)} onChange={(event) => set({ winback_valid_days: num(event.target.value) })} className="h-10 w-24" data-testid="winback-valid-input" /></div>
+        </div>
+      </div>
+      <div className="lg:col-span-2">
         <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Target className="size-4 text-[#D97706]" />Target pendapatan bulanan</p>
         <div className="mt-2 flex flex-wrap items-end gap-3">
           <div className="space-y-1.5"><Label htmlFor="monthly-target-input">Target (Rp)</Label><Input id="monthly-target-input" inputMode="numeric" value={String(current.monthly_target)} onChange={(event) => set({ monthly_target: num(event.target.value) })} className="h-10 w-48" data-testid="monthly-target-input" /></div>
@@ -156,6 +166,7 @@ export function PromoPanel() {
   const queryClient = useQueryClient();
   const promos = useQuery({ queryKey: ["superadmin-promos"], queryFn: () => apiGet<PromoCode[]>("/superadmin/promos") });
   const [open, setOpen] = useState(false);
+  const [showPersonal, setShowPersonal] = useState(false);
   const [form, setForm] = useState<PromoCreate>(EMPTY_PROMO);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["superadmin-promos"] });
   const create = useMutation({
@@ -174,17 +185,20 @@ export function PromoPanel() {
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="promo-panel">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Ticket className="size-4 text-emerald-600" />Kode promo musiman</p><p className="text-sm text-slate-500">Pelanggan memasukkan kode saat memesan. Bisa digabung dengan diskon pelanggan setia.</p></div>
-        <Button type="button" onClick={() => setOpen(true)} className="bg-[#059669] hover:bg-[#047857]" data-testid="promo-create-button"><Plus className="size-4" />Buat kode</Button>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600"><input type="checkbox" checked={showPersonal} onChange={(event) => setShowPersonal(event.target.checked)} className="size-3.5 accent-[#059669]" data-testid="promo-show-personal-checkbox" />Tampilkan kode kangen ({(promos.data ?? []).filter((promo) => promo.origin === "winback").length})</label>
+          <Button type="button" onClick={() => setOpen(true)} className="bg-[#059669] hover:bg-[#047857]" data-testid="promo-create-button"><Plus className="size-4" />Buat kode</Button>
+        </div>
       </div>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[560px] text-left text-sm" data-testid="promo-table">
           <thead className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500"><tr><th className="py-2 pr-3">Kode</th><th className="py-2 pr-3">Diskon</th><th className="py-2 pr-3">Berlaku</th><th className="py-2 pr-3">Dipakai</th><th className="py-2">Status</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {(promos.data ?? []).map((promo) => {
+            {(promos.data ?? []).filter((promo) => showPersonal || promo.origin !== "winback").map((promo) => {
               const state = !promo.active ? "Nonaktif" : now > promo.ends_on ? "Berakhir" : now < promo.starts_on ? "Terjadwal" : promo.max_uses !== null && promo.used >= promo.max_uses ? "Kuota habis" : "Aktif";
               return (
                 <tr key={promo.id} data-testid={`promo-row-${promo.code}`}>
-                  <td className="py-2 pr-3"><p className="font-mono font-bold">{promo.code}</p>{promo.description && <p className="text-xs text-slate-500">{promo.description}</p>}</td>
+                  <td className="py-2 pr-3"><p className="font-mono font-bold">{promo.code}</p>{promo.origin === "winback" ? <p className="text-xs text-violet-700">Pribadi · {promo.customer_name}</p> : promo.description && <p className="text-xs text-slate-500">{promo.description}</p>}</td>
                   <td className="py-2 pr-3 font-semibold">{promoLabel(promo)}</td>
                   <td className="py-2 pr-3 text-xs">{promo.starts_on} → {promo.ends_on}</td>
                   <td className="py-2 pr-3 tabular-nums" data-testid={`promo-used-${promo.code}`}>{promo.used}{promo.max_uses !== null ? ` / ${promo.max_uses}` : ""}</td>

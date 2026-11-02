@@ -124,9 +124,10 @@ async def apply_status(
     return await find_request_or_404(current.id)
 
 
-async def notify(current: ServiceRequest, title: str, message: str, kind: str = "info", payment_kind: str | None = None) -> None:
+async def notify(current: ServiceRequest, title: str, message: str, kind: str = "info", payment_kind: str | None = None, promo_code: str | None = None) -> None:
     notification = Notification(
         payment_kind=payment_kind,
+        promo_code=promo_code,
         request_id=current.id,
         request_code=current.request_code,
         status=current.status,

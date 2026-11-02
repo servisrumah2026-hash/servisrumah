@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Query
 
 from lib.db import db
+from lib.promos import ensure_winback_promos
 from lib.service_requests import normalise_notification, normalise_request, notify
 from models.service import CLOSED_STATUSES, TIME_SLOT_LABELS, MarkAllRead, MarkAllReadResult, Notification
 from routers.services import parse_ids
@@ -78,6 +79,7 @@ async def get_notifications(request_ids: str = Query(default="")) -> list[Notifi
         return []
     await ensure_visit_reminders(ids)
     await ensure_balance_reminders(ids)
+    await ensure_winback_promos(ids)
     documents = await db.notifications.find({"request_id": {"$in": ids}}).sort("created_at", -1).to_list(100)
     return [normalise_notification(document) for document in documents]
 

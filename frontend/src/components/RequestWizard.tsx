@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, CalendarDays, Check, CheckCircle2, ChevronRight, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -45,9 +45,11 @@ interface RequestWizardProps {
   categories: ServiceCategory[];
   onSubmitted: (request: ServiceRequest) => void;
   onViewRequest: (requestId: string) => void;
+  /** Code chosen from the promo banner / a promo notification; `nonce` re-applies the same code. */
+  prefillPromo?: { code: string; nonce: number } | null;
 }
 
-export function RequestWizard({ categories, onSubmitted, onViewRequest }: RequestWizardProps) {
+export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillPromo }: RequestWizardProps) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<BookingForm>(INITIAL_FORM);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
@@ -56,11 +58,22 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest }: Reques
   const [promoInput, setPromoInput] = useState("");
   const [promo, setPromo] = useState<PromoCheck | null>(null);
   const checkPromo = useMutation({
-    mutationFn: (code: string) => apiGet<PromoCheck>(`/payments/promo?code=${encodeURIComponent(code)}`),
+    mutationFn: (code: string) => apiGet<PromoCheck>(`/payments/promo?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(form.phone)}`),
     onSuccess: (result) => { setPromo(result); if (result.valid) toast.success("Kode promo dipakai"); },
     onError: (error) => toast.error(apiErrorMessage(error, "Kode promo belum bisa dicek")),
   });
   const appliedPromo = promo?.valid ? promo.promo : null;
+  useEffect(() => {
+    if (!prefillPromo) return;
+    setPromoInput(prefillPromo.code);
+    setPromo(null);
+    toast.success(`Kode ${prefillPromo.code} disiapkan · otomatis dipakai di langkah konfirmasi`);
+  }, [prefillPromo]);
+  // Personal codes are phone-bound, so validate once the customer reaches the summary step.
+  useEffect(() => {
+    if (step === 4 && promoInput && !promo && !checkPromo.isPending && prefillPromo?.code === promoInput) checkPromo.mutate(promoInput);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, prefillPromo]);
   const config = useQuery({ queryKey: ["payment-config"], queryFn: () => apiGet<PaymentConfig>("/payments/config"), staleTime: 60000 });
   const phoneDigits = form.phone.replace(/\D/g, "");
   const loyaltyQuery = useQuery({
