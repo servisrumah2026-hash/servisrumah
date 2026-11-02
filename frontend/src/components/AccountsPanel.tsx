@@ -46,7 +46,7 @@ export function AccountsPanel() {
       refreshAll();
       setDeactivating(null);
       toast.success(`${result.account.name} dinonaktifkan`, {
-        description: result.released_visits > 0 ? `${result.released_visits} kunjungan aktif dilepas dan menunggu penugasan ulang` : "Tidak ada kunjungan yang dilepas",
+        description: result.released_visits > 0 ? `${result.reassigned_visits} kunjungan dipindah otomatis ke teknisi lain${result.released_visits > result.reassigned_visits ? `, ${result.released_visits - result.reassigned_visits} kembali ke antrean (perlu teknisi baru)` : ""}` : "Tidak ada kunjungan yang dilepas",
       });
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal dinonaktifkan")),

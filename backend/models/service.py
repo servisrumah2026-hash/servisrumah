@@ -209,6 +209,7 @@ class ServiceRequest(ServiceRequestCreate):
     live_eta: LiveEta | None = None
     wa_log: list["WaLogEntry"] = Field(default_factory=list)
     auto_assigned_score: int | None = None  # set when the system picked the technician
+    needs_reassign: str | None = None  # reason when automatic reassignment found no replacement
     payment: PaymentInfo | None = None  # None for free visits (return visits, warranty claims) and legacy orders
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -432,3 +433,50 @@ class MapStops(BaseModel):
     geocoding_enabled: bool
     geocoding_message: str
     stops: list[MapStop]
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    technician_id: str
+    name: str
+    specialty: str
+    completed: int
+    closed: int
+    completion_rate: float | None
+    on_time_rate: float | None
+    avg_rating: float | None
+    score: int | None  # 0–100: mean of completion and on-time rate; None until min_jobs closed
+    eligible: bool
+    is_champion: bool
+
+
+class Leaderboard(BaseModel):
+    month: str  # YYYY-MM
+    current_month: str
+    min_jobs: int
+    champion_id: str | None
+    entries: list[LeaderboardEntry]
+
+
+class LeaveCreate(BaseModel):
+    technician_id: str | None = None  # operators pick; technicians always book their own
+    start_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    end_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    reason: str = Field(default="Libur", max_length=120)
+
+
+class TechnicianLeave(BaseModel):
+    id: str
+    technician_id: str
+    technician_name: str
+    start_date: str
+    end_date: str
+    reason: str
+    created_by_name: str
+    created_at: datetime
+
+
+class LeaveResult(BaseModel):
+    leave: TechnicianLeave
+    moved: int  # visits handed to another technician automatically
+    flagged: int  # visits returned to the queue as "Perlu teknisi baru"

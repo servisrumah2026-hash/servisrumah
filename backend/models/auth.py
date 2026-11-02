@@ -56,6 +56,7 @@ class DeactivateAccount(BaseModel):
 class DeactivateResult(BaseModel):
     account: TechnicianAccount
     released_visits: int
+    reassigned_visits: int = 0  # of the released visits, how many went straight to another technician
 
 
 AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed"]

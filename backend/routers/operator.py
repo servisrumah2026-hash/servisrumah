@@ -14,6 +14,7 @@ from lib.business import get_business
 from lib.db import db
 from lib.service_requests import normalise_request
 from lib.service_requests import apply_status, find_request_or_404
+from lib.leaves import leave_on
 from lib.performance import performance_report
 from lib.suggest import suggest_technicians
 from models.business import BulkAssign, BulkAssignResult, BulkSlotIssue, BusinessProfile, SlotLoad
@@ -100,6 +101,8 @@ async def bulk_assign(payload: BulkAssign) -> BulkAssignResult:
             continue
         if request.status not in BULK_ASSIGNABLE:
             skipped.append(f"{request.request_code}: status {STATUS_LABELS[request.status].lower()}")
+        elif await leave_on(technician["id"], request.preferred_date):
+            skipped.append(f"{request.request_code}: {technician['name']} libur tanggal {request.preferred_date}")
         elif request.technician_id == technician["id"]:
             skipped.append(f"{request.request_code}: sudah ditugaskan ke {technician['name']}")
         else:

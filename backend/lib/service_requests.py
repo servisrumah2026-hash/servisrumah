@@ -102,6 +102,9 @@ async def apply_status(
         raise HTTPException(status_code=400, detail="Kirim rincian biaya dan tunggu persetujuan pelanggan sebelum menyelesaikan servis")
 
     fields = dict(extra or {})
+    if status == "assigned":
+        fields.setdefault("needs_reassign", None)
+        fields.setdefault("auto_assigned_score", None)
     now = utcnow()
     event = StatusEvent(status=status, label=STATUS_LABELS[status], note=note, at=now)
     if status != "on_the_way":

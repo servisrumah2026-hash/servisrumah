@@ -9,9 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from lib.audit import log_account_event
 from lib.auth import hash_password, require_operator
 from lib.db import db
-from lib.service_requests import notify, normalise_request
 from models.auth import CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
-from models.service import ACTIVE_STATUSES, STATUS_LABELS, StatusEvent, utcnow
+from models.service import ACTIVE_STATUSES
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
 
@@ -128,29 +127,18 @@ async def deactivate_account(
     await db.technicians.update_one({"id": technician_id}, {"$set": {"active": False}})
     await db.sessions.delete_many({"user_id": user_id})
 
-    released = 0
+    released = reassigned = 0
     if payload.release_active_visits:
-        documents = await db.service_requests.find(
-            {"technician_id": technician_id, "status": {"$in": ACTIVE_STATUSES}}
-        ).to_list(500)
-        for document in documents:
-            now = utcnow()
-            event = StatusEvent(status="accepted", label=STATUS_LABELS["accepted"], note="Teknisi dilepas, menunggu penugasan ulang", at=now)
-            await db.service_requests.update_one(
-                {"id": document["id"]},
-                {
-                    "$set": {"status": "accepted", "technician_id": None, "technician_name": None, "updated_at": now},
-                    "$push": {"status_history": event.model_dump()},
-                },
-            )
-            request = normalise_request({**document, "status": "accepted"})
-            await notify(request, "Teknisi sedang diganti", f"Kami sedang menyiapkan teknisi pengganti untuk {request.request_code}. Jadwal Anda tetap.")
-            released += 1
+        from lib.reassign import NOT_STARTED, reassign_many
+
+        documents = await db.service_requests.find({"technician_id": technician_id, "status": {"$in": ACTIVE_STATUSES}}, {"id": 1}).to_list(500)
+        reassigned, flagged = await reassign_many([d["id"] for d in documents], f"{user['name']} dinonaktifkan", NOT_STARTED | {"on_the_way", "in_progress"})
+        released = reassigned + flagged
     detail = (
-        f"{released} kunjungan aktif dilepas" if payload.release_active_visits else "Kunjungan aktif tetap atas namanya"
+        f"{released} kunjungan aktif dilepas ({reassigned} langsung ke teknisi lain)" if payload.release_active_visits else "Kunjungan aktif tetap atas namanya"
     )
     await log_account_event(technician_id, user["name"], "deactivated", operator, detail)
-    return DeactivateResult(account=await _account(technician_id), released_visits=released)
+    return DeactivateResult(account=await _account(technician_id), released_visits=released, reassigned_visits=reassigned)
 
 
 @router.post("/{user_id}/activate", response_model=TechnicianAccount)
@@ -172,5 +160,13 @@ async def set_capacity(technician_id: str, payload: CapacityUpdate, operator: di
         raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
     previous = technician.get("max_per_slot", 3)
     await db.technicians.update_one({"id": technician_id}, {"$set": {"max_per_slot": payload.max_per_slot}})
-    await log_account_event(technician_id, technician["name"], "capacity_changed", operator, f"Batas per slot {previous} → {payload.max_per_slot}")
+    detail = f"Batas per slot {previous} → {payload.max_per_slot}"
+    if payload.max_per_slot < previous:
+        from lib.dates import today_iso
+        from lib.reassign import resolve_all_overflow
+
+        moved, flagged = await resolve_all_overflow(technician_id, today_iso("Asia/Jakarta"))
+        if moved or flagged:
+            detail += f"; {moved} kunjungan dipindah otomatis, {flagged} perlu teknisi baru"
+    await log_account_event(technician_id, technician["name"], "capacity_changed", operator, detail)
     return await _account(technician_id)

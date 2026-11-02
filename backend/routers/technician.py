@@ -57,6 +57,14 @@ async def active_technician_or_error(technician_id: str) -> dict:
     return technician
 
 
+async def not_on_leave_or_error(technician: dict, date: str) -> None:
+    from lib.leaves import leave_on
+
+    leave = await leave_on(technician["id"], date)
+    if leave:
+        raise HTTPException(status_code=400, detail=f"{technician['name']} sedang {leave['reason'].lower()} ({leave['start_date']} s/d {leave['end_date']})")
+
+
 async def find_scoped_or_404(request_id: str, user: dict) -> ServiceRequest:
     """Technicians may only open requests assigned to them; others look like they don't exist."""
     current = await find_request_or_404(request_id)
@@ -182,6 +190,7 @@ async def accept_request(request_id: str) -> ServiceRequest:
 async def assign_technician(request_id: str, payload: AssignTechnician) -> ServiceRequest:
     current = await find_request_or_404(request_id)
     technician = await active_technician_or_error(payload.technician_id)
+    await not_on_leave_or_error(technician, current.preferred_date)
     if current.technician_id == technician["id"] and current.status == "assigned":
         raise HTTPException(status_code=400, detail="Teknisi ini sudah ditugaskan")
     return await apply_status(
@@ -242,6 +251,7 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
     technician = None
     if payload.technician_id:
         technician = await active_technician_or_error(payload.technician_id)
+        await not_on_leave_or_error(technician, payload.preferred_date)
     schedule_changed = (payload.preferred_date, payload.time_slot) != (current.preferred_date, current.time_slot)
     tech_changed = technician is not None and technician["id"] != current.technician_id
     if not schedule_changed and not tech_changed:
@@ -265,6 +275,15 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
         await db.service_requests.update_one({"id": request_id}, {"$set": {**extra, "updated_at": utcnow()}})
         current = await find_request_or_404(request_id)
         await notify(current, "Teknisi diganti", f"{technician['name']} kini menangani permintaan {current.request_code}.")
+    current = await find_request_or_404(request_id)
+    if schedule_changed and current.technician_id:
+        from lib.leaves import leave_on
+        from lib.reassign import reassign, resolve_overflow
+
+        if await leave_on(current.technician_id, current.preferred_date):
+            await reassign(current.id, f"{current.technician_name} libur di tanggal baru")
+        else:
+            await resolve_overflow(current.technician_id, current.preferred_date, current.time_slot)
     return await find_request_or_404(request_id)
 
 

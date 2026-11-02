@@ -516,6 +516,7 @@ export interface ServiceRequest extends ServiceRequestCreate {
   live_eta: LiveEta | null;
   wa_log: WaLogEntry[];
   auto_assigned_score: number | null;
+  needs_reassign: string | null;
   payment: PaymentInfo | null;
   created_at: string;
   updated_at: string;
@@ -691,6 +692,7 @@ export interface DeactivateAccount {
 export interface DeactivateResult {
   account: TechnicianAccount;
   released_visits: number;
+  reassigned_visits: number;
 }
 
 export interface RouteDay {
@@ -935,4 +937,51 @@ export function addMyRequestId(id: string): string[] {
     // Storage may be unavailable (private mode); tracking then lasts for this visit only.
   }
   return next;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  technician_id: string;
+  name: string;
+  specialty: string;
+  completed: number;
+  closed: number;
+  completion_rate: number | null;
+  on_time_rate: number | null;
+  avg_rating: number | null;
+  score: number | null;
+  eligible: boolean;
+  is_champion: boolean;
+}
+
+export interface Leaderboard {
+  month: string;
+  current_month: string;
+  min_jobs: number;
+  champion_id: string | null;
+  entries: LeaderboardEntry[];
+}
+
+export interface LeaveCreate {
+  technician_id?: string | null;
+  start_date: string;
+  end_date: string;
+  reason: string;
+}
+
+export interface TechnicianLeave {
+  id: string;
+  technician_id: string;
+  technician_name: string;
+  start_date: string;
+  end_date: string;
+  reason: string;
+  created_by_name: string;
+  created_at: string;
+}
+
+export interface LeaveResult {
+  leave: TechnicianLeave;
+  moved: number;
+  flagged: number;
 }

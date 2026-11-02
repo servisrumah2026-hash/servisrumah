@@ -39,7 +39,10 @@ async def suggest_technicians(request: ServiceRequest) -> list[TechnicianSuggest
     target = await _point_of(request.model_dump(), allow_lookup=True)
     from lib.performance import completion_rates
 
-    technicians = await db.technicians.find({"active": {"$ne": False}}).to_list(200)
+    from lib.leaves import on_leave_ids
+
+    off = await on_leave_ids(request.preferred_date)
+    technicians = [t for t in await db.technicians.find({"active": {"$ne": False}}).to_list(200) if t["id"] not in off]
     reliability = await completion_rates()
     suggestions = []
     for tech in technicians:
