@@ -335,9 +335,9 @@ export default function TechnicianDashboard() {
           <SummaryCard label="Dibatalkan" value={stats?.cancelled} icon={XCircle} tone="bg-[#FEE2E2] text-[#991B1B]" testId="summary-cancelled" />
         </div>
 
-        <div className="mt-6 flex w-fit items-center gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
+        <div className="mt-6 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
           {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ...(isOperator ? [["accounts", "Akun", UsersRound]] as const : [])] as const).map(([value, label, Icon]) => (
-            <button key={value} type="button" onClick={() => setView(value)} className={cn("flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-[background-color,color] duration-150", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
+            <button key={value} type="button" onClick={() => setView(value)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-[background-color,color] duration-150 sm:px-4", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
               <Icon className="size-4" />{label}
             </button>
           ))}

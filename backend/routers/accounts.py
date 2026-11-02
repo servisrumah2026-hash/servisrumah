@@ -2,12 +2,15 @@ import re
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import timezone
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from lib.audit import log_account_event
 from lib.auth import hash_password, require_operator
 from lib.db import db
 from lib.service_requests import notify, normalise_request
-from models.auth import AccountCreate, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
+from models.auth import AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES, STATUS_LABELS, StatusEvent, utcnow
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
@@ -47,8 +50,19 @@ async def list_accounts() -> list[TechnicianAccount]:
     return await _accounts()
 
 
+@router.get("/events", response_model=list[AccountEvent])
+async def list_account_events(technician_id: str | None = Query(default=None)) -> list[AccountEvent]:
+    query = {"technician_id": technician_id} if technician_id else {}
+    documents = await db.account_events.find(query).sort("at", -1).to_list(200)
+    events = []
+    for document in documents:
+        at = document["at"]
+        events.append(AccountEvent(**{**document, "at": at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at}))
+    return events
+
+
 @router.post("", response_model=TechnicianAccount)
-async def create_account(payload: AccountCreate) -> TechnicianAccount:
+async def create_account(payload: AccountCreate, operator: dict = Depends(require_operator)) -> TechnicianAccount:
     email = payload.email.strip().lower()
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="Email sudah dipakai akun lain")
@@ -76,6 +90,7 @@ async def create_account(payload: AccountCreate) -> TechnicianAccount:
             "must_change_password": True,
         }
     )
+    await log_account_event(technician_id, payload.name.strip(), "created", operator, f"Login {email}")
     return TechnicianAccount(
         technician_id=technician_id,
         name=payload.name.strip(),
@@ -87,7 +102,7 @@ async def create_account(payload: AccountCreate) -> TechnicianAccount:
 
 
 @router.post("/{user_id}/reset-password", response_model=TemporaryPassword)
-async def reset_password(user_id: str) -> TemporaryPassword:
+async def reset_password(user_id: str, operator: dict = Depends(require_operator)) -> TemporaryPassword:
     user = await _technician_user_or_404(user_id)
     if user.get("active", True) is False:
         raise HTTPException(status_code=400, detail="Aktifkan akun ini terlebih dahulu")
@@ -96,11 +111,14 @@ async def reset_password(user_id: str) -> TemporaryPassword:
         {"id": user_id}, {"$set": {"password_hash": hash_password(temporary), "must_change_password": True}}
     )
     await db.sessions.delete_many({"user_id": user_id})  # old password's sessions end immediately
+    await log_account_event(user["technician_id"], user["name"], "reset_password", operator, "Kata sandi sementara dibuat")
     return TemporaryPassword(email=user["email"], temporary_password=temporary)
 
 
 @router.post("/{user_id}/deactivate", response_model=DeactivateResult)
-async def deactivate_account(user_id: str, payload: DeactivateAccount) -> DeactivateResult:
+async def deactivate_account(
+    user_id: str, payload: DeactivateAccount, operator: dict = Depends(require_operator)
+) -> DeactivateResult:
     user = await _technician_user_or_404(user_id)
     if user.get("active", True) is False:
         raise HTTPException(status_code=400, detail="Akun ini sudah nonaktif")
@@ -127,12 +145,19 @@ async def deactivate_account(user_id: str, payload: DeactivateAccount) -> Deacti
             request = normalise_request({**document, "status": "accepted"})
             await notify(request, "Teknisi sedang diganti", f"Kami sedang menyiapkan teknisi pengganti untuk {request.request_code}. Jadwal Anda tetap.")
             released += 1
+    detail = (
+        f"{released} kunjungan aktif dilepas" if payload.release_active_visits else "Kunjungan aktif tetap atas namanya"
+    )
+    await log_account_event(technician_id, user["name"], "deactivated", operator, detail)
     return DeactivateResult(account=await _account(technician_id), released_visits=released)
 
 
 @router.post("/{user_id}/activate", response_model=TechnicianAccount)
-async def activate_account(user_id: str) -> TechnicianAccount:
+async def activate_account(user_id: str, operator: dict = Depends(require_operator)) -> TechnicianAccount:
     user = await _technician_user_or_404(user_id)
+    if user.get("active", True) is not False:
+        raise HTTPException(status_code=400, detail="Akun ini sudah aktif")
     await db.users.update_one({"id": user_id}, {"$set": {"active": True}})
     await db.technicians.update_one({"id": user["technician_id"]}, {"$set": {"active": True}})
+    await log_account_event(user["technician_id"], user["name"], "activated", operator)
     return await _account(user["technician_id"])

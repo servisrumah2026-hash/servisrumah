@@ -10,6 +10,8 @@ from models.service import (
     ACTIVE_STATUSES,
     AFTER_PHOTO_STATUSES,
     AfterPhotosUpdate,
+    MAX_AFTER_PHOTOS,
+    QuickComplete,
     ComplaintFollowUp,
     FollowUpCreate,
     ReturnVisitCreate,
@@ -307,3 +309,19 @@ async def schedule_return_visit(request_id: str, payload: ReturnVisitCreate, use
         f"{TIME_SLOT_LABELS[revisit.time_slot]}{f' bersama {revisit.technician_name}' if revisit.technician_name else ''}.",
     )
     return await find_request_or_404(request_id)
+
+
+@router.post("/requests/{request_id}/quick-complete", response_model=ServiceRequest)
+async def quick_complete(request_id: str, payload: QuickComplete, user: dict = Depends(get_current_user)) -> ServiceRequest:
+    """One tap from the route sheet: attach the after photo(s) and close the visit."""
+    current = await find_scoped_or_404(request_id, user)
+    if current.status not in {"assigned", "on_the_way", "in_progress"}:
+        raise HTTPException(status_code=400, detail="Hanya kunjungan yang sedang berjalan yang bisa diselesaikan")
+    photo_ids = list(dict.fromkeys(payload.photo_ids))
+    if await db.photos.count_documents({"id": {"$in": photo_ids}}) != len(photo_ids):
+        raise HTTPException(status_code=400, detail="Foto sesudah tidak ditemukan, silakan unggah ulang")
+    merged = list(dict.fromkeys(current.after_photo_ids + photo_ids))
+    if len(merged) > MAX_AFTER_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Maksimal {MAX_AFTER_PHOTOS} foto sesudah")
+    await db.service_requests.update_one({"id": request_id}, {"$set": {"after_photo_ids": merged}})
+    return await apply_status(current, "completed", note=f"Diselesaikan dari rute oleh {user['name']} · {len(photo_ids)} foto hasil")

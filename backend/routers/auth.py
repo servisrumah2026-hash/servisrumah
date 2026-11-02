@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
+from lib.audit import log_account_event
 from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
 from models.auth import ChangePassword, LoginRequest, UserPublic
@@ -66,4 +67,7 @@ async def change_password(
     )
     # Keep this device signed in; end every other session that knew the old password.
     await db.sessions.delete_many({"user_id": user["id"], "token": {"$ne": request.cookies.get(SESSION_COOKIE)}})
+    if user["role"] == "technician" and user.get("technician_id"):
+        detail = "Mengganti kata sandi sementara" if user.get("must_change_password") else "Mengganti kata sandi"
+        await log_account_event(user["technician_id"], user["name"], "password_changed", user, detail)
     return to_public({**user, "must_change_password": False})

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Mail, Phone, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
+import { AccountHistory } from "@/components/AccountHistory";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,7 +35,7 @@ export function AccountsPanel() {
   const [deactivating, setDeactivating] = useState<TechnicianAccount | null>(null);
   const [release, setRelease] = useState(true);
   const refreshAll = () => {
-    for (const key of ["operator-accounts", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-request", "technician-route"]) {
+    for (const key of ["operator-accounts", "operator-account-events", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-request", "technician-route"]) {
       queryClient.invalidateQueries({ queryKey: [key] });
     }
   };
@@ -62,6 +63,7 @@ export function AccountsPanel() {
     mutationFn: (payload: AccountCreate) => apiPost<TechnicianAccount>("/operator/accounts", payload),
     onSuccess: (account) => {
       queryClient.invalidateQueries({ queryKey: ["operator-accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["operator-account-events"] });
       queryClient.invalidateQueries({ queryKey: ["technician-roster"] });
       queryClient.invalidateQueries({ queryKey: ["technician-ratings"] });
       toast.success(`Akun ${account.name} dibuat`, { description: account.email ?? undefined });
@@ -75,6 +77,7 @@ export function AccountsPanel() {
     onSuccess: (result) => {
       setConfirmReset(null);
       setCopied(false);
+      queryClient.invalidateQueries({ queryKey: ["operator-account-events"] });
       setTemp(result);
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Kata sandi gagal direset")),
@@ -137,6 +140,8 @@ export function AccountsPanel() {
         ))}
         {list.length === 0 && <p className="text-sm text-slate-400" data-testid="accounts-empty">{accounts.isLoading ? "Memuat akun..." : "Daftar akun belum bisa dimuat."}</p>}
       </div>
+
+      <AccountHistory accounts={list} />
 
       <Dialog open={creating} onOpenChange={(open) => { if (!open) setCreating(false); }}>
         <DialogContent className="sm:max-w-md" data-testid="accounts-create-dialog">

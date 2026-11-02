@@ -10,15 +10,26 @@ from lib.auth import get_current_user
 from lib.dates import today_iso
 from lib.db import db
 from lib.service_requests import normalise_request
-from models.service import RouteDay, RouteOptimize, RouteOrderUpdate, ServiceRequest, utcnow
+from models.service import RouteDay, RouteLeg, RouteOptimize, RouteOrderUpdate, ServiceRequest, utcnow
 
 router = APIRouter(prefix="/technician/route", tags=["route"])
 logger = logging.getLogger(__name__)
 
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
-FIELD_MASK = "routes.optimizedIntermediateWaypointIndex,routes.distanceMeters,routes.duration"
+FIELD_MASK = (
+    "routes.optimizedIntermediateWaypointIndex,routes.distanceMeters,routes.duration,"
+    "routes.legs.distanceMeters,routes.legs.duration"
+)
 MAX_INTERMEDIATES = 25
 SLOT_ORDER = {"pagi": 0, "siang": 1, "sore": 2}
+
+
+def parse_seconds(value: object) -> int | None:
+    text = str(value or "").rstrip("s")
+    try:
+        return round(float(text))
+    except ValueError:
+        return None
 
 
 def maps_key() -> str:
@@ -56,6 +67,8 @@ async def load_day(technician: dict, day: str) -> RouteDay:
         maps_enabled=bool(maps_key()),
         distance_meters=saved.get("distance_meters"),
         duration_seconds=saved.get("duration_seconds"),
+        # Legs belong to the optimised order only; a stop added since then simply has none.
+        legs=[RouteLeg(**leg) for leg in saved.get("legs", []) if leg["request_id"] in {stop.id for stop in stops}],
     )
 
 
@@ -63,7 +76,7 @@ async def save_order(technician_id: str, day: str, ids: list[str], **extra) -> N
     await db.route_orders.update_one(
         {"technician_id": technician_id, "date": day},
         {"$set": {"request_ids": ids, "updated_at": utcnow(), "optimized": False,
-                  "distance_meters": None, "duration_seconds": None, **extra}},
+                  "distance_meters": None, "duration_seconds": None, "legs": [], **extra}},
         upsert=True,
     )
 
@@ -139,6 +152,11 @@ async def optimize_route(payload: RouteOptimize, user: dict = Depends(get_curren
 
     ordered = [stops[0].id] + [stops[index + 1].id for index in indexes]
     duration = str(route.get("duration") or "").rstrip("s")
+    # Round trip: leg i drives from ordered[i] to ordered[i + 1]; the final leg (back to start) is dropped.
+    legs = [
+        RouteLeg(request_id=ordered[i + 1], distance_meters=leg.get("distanceMeters"), duration_seconds=parse_seconds(leg.get("duration"))).model_dump()
+        for i, leg in enumerate((route.get("legs") or [])[: len(ordered) - 1])
+    ]
     await save_order(
         technician["id"],
         payload.date,
@@ -146,5 +164,6 @@ async def optimize_route(payload: RouteOptimize, user: dict = Depends(get_curren
         optimized=True,
         distance_meters=route.get("distanceMeters"),
         duration_seconds=int(duration) if duration.isdigit() else None,
+        legs=legs,
     )
     return await load_day(technician, payload.date)

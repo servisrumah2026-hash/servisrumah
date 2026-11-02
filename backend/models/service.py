@@ -223,6 +223,7 @@ class RouteDay(BaseModel):
     maps_enabled: bool
     distance_meters: int | None = None
     duration_seconds: int | None = None
+    legs: list["RouteLeg"] = Field(default_factory=list)
 
 
 class RouteOrderUpdate(BaseModel):
@@ -234,3 +235,17 @@ class RouteOrderUpdate(BaseModel):
 class RouteOptimize(BaseModel):
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     technician_id: str | None = None
+
+
+class RouteLeg(BaseModel):
+    """Drive from the previous stop to `request_id`."""
+    request_id: str
+    distance_meters: int | None = None
+    duration_seconds: int | None = None
+
+
+class QuickComplete(BaseModel):
+    photo_ids: list[str] = Field(min_length=1, max_length=MAX_AFTER_PHOTOS)
+
+
+RouteDay.model_rebuild()

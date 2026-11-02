@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -54,3 +55,16 @@ class DeactivateAccount(BaseModel):
 class DeactivateResult(BaseModel):
     account: TechnicianAccount
     released_visits: int
+
+
+AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed"]
+
+
+class AccountEvent(BaseModel):
+    id: str
+    technician_id: str
+    technician_name: str
+    action: AccountAction
+    actor_name: str
+    detail: str = ""
+    at: datetime

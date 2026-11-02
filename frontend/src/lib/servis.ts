@@ -218,7 +218,40 @@ export interface RouteDay {
   maps_enabled: boolean;
   distance_meters: number | null;
   duration_seconds: number | null;
+  legs: RouteLeg[];
 }
+
+export interface RouteLeg {
+  request_id: string;
+  distance_meters: number | null;
+  duration_seconds: number | null;
+}
+
+export interface QuickComplete {
+  photo_ids: string[];
+}
+
+export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed";
+
+export interface AccountEvent {
+  id: string;
+  technician_id: string;
+  technician_name: string;
+  action: AccountAction;
+  actor_name: string;
+  detail: string;
+  at: string;
+}
+
+export const ACCOUNT_ACTION_LABELS: Record<AccountAction, string> = {
+  created: "Akun dibuat",
+  reset_password: "Kata sandi direset",
+  deactivated: "Dinonaktifkan",
+  activated: "Diaktifkan kembali",
+  password_changed: "Kata sandi diganti",
+};
+
+export const formatKm = (meters: number) => `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
 
 export interface RouteOrderUpdate {
   date: string;

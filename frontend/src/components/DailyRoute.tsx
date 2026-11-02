@@ -1,17 +1,22 @@
-import { useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CheckCircle2, Clock3, ExternalLink, Loader2, MapPin, Navigation, Phone, Route, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, Camera, Car, CheckCircle2, Clock3, ExternalLink, Loader2, MapPin, Navigation, Phone, Route, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
+import { MAX_PHOTO_BYTES } from "@/components/PhotoUploader";
+import { apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   TIME_SLOT_LABELS,
+  formatKm,
   mapsDirectionsUrl,
   mapsSearchUrl,
+  type PhotoUpload,
+  type QuickComplete,
   type RouteDay,
+  type ServiceRequest,
   type RouteOptimize,
   type RouteOrderUpdate,
   type Technician,
@@ -74,6 +79,41 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
     reorder.mutate({ date: day.date, technician_id: techId, request_ids: ids });
   };
 
+  // One tap: pick/take a photo → upload → complete. The photo is required.
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [completingId, setCompletingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const finish = useMutation({
+    mutationFn: async ({ id, file }: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append("file", file);
+      const photo = await apiUpload<PhotoUpload>("/photos", form);
+      const payload: QuickComplete = { photo_ids: [photo.id] };
+      return apiPost<ServiceRequest>(`/technician/requests/${id}/quick-complete`, payload);
+    },
+    onMutate: ({ id }) => setBusyId(id),
+    onSuccess: (updated) => {
+      for (const key of ["technician-route", "technician-requests", "technician-summary", "technician-calendar"]) queryClient.invalidateQueries({ queryKey: [key] });
+      queryClient.setQueryData(["technician-request", updated.id], updated);
+      toast.success(`${updated.request_code} selesai · foto hasil terkirim ke pelanggan`);
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Kunjungan belum bisa diselesaikan")),
+    onSettled: () => setBusyId(null),
+  });
+  const pickPhoto = (id: string) => {
+    setCompletingId(id);
+    fileRef.current?.click();
+  };
+  const onPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !completingId) return;
+    if (!file.type.startsWith("image/")) return void toast.error("File harus berupa gambar");
+    if (file.size > MAX_PHOTO_BYTES) return void toast.error("Ukuran foto maksimal 5 MB");
+    finish.mutate({ id: completingId, file });
+  };
+  const legFor = (id: string) => day?.legs.find((leg) => leg.request_id === id);
+
   const activeStops = stops.filter((stop) => stop.status !== "completed");
   const pending = reorder.isPending || optimize.isPending;
 
@@ -130,9 +170,12 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
         </p>
       </div>
 
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPhoto} data-testid="daily-route-complete-file-input" />
       <ol className="relative space-y-3" data-testid="daily-route-stops">
         {stops.map((stop, index) => {
           const done = stop.status === "completed";
+          const leg = legFor(stop.id);
+          const finishable = ["assigned", "on_the_way", "in_progress"].includes(stop.status);
           return (
             <li key={stop.id} className={cn("flex gap-3 rounded-xl border bg-white p-3 shadow-sm transition-[border-color,opacity] duration-200 sm:p-4", done ? "border-slate-100 opacity-70" : "border-slate-200")} data-testid={`daily-route-stop-${stop.id}`}>
               <div className="flex flex-col items-center gap-1">
@@ -151,10 +194,20 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
                   <StatusBadge status={stop.status} testId={`daily-route-status-${stop.id}`} className="text-[10px]" />
                 </div>
                 <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600"><Clock3 className="size-3.5" />{TIME_SLOT_LABELS[stop.time_slot]} · {stop.customer_name}</p>
+                {leg && leg.distance_meters !== null && (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 text-xs font-bold text-[#065F46]" data-testid={`daily-route-leg-${stop.id}`}>
+                    <Car className="size-3.5" />{formatKm(leg.distance_meters)}{leg.duration_seconds !== null ? ` · ${Math.max(1, Math.round(leg.duration_seconds / 60))} menit` : ""} dari kunjungan sebelumnya
+                  </p>
+                )}
                 <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-700" data-testid={`daily-route-address-${stop.id}`}><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{stop.address}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <a href={mapsSearchUrl(stop.address)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-[#0F52BA] transition-colors hover:bg-blue-100" data-testid={`daily-route-map-link-${stop.id}`}><ExternalLink className="size-3.5" />Peta</a>
                   <a href={`tel:${stop.phone}`} className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-200" data-testid={`daily-route-call-link-${stop.id}`}><Phone className="size-3.5" />{stop.phone}</a>
+                  {finishable && (
+                    <button type="button" onClick={() => pickPhoto(stop.id)} disabled={busyId !== null} className="inline-flex items-center gap-1.5 rounded-md bg-[#059669] px-2.5 py-1.5 text-xs font-bold text-white transition-[background-color,transform] duration-150 hover:bg-[#047857] active:scale-95 disabled:opacity-60" data-testid={`daily-route-complete-${stop.id}`}>
+                      {busyId === stop.id ? <Loader2 className="size-3.5 animate-spin" /> : <Camera className="size-3.5" />}{busyId === stop.id ? "Mengirim..." : "Selesai + foto"}
+                    </button>
+                  )}
                 </div>
               </div>
             </li>
