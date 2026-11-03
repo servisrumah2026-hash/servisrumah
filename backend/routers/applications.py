@@ -11,6 +11,13 @@ from lib.auth import require_reviewer
 from lib.db import db
 from lib.staff_access import get_staff_access, login_url
 from models.application import (
+    INTERVIEW_LABELS,
+    Assessment,
+    AssessmentInput,
+    Interview,
+    InterviewSchedule,
+    ApplicationStatusView,
+    StatusLookup,
     ApplicantFile,
     ApplicationCreate,
     ApplicationDecision,
@@ -35,6 +42,10 @@ def _aware(value):
 
 def _view(document: dict) -> TechnicianApplication:
     document = {**document, "created_at": _aware(document.get("created_at")), "reviewed_at": _aware(document.get("reviewed_at"))}
+    if document.get("interview"):
+        document["interview"] = {**document["interview"], "scheduled_at": _aware(document["interview"].get("scheduled_at"))}
+    if document.get("assessment"):
+        document["assessment"] = {**document["assessment"], "at": _aware(document["assessment"].get("at"))}
     return TechnicianApplication(**document)
 
 
@@ -102,6 +113,28 @@ async def submit(payload: ApplicationCreate) -> ApplicationSubmitted:
     return ApplicationSubmitted(code=application.code, message="Pendaftaran terkirim. Kami tinjau dalam 1–3 hari kerja dan kabari lewat email.")
 
 
+@router.post("/status", response_model=ApplicationStatusView)
+async def check_status(payload: StatusLookup) -> ApplicationStatusView:
+    """Public: the applicant needs both their number and email, so nobody can browse other people's results."""
+    document = await db.technician_applications.find_one({"code": payload.code.strip().upper(), "email": payload.email.strip().lower()}, {"_id": 0})
+    if document is None:
+        raise HTTPException(status_code=404, detail="Nomor pendaftaran dan email tidak cocok. Periksa lagi email konfirmasi Anda.")
+    app = _view(document)
+    if app.status == "approved":
+        stage, label = "approved", "Disetujui — data login sudah dikirim ke email Anda"
+    elif app.status == "rejected":
+        stage, label = "rejected", "Belum dapat diterima"
+    elif app.assessment:
+        stage, label = "decision", "Penilaian selesai, menunggu keputusan akhir"
+    elif app.interview:
+        stage, label = "interview", f"{INTERVIEW_LABELS[app.interview.kind]} sudah dijadwalkan"
+    else:
+        stage, label = "review", "Data & dokumen sedang ditinjau"
+    interview = InterviewSchedule(**app.interview.model_dump(include={"kind", "date", "time", "location", "note"})) if app.interview and app.status == "pending" else None
+    return ApplicationStatusView(code=app.code, name=app.name.split()[0], status=app.status, stage=stage, stage_label=label, created_at=app.created_at,
+                                 interview=interview, rejection_note=app.review_note if app.status == "rejected" else "")
+
+
 @router.get("", response_model=list[TechnicianApplication], dependencies=[Reviewer])
 async def list_applications(status: ApplicationStatus | None = Query(default=None)) -> list[TechnicianApplication]:
     query = {"status": status} if status else {}
@@ -126,9 +159,42 @@ async def _pending_or_error(application_id: str) -> dict:
     return document
 
 
+@router.post("/{application_id}/interview", response_model=TechnicianApplication)
+async def schedule_interview(application_id: str, payload: InterviewSchedule, reviewer: dict = Reviewer) -> TechnicianApplication:
+    document = await _pending_or_error(application_id)
+    from lib.dates import today_iso
+
+    if payload.date < today_iso("Asia/Jakarta"):
+        raise HTTPException(status_code=400, detail="Pilih tanggal hari ini atau setelahnya")
+    interview = Interview(**payload.model_dump(), scheduled_by_name=reviewer["name"], scheduled_at=utcnow())
+    await db.technician_applications.update_one({"id": application_id}, {"$set": {"interview": interview.model_dump()}})
+    from lib.email import send_application_interview
+
+    try:
+        await send_application_interview(document["email"], document["name"], document["code"], INTERVIEW_LABELS[payload.kind], payload.date, payload.time, payload.location, payload.note)
+        notify = "sent"
+    except (RuntimeError, ValueError) as exc:
+        notify = f"email gagal: {exc}"
+    await db.technician_applications.update_one({"id": application_id}, {"$set": {"notify_status": notify}})
+    return _view(await db.technician_applications.find_one({"id": application_id}, {"_id": 0}))
+
+
+@router.post("/{application_id}/assessment", response_model=TechnicianApplication)
+async def save_assessment(application_id: str, payload: AssessmentInput, reviewer: dict = Reviewer) -> TechnicianApplication:
+    document = await _pending_or_error(application_id)
+    if not document.get("interview"):
+        raise HTTPException(status_code=400, detail="Jadwalkan wawancara atau uji praktik dulu sebelum memberi skor")
+    values = list(payload.scores.model_dump().values())
+    assessment = Assessment(**payload.model_dump(), total=round(sum(values) / len(values) * 20), by_name=reviewer["name"], at=utcnow())
+    await db.technician_applications.update_one({"id": application_id}, {"$set": {"assessment": assessment.model_dump()}})
+    return _view(await db.technician_applications.find_one({"id": application_id}, {"_id": 0}))
+
+
 @router.post("/{application_id}/approve", response_model=TechnicianApplication)
 async def approve(application_id: str, payload: ApplicationDecision, request: Request, reviewer: dict = Reviewer) -> TechnicianApplication:
     document = await _pending_or_error(application_id)
+    if not document.get("interview") or not document.get("assessment"):
+        raise HTTPException(status_code=400, detail="Jadwalkan wawancara/uji praktik dan isi skor penilaian sebelum menyetujui")
     if await db.users.find_one({"email": document["email"]}):
         raise HTTPException(status_code=409, detail="Email pendaftar sudah dipakai akun lain. Tolak pendaftaran ini atau minta email lain.")
     # Claim it first so two reviewers can't both create an account.

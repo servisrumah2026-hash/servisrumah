@@ -280,8 +280,8 @@ async def send_application_received(to: str, name: str, code: str) -> None:
     brand = await _brand()
     html = _layout(brand, f"Halo {escape(name)},", [
         f"Terima kasih sudah mendaftar menjadi teknisi {escape(brand)}. Nomor pendaftaran Anda <b>{escape(code)}</b>.",
-        "Tim kami akan meninjau data dan dokumen Anda dalam 1–3 hari kerja. Hasilnya kami kirim ke email ini.",
-    ], "Kunjungi situs kami", _app_url(),
+        "Tim kami akan meninjau data dan dokumen Anda dalam 1–3 hari kerja. Hasilnya kami kirim ke email ini. Anda juga bisa mengecek status kapan saja dengan nomor pendaftaran dan email ini.",
+    ], "Cek status pendaftaran", f"{_app_url()}/daftar-teknisi/status",
         footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
     await _send(to, f"Pendaftaran teknisi {code} kami terima", html)
 
@@ -307,3 +307,18 @@ async def send_application_rejected(to: str, name: str, note: str) -> None:
     ], "Daftar lagi", f"{_app_url()}/daftar-teknisi",
         footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
     await _send(to, f"Hasil pendaftaran teknisi {brand}", html)
+
+
+async def send_application_interview(to: str, name: str, code: str, kind_label: str, date: str, time: str, location: str, note: str) -> None:
+    brand = await _brand()
+    year, month, day = map(int, date.split("-"))
+    lines = [
+        f"Pendaftaran teknisi Anda ({escape(code)}) lolos tahap berkas. Kami mengundang Anda untuk <b>{escape(kind_label.lower())}</b>:",
+        f"<b>{day} {_MONTHS[month - 1]} {year}, pukul {escape(time)} WIB</b><br>Tempat: {escape(location)}",
+    ]
+    if note:
+        lines.append(f"Catatan: {escape(note)}")
+    lines.append("Mohon datang tepat waktu dan membawa KTP asli. Jika berhalangan, balas email ini atau hubungi kami lewat WhatsApp.")
+    html = _layout(brand, f"Halo {escape(name)},", lines, "Cek status pendaftaran", f"{_app_url()}/daftar-teknisi/status",
+                   footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
+    await _send(to, f"Jadwal {kind_label.lower()} teknisi {brand}", html)

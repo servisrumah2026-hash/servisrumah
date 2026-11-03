@@ -1196,6 +1196,60 @@ export interface TechnicianApplication {
   review_note: string;
   technician_id: string | null;
   notify_status: string;
+  interview: Interview | null;
+  assessment: Assessment | null;
+}
+
+export type InterviewKind = "wawancara" | "uji_praktik" | "wawancara_dan_uji";
+export const INTERVIEW_LABELS: Record<InterviewKind, string> = { wawancara: "Wawancara", uji_praktik: "Uji praktik", wawancara_dan_uji: "Wawancara & uji praktik" };
+
+export interface InterviewSchedule {
+  kind: InterviewKind;
+  date: string;
+  time: string;
+  location: string;
+  note: string;
+}
+
+export interface Interview extends InterviewSchedule {
+  scheduled_by_name: string;
+  scheduled_at: string;
+}
+
+export interface AssessmentScores {
+  keahlian: number;
+  pengalaman: number;
+  komunikasi: number;
+  sikap: number;
+  dokumen: number;
+}
+export const SCORE_CRITERIA: Record<keyof AssessmentScores, string> = { keahlian: "Keahlian teknis", pengalaman: "Pengalaman", komunikasi: "Komunikasi", sikap: "Sikap & kerapian", dokumen: "Kelengkapan dokumen" };
+
+export interface AssessmentInput {
+  scores: AssessmentScores;
+  note: string;
+}
+
+export interface Assessment extends AssessmentInput {
+  total: number;
+  by_name: string;
+  at: string;
+}
+
+export interface StatusLookup {
+  code: string;
+  email: string;
+}
+
+export interface ApplicationStatusView {
+  code: string;
+  name: string;
+  status: ApplicationStatus;
+  stage: "review" | "interview" | "decision" | "approved" | "rejected";
+  stage_label: string;
+  created_at: string;
+  interview: InterviewSchedule | null;
+  rejection_note: string;
 }
 
 export interface ApplicationSubmitted {

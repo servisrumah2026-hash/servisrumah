@@ -38,6 +38,43 @@ class ApplicationCreate(BaseModel):
     consent: bool
 
 
+InterviewKind = Literal["wawancara", "uji_praktik", "wawancara_dan_uji"]
+INTERVIEW_LABELS = {"wawancara": "Wawancara", "uji_praktik": "Uji praktik", "wawancara_dan_uji": "Wawancara & uji praktik"}
+SCORE_CRITERIA = {"keahlian": "Keahlian teknis", "pengalaman": "Pengalaman", "komunikasi": "Komunikasi", "sikap": "Sikap & kerapian", "dokumen": "Kelengkapan dokumen"}
+
+
+class InterviewSchedule(BaseModel):
+    kind: InterviewKind
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    location: str = Field(min_length=3, max_length=200)
+    note: str = Field(default="", max_length=500)
+
+
+class Interview(InterviewSchedule):
+    scheduled_by_name: str
+    scheduled_at: datetime
+
+
+class AssessmentScores(BaseModel):
+    keahlian: int = Field(ge=1, le=5)
+    pengalaman: int = Field(ge=1, le=5)
+    komunikasi: int = Field(ge=1, le=5)
+    sikap: int = Field(ge=1, le=5)
+    dokumen: int = Field(ge=1, le=5)
+
+
+class AssessmentInput(BaseModel):
+    scores: AssessmentScores
+    note: str = Field(default="", max_length=1000)
+
+
+class Assessment(AssessmentInput):
+    total: int  # 0–100 (average of the 1–5 scores × 20)
+    by_name: str
+    at: datetime
+
+
 class TechnicianApplication(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()))
     code: str
@@ -58,6 +95,8 @@ class TechnicianApplication(BaseModel):
     review_note: str = ""
     technician_id: str | None = None
     notify_status: str = ""  # result of the decision email: "sent" or a short failure reason
+    interview: Interview | None = None
+    assessment: Assessment | None = None
 
 
 class ApplicationSubmitted(BaseModel):
@@ -67,3 +106,20 @@ class ApplicationSubmitted(BaseModel):
 
 class ApplicationDecision(BaseModel):
     note: str = Field(default="", max_length=500)
+
+
+class StatusLookup(BaseModel):
+    code: str = Field(min_length=4, max_length=20)
+    email: str = Field(min_length=5, max_length=200)
+
+
+class ApplicationStatusView(BaseModel):
+    """What an applicant may see about their own application — no scores, no reviewer notes except a rejection reason."""
+    code: str
+    name: str
+    status: ApplicationStatus
+    stage: Literal["review", "interview", "decision", "approved", "rejected"]
+    stage_label: str
+    created_at: datetime
+    interview: InterviewSchedule | None = None
+    rejection_note: str = ""

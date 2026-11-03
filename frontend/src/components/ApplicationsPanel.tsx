@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, CircleX, ExternalLink, FileText, GraduationCap, Loader2, Mail, MapPin, Phone, UserRoundSearch, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
+import { AssessmentSection, InterviewSection } from "@/components/ApplicationAssessment";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +29,7 @@ function Detail({ application, onClose }: { application: TechnicianApplication; 
     onError: (error) => toast.error(apiErrorMessage(error, "Keputusan gagal disimpan")),
   });
   const pending = application.status === "pending";
+  const ready = Boolean(application.interview && application.assessment);
   const selfie = application.files.find((f) => f.kind === "selfie");
 
   return (
@@ -61,6 +63,10 @@ function Detail({ application, onClose }: { application: TechnicianApplication; 
             </a>
           ))}
         </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <InterviewSection key={`i-${application.interview?.scheduled_at ?? "none"}`} application={application} editable={pending} />
+          <AssessmentSection key={`a-${application.assessment?.at ?? "none"}-${application.interview ? 1 : 0}`} application={application} editable={pending} />
+        </div>
         {pending ? (
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} placeholder="Catatan penilaian (wajib bila menolak — dikirim ke pendaftar)" data-testid="application-note-input" />
@@ -68,10 +74,11 @@ function Detail({ application, onClose }: { application: TechnicianApplication; 
               <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ action: "reject" })} className="text-red-700 hover:bg-red-50" data-testid="application-reject-button">
                 {decide.isPending && decide.variables?.action === "reject" ? <Loader2 className="size-4 animate-spin" /> : <CircleX className="size-4" />}Tolak
               </Button>
-              <Button type="button" disabled={decide.isPending} onClick={() => decide.mutate({ action: "approve" })} className="bg-[#059669] hover:bg-[#047857]" data-testid="application-approve-button">
+              <Button type="button" disabled={decide.isPending || !ready} onClick={() => decide.mutate({ action: "approve" })} className="bg-[#059669] hover:bg-[#047857]" data-testid="application-approve-button">
                 {decide.isPending && decide.variables?.action === "approve" ? <Loader2 className="size-4 animate-spin" /> : <BadgeCheck className="size-4" />}Setujui & buat akun
               </Button>
             </div>
+            {!ready && <p className="text-xs font-semibold text-amber-700" data-testid="application-approve-hint">Tombol setujui aktif setelah jadwal wawancara/uji praktik dibuat dan skor penilaian disimpan.</p>}
             <p className="text-xs text-slate-500">Disetujui: akun teknisi dibuat dengan kata sandi awal standar dan dikirim ke email pendaftar. Foto diri dipakai sebagai foto profil.</p>
           </div>
         ) : (
@@ -117,6 +124,11 @@ export function ApplicationsPanel() {
                 <span className="block truncate text-xs text-slate-500">{application.city} · {application.experience_years} th · {application.education}</span>
                 <span className="mt-1 block truncate text-xs font-semibold text-[#0F52BA]">{application.specialties.join(", ")}</span>
                 <span className="mt-1 block text-[11px] text-slate-400">{application.code} · {formatDateTime(application.created_at)}</span>
+                {application.status === "pending" && (
+                  <span className={cn("mt-1.5 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold", application.assessment ? "bg-[#D1FAE5] text-[#065F46]" : application.interview ? "bg-blue-50 text-[#0F52BA]" : "bg-slate-100 text-slate-600")} data-testid={`application-stage-${application.id}`}>
+                    {application.assessment ? `Skor ${application.assessment.total}/100 · siap diputuskan` : application.interview ? `Wawancara ${application.interview.date}` : "Tinjau berkas"}
+                  </span>
+                )}
               </span>
             </button>
           );

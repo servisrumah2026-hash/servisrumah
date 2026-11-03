@@ -143,7 +143,8 @@ export default function TechnicianApply() {
           <h1 className="mt-5 font-heading text-2xl font-bold text-slate-950">Pendaftaran terkirim!</h1>
           <p className="mt-2 text-slate-600" data-testid="apply-success-message">{submit.data.message}</p>
           <p className="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Nomor pendaftaran <span className="font-heading text-lg font-bold text-[#0F52BA]" data-testid="apply-success-code">{submit.data.code}</span></p>
-          <Link to="/" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#0F52BA] hover:underline" data-testid="apply-success-home-link"><ArrowLeft className="size-4" />Kembali ke beranda</Link>
+          <Link to={`/daftar-teknisi/status?kode=${encodeURIComponent(submit.data.code)}`} className="mt-6 flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0F52BA] text-sm font-semibold text-white transition-colors hover:bg-[#0B3C88]" data-testid="apply-success-status-link">Cek status pendaftaran</Link>
+          <Link to="/" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#0F52BA] hover:underline" data-testid="apply-success-home-link"><ArrowLeft className="size-4" />Kembali ke beranda</Link>
         </div>
       </main>
     );
@@ -172,7 +173,8 @@ export default function TechnicianApply() {
               return <li key={text as string} className="flex items-start gap-3"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#0F52BA]"><I className="size-4" /></span><span className="pt-1.5">{text as string}</span></li>;
             })}
           </ul>
-          <p className="mt-6 rounded-xl bg-white p-4 text-sm text-slate-500 ring-1 ring-slate-200">Proses: isi formulir → tim asesor meninjau 1–3 hari kerja → hasil dikirim ke email Anda. Jika disetujui, email berisi data login panel tim.</p>
+          <p className="mt-6 rounded-xl bg-white p-4 text-sm text-slate-500 ring-1 ring-slate-200">Proses: isi formulir → tinjau berkas → wawancara / uji praktik → penilaian → hasil dikirim ke email Anda. Jika disetujui, email berisi data login panel tim.</p>
+          <Link to="/daftar-teknisi/status" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F52BA] hover:underline" data-testid="apply-status-link">Sudah mendaftar? Cek status pendaftaran →</Link>
         </aside>
 
         <form onSubmit={onSubmit} className="space-y-5" data-testid="apply-form">
