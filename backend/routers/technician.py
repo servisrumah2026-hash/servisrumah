@@ -154,7 +154,7 @@ async def get_ratings_overview() -> RatingsOverview:
         }},
     ]).to_list(200)
     by_id = {row["_id"]: row for row in rows}
-    roster = await db.technicians.find().sort("name", 1).to_list(100)
+    roster = await db.technicians.find({"deleted": {"$ne": True}}).sort("name", 1).to_list(100)
     technicians = []
     for technician in roster:
         row = by_id.get(technician["id"], {})
@@ -178,7 +178,7 @@ async def get_ratings_overview() -> RatingsOverview:
 
 @router.get("/technicians", response_model=list[Technician])
 async def get_technicians() -> list[Technician]:
-    documents = await db.technicians.find().sort("name", 1).to_list(100)
+    documents = await db.technicians.find({"deleted": {"$ne": True}}).sort("name", 1).to_list(100)
     return [Technician(**document) for document in documents]
 
 
@@ -491,7 +491,7 @@ async def daily_recap(date: str | None = Query(default=None, pattern=r"^\d{4}-\d
     today = today_iso("Asia/Jakarta")
     day = date or today
     documents = await db.service_requests.find({"preferred_date": day, "status": {"$ne": "cancelled"}}).to_list(1000)
-    roster = await db.technicians.find().sort("name", 1).to_list(200)
+    roster = await db.technicians.find({"deleted": {"$ne": True}}).sort("name", 1).to_list(200)
 
     def tally(items: list[dict]) -> dict:
         low = [item for item in items if (item.get("rating") or {}).get("stars", 5) <= 2]

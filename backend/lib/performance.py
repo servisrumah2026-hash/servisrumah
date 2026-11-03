@@ -39,7 +39,7 @@ def _rate(part: int, whole: int) -> float | None:
 
 async def performance_report(days: int = 30) -> PerformanceReport:
     stats = await _collect({"created_at": {"$gte": datetime.now(timezone.utc) - timedelta(days=days)}})
-    technicians = await db.technicians.find().sort("name", 1).to_list(200)
+    technicians = await db.technicians.find({"deleted": {"$ne": True}}).sort("name", 1).to_list(200)
     rows = []
     for tech in technicians:
         row = stats.get(tech["id"], {"assigned": 0, "completed": 0, "cancelled": 0, "travel": [], "on_time": [], "stars": []})

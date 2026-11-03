@@ -11,14 +11,14 @@ from lib.auth import hash_password, require_operator
 from lib.db import db
 from lib.staff_alerts import lock_map
 from lib.staff_access import checked_photo_id, get_staff_access, login_url, photo_url
-from models.auth import EmailUpdate, AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
+from models.auth import DeleteResult, TechnicianProfileUpdate, EmailUpdate, AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
 
 
 async def _accounts() -> list[TechnicianAccount]:
-    roster = await db.technicians.find().sort("name", 1).to_list(200)
+    roster = await db.technicians.find({"deleted": {"$ne": True}}).sort("name", 1).to_list(200)
     users = await db.users.find({"role": "technician"}).to_list(500)
     by_tech = {user.get("technician_id"): user for user in users}
     locks = await lock_map([user["email"] for user in users])
@@ -192,6 +192,47 @@ async def activate_account(user_id: str, operator: dict = Depends(require_operat
     await db.technicians.update_one({"id": user["technician_id"]}, {"$set": {"active": True}})
     await log_account_event(user["technician_id"], user["name"], "activated", operator)
     return await _account(user["technician_id"])
+
+
+async def _roster_or_404(technician_id: str) -> dict:
+    technician = await db.technicians.find_one({"id": technician_id, "deleted": {"$ne": True}})
+    if technician is None:
+        raise HTTPException(status_code=404, detail="Teknisi tidak ditemukan")
+    return technician
+
+
+@router.put("/technicians/{technician_id}", response_model=TechnicianAccount)
+async def update_profile(technician_id: str, payload: TechnicianProfileUpdate, operator: dict = Depends(require_operator)) -> TechnicianAccount:
+    technician = await _roster_or_404(technician_id)
+    fields = {"name": payload.name.strip(), "phone": payload.phone.strip(), "specialty": payload.specialty.strip()}
+    changes = [f"{label}: {technician.get(key)} → {fields[key]}" for key, label in (("name", "nama"), ("phone", "telepon"), ("specialty", "keahlian")) if technician.get(key) != fields[key]]
+    if not changes:
+        return await _account(technician_id)
+    await db.technicians.update_one({"id": technician_id}, {"$set": fields})
+    await db.users.update_one({"technician_id": technician_id, "role": "technician"}, {"$set": {"name": fields["name"]}})
+    await log_account_event(technician_id, fields["name"], "profile_changed", operator, "; ".join(changes))
+    return await _account(technician_id)
+
+
+@router.delete("/technicians/{technician_id}", response_model=DeleteResult)
+async def delete_technician(technician_id: str, operator: dict = Depends(require_operator)) -> DeleteResult:
+    """Removes the login and hides the technician everywhere. Finished visits, ratings and payouts keep the name they
+    were recorded with; unfinished visits go to another technician (or back to the queue)."""
+    technician = await _roster_or_404(technician_id)
+    from lib.reassign import NOT_STARTED, reassign_many
+
+    open_ids = [d["id"] for d in await db.service_requests.find({"technician_id": technician_id, "status": {"$in": ACTIVE_STATUSES}}, {"id": 1}).to_list(500)]
+    await db.technicians.update_one({"id": technician_id}, {"$set": {"active": False, "deleted": True, "deleted_at": datetime.now(timezone.utc)}})
+    reassigned, flagged = await reassign_many(open_ids, f"{technician['name']} dihapus", NOT_STARTED | {"on_the_way", "in_progress"})
+    user = await db.users.find_one({"technician_id": technician_id, "role": "technician"})
+    if user:
+        await db.sessions.delete_many({"user_id": user["id"]})
+        await db.push_subscriptions.delete_many({"user_id": user["id"]})
+        await db.login_attempts.delete_one({"email": user["email"]})
+        await db.users.delete_one({"id": user["id"]})
+    await log_account_event(technician_id, technician["name"], "deleted", operator,
+                            f"Akun{' ' + user['email'] if user else ''} dihapus; {reassigned + flagged} kunjungan dilepas ({reassigned} ke teknisi lain)")
+    return DeleteResult(technician_id=technician_id, name=technician["name"], released_visits=reassigned + flagged, reassigned_visits=reassigned)
 
 
 @router.put("/technicians/{technician_id}/capacity", response_model=TechnicianAccount)

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AtSign, Gauge, LockOpen, History, KeyRound, UserCheck, UserPlus, UserX, type LucideIcon } from "lucide-react";
+import { AtSign, Gauge, LockOpen, History, KeyRound, Pencil, Trash2, UserCheck, UserPlus, UserX, type LucideIcon } from "lucide-react";
 
 import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,8 @@ const ACTION_STYLE: Record<AccountAction, { icon: LucideIcon; tone: string }> = 
   capacity_changed: { icon: Gauge, tone: "bg-blue-50 text-[#0F52BA]" },
   unlocked: { icon: LockOpen, tone: "bg-[#D1FAE5] text-[#065F46]" },
   email_changed: { icon: AtSign, tone: "bg-blue-50 text-[#0F52BA]" },
+  profile_changed: { icon: Pencil, tone: "bg-blue-50 text-[#0F52BA]" },
+  deleted: { icon: Trash2, tone: "bg-red-50 text-red-700" },
 };
 
 /** Operator audit trail for technician logins. */

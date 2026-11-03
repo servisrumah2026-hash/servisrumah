@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Lock, LockOpen, Loader2, Mail, Phone, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
+import { Check, Copy, KeyRound, LayoutGrid, Lock, LockOpen, Loader2, Mail, Pencil, Phone, Table2, Trash2, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
-import { EditEmailDialog, isPlaceholderEmail } from "@/components/EditEmailDialog";
+import { isPlaceholderEmail } from "@/components/EditEmailDialog";
+import { DeleteTechnicianDialog, EditTechnicianDialog } from "@/components/TechnicianEditDialogs";
 import { UserAvatar, uploadPhoto } from "@/components/UserAvatar";
 import { BusinessProfileCard } from "@/components/OperatorSettings";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,14 @@ export function AccountsPanel() {
   const [copied, setCopied] = useState(false);
   const [deactivating, setDeactivating] = useState<TechnicianAccount | null>(null);
   const [release, setRelease] = useState(true);
-  const [editingEmail, setEditingEmail] = useState<TechnicianAccount | null>(null);
+  const [editing, setEditing] = useState<TechnicianAccount | null>(null);
+  const [deleting, setDeleting] = useState<TechnicianAccount | null>(null);
+  const [layout, setLayout] = useState<"cards" | "table">(() => (localStorage.getItem("sr-accounts-layout") === "table" ? "table" : "cards"));
+  const chooseLayout = (next: "cards" | "table") => {
+    setLayout(next);
+    localStorage.setItem("sr-accounts-layout", next);
+  };
+  const isLocked = (account: TechnicianAccount) => Boolean(account.locked_until && new Date(account.locked_until) > new Date());
   const refreshAll = () => {
     for (const key of ["operator-accounts", "operator-account-events", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-request", "technician-route"]) {
       queryClient.invalidateQueries({ queryKey: [key] });
@@ -133,9 +141,52 @@ export function AccountsPanel() {
           <p className="font-heading text-base font-bold text-slate-900">Akun teknisi</p>
           <p className="text-sm text-slate-500">Tiap teknisi hanya melihat kunjungan yang ditugaskan kepadanya.</p>
         </div>
-        <Button type="button" onClick={() => setCreating(true)} className="w-fit bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="accounts-create-open-button"><UserPlus className="size-4" />Tambah teknisi</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-lg bg-slate-100 p-1" data-testid="accounts-layout-toggle">
+            {([["cards", "Kartu", LayoutGrid], ["table", "Tabel", Table2]] as const).map(([value, label, Icon]) => (
+              <button key={value} type="button" onClick={() => chooseLayout(value)} aria-pressed={layout === value} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-bold transition-colors duration-150", layout === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800")} data-testid={`accounts-layout-${value}`}><Icon className="size-4" />{label}</button>
+            ))}
+          </div>
+          <Button type="button" onClick={() => setCreating(true)} className="w-fit bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="accounts-create-open-button"><UserPlus className="size-4" />Tambah teknisi</Button>
+        </div>
       </div>
 
+      {layout === "table" ? (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="accounts-table">
+          <table className="w-full min-w-[860px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <tr><th className="px-4 py-3">Teknisi</th><th className="px-3 py-3">Keahlian</th><th className="px-3 py-3">Telepon</th><th className="px-3 py-3">Email login</th><th className="px-3 py-3">Maks/slot</th><th className="px-3 py-3">Status</th><th className="px-4 py-3 text-right">Aksi</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {list.map((account) => (
+                <tr key={account.technician_id} className={cn("transition-colors duration-150 hover:bg-slate-50/70", !account.active && "text-slate-400")} data-testid={`account-row-${account.technician_id}`}>
+                  <td className="px-4 py-2.5"><div className="flex items-center gap-2.5"><UserAvatar name={account.name} photoUrl={account.photo_url} size="sm" testId={`account-row-avatar-${account.technician_id}`} /><span className="font-semibold text-slate-900" data-testid={`account-row-name-${account.technician_id}`}>{account.name}</span></div></td>
+                  <td className="px-3 py-2.5">{account.specialty}</td>
+                  <td className="px-3 py-2.5 whitespace-nowrap">{account.phone}</td>
+                  <td className="px-3 py-2.5"><span className="break-all" data-testid={`account-row-email-${account.technician_id}`}>{account.email ?? "—"}</span>{account.email && isPlaceholderEmail(account.email) && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">contoh</span>}</td>
+                  <td className="px-3 py-2.5">{account.max_per_slot}</td>
+                  <td className="px-3 py-2.5">
+                    <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold", account.active ? "bg-[#D1FAE5] text-[#065F46]" : "bg-slate-200 text-slate-600")} data-testid={`account-row-status-${account.technician_id}`}>{account.active ? "Aktif" : "Nonaktif"}</span>
+                    {isLocked(account) && <span className="ml-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Terkunci</span>}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex justify-end gap-1">
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(account)} data-testid={`account-row-edit-${account.technician_id}`}><Pencil className="size-3.5" />Edit</Button>
+                      {account.user_id && account.active && <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmReset(account)} aria-label="Reset kata sandi" title="Reset kata sandi" data-testid={`account-row-reset-${account.technician_id}`}><KeyRound className="size-3.5" /></Button>}
+                      {account.user_id && isLocked(account) && <Button type="button" variant="ghost" size="sm" onClick={() => unlock.mutate(account.technician_id)} aria-label="Buka kunci" title="Buka kunci" className="text-amber-700" data-testid={`account-row-unlock-${account.technician_id}`}><LockOpen className="size-3.5" /></Button>}
+                      {account.user_id && (account.active
+                        ? <Button type="button" variant="ghost" size="sm" onClick={() => { setRelease(true); setDeactivating(account); }} aria-label="Nonaktifkan" title="Nonaktifkan" className="text-slate-600" data-testid={`account-row-deactivate-${account.technician_id}`}><UserX className="size-3.5" /></Button>
+                        : <Button type="button" variant="ghost" size="sm" onClick={() => account.user_id && activate.mutate(account.user_id)} aria-label="Aktifkan kembali" title="Aktifkan kembali" data-testid={`account-row-activate-${account.technician_id}`}><UserCheck className="size-3.5" /></Button>)}
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(account)} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid={`account-row-delete-${account.technician_id}`}><Trash2 className="size-3.5" />Hapus</Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {list.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400" data-testid="accounts-table-empty">{accounts.isLoading ? "Memuat akun..." : "Belum ada akun teknisi."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="accounts-list">
         {list.map((account) => (
           <div key={account.technician_id} className={cn("rounded-xl border p-4 shadow-sm transition-[box-shadow,opacity] duration-200 hover:shadow-md", account.active ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50")} data-testid={`account-card-${account.technician_id}`}>
@@ -167,13 +218,14 @@ export function AccountsPanel() {
                 </Button>
               </div>
             )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditing(account)} data-testid={`account-edit-button-${account.technician_id}`}><Pencil className="size-3.5" />Edit</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(account)} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid={`account-delete-button-${account.technician_id}`}><Trash2 className="size-3.5" />Hapus</Button>
+            </div>
             {account.user_id && (
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {account.active ? (
                   <>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setEditingEmail(account)} data-testid={`account-edit-email-button-${account.technician_id}`}>
-                      <Mail className="size-3.5" />Ubah email
-                    </Button>
                     <Button type="button" variant="outline" size="sm" onClick={() => setConfirmReset(account)} data-testid={`account-reset-button-${account.technician_id}`}>
                       <KeyRound className="size-3.5" />Reset kata sandi
                     </Button>
@@ -192,8 +244,10 @@ export function AccountsPanel() {
         ))}
         {list.length === 0 && <p className="text-sm text-slate-400" data-testid="accounts-empty">{accounts.isLoading ? "Memuat akun..." : "Daftar akun belum bisa dimuat."}</p>}
       </div>
+      )}
 
-      {editingEmail && <EditEmailDialog account={editingEmail} onClose={() => setEditingEmail(null)} />}
+      {editing && <EditTechnicianDialog key={editing.technician_id} account={editing} onClose={() => setEditing(null)} />}
+      {deleting && <DeleteTechnicianDialog key={deleting.technician_id} account={deleting} onClose={() => setDeleting(null)} />}
       <AccountHistory accounts={list} />
       <BusinessProfileCard />
 

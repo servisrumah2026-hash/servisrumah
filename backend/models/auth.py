@@ -96,7 +96,20 @@ class DeactivateResult(BaseModel):
     reassigned_visits: int = 0  # of the released visits, how many went straight to another technician
 
 
-AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed", "unlocked", "email_changed"]
+AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed", "unlocked", "email_changed", "profile_changed", "deleted"]
+
+
+class TechnicianProfileUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=8, max_length=25)
+    specialty: str = Field(min_length=2, max_length=100)
+
+
+class DeleteResult(BaseModel):
+    technician_id: str
+    name: str
+    released_visits: int
+    reassigned_visits: int
 
 
 class CapacityUpdate(BaseModel):

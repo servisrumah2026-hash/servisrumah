@@ -217,7 +217,7 @@ async def monthly_report(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$"))
          claim_visits.get(r.warranty_claim.request_id, {}).get("preferred_date", "")]
         for r in claims
     ])
-    roster = await db.technicians.find().sort("name", 1).to_list(200)
+    roster = await db.technicians.find({"deleted": {"$ne": True}}).sort("name", 1).to_list(200)
     summary = []
     for tech in roster:
         done = [r for r, _ in completed if r.technician_id == tech["id"]]

@@ -739,7 +739,7 @@ export interface QuickComplete {
   signature_skip_reason: string;
 }
 
-export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed" | "unlocked" | "email_changed";
+export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed" | "unlocked" | "email_changed" | "profile_changed" | "deleted";
 
 export interface AccountEvent {
   id: string;
@@ -760,6 +760,8 @@ export const ACCOUNT_ACTION_LABELS: Record<AccountAction, string> = {
   capacity_changed: "Batas kunjungan diubah",
   unlocked: "Kunci login dibuka",
   email_changed: "Email login diubah",
+  profile_changed: "Data teknisi diubah",
+  deleted: "Akun dihapus",
 };
 
 export const formatKm = (meters: number) => `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
@@ -817,6 +819,21 @@ export interface SlotLoad {
   taken: number;
   limit: number;
   full: boolean;
+}
+
+/** Mirrors models/auth.py TechnicianProfileUpdate */
+export interface TechnicianProfileUpdate {
+  name: string;
+  phone: string;
+  specialty: string;
+}
+
+/** Mirrors models/auth.py DeleteResult */
+export interface DeleteResult {
+  technician_id: string;
+  name: string;
+  released_visits: number;
+  reassigned_visits: number;
 }
 
 export interface CapacityUpdate {
