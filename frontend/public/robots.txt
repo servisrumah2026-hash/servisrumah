@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /teknisi
+Disallow: /daftar-teknisi/hadir
+
+Sitemap: https://www.servisrumah.com/sitemap.xml

@@ -152,6 +152,7 @@ export default function TechnicianApply() {
 
   return (
     <main className="min-h-screen bg-[#F8FAFC]" data-testid="apply-page">
+      <link rel="canonical" href="https://www.servisrumah.com/daftar-teknisi" />
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5" data-testid="apply-brand-link">

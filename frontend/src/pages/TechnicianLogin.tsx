@@ -48,6 +48,7 @@ export default function TechnicianLogin({ team }: { team?: LoginGate }) {
 
   return (
     <main className="grid min-h-screen bg-[#F8FAFC] lg:grid-cols-[1fr_1.1fr]">
+      <meta name="robots" content="noindex, nofollow" />
       <section className="relative hidden overflow-hidden bg-[#0F52BA] p-12 text-white lg:flex lg:flex-col lg:justify-between" data-testid="technician-login-aside">
         <div className="pointer-events-none absolute -bottom-32 -left-24 size-96 rounded-full bg-white/10 blur-3xl" />
         {team ? (

@@ -232,3 +232,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Ekspor: GET /api/operator/accounts/export.xlsx (operator/super admin) → sheet "Teknisi": nama, keahlian, telepon, email, status, terkunci, maks/slot, wajib ganti sandi. Tombol "Unduh Excel" di tab Akun.
 - Tab Operator: Daftar/Tabel (localStorage `sr-operators-layout`), Edit (PUT /api/superadmin/operators/{id} {name, email, role operator|assessor}; ganti email/peran → sesi dihapus), Hapus (DELETE /api/superadmin/operators/{id}, ketik nama depan; super admin tidak bisa dihapus → 404).
 - Hapus massal: bilah "Bersihkan akun contoh & uji" di tab Akun → "Pilih akun contoh & uji" (email @servisrumah.id / @example.com / @resend.dev atau tanpa login; pindah ke tampilan tabel), centang/hapus centang per baris atau pilih semua, "Hapus terpilih (n)" → dialog ketik HAPUS → POST /api/operator/accounts/technicians/bulk-delete {technician_ids} (logika sama dengan hapus satuan).
+
+## SEO / Google
+- Domain kanonik https://www.servisrumah.com (apex 308 → www). public/robots.txt (Disallow /api/, /teknisi, /daftar-teknisi/hadir; alamat login rahasia sengaja tidak disebut) + public/sitemap.xml (/, /daftar-teknisi, /daftar-teknisi/status).
+- index.html: judul & deskripsi berkata kunci servis AC/kulkas/mesin cuci/kompor, Open Graph (logo), JSON-LD HomeAndConstructionBusiness (areaServed Indonesia). Canonical per halaman (Home, Daftar teknisi). Halaman staf (login, dashboard, asesor) render <meta robots noindex>.
+- Belum: verifikasi Google Search Console (butuh kode meta google-site-verification dari pemilik).

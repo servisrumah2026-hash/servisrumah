@@ -447,6 +447,7 @@ function StaffDashboard() {
 
   return (
     <main className="min-h-screen bg-[#F1F5F9] text-slate-900">
+      <meta name="robots" content="noindex, nofollow" />
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur-xl" data-testid="technician-header">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
