@@ -1,10 +1,9 @@
 // Homepage descriptive copy. Rendered by <HomeAbout /> and injected as static HTML into
 // index.html's #root at build time (vite.config.ts) so crawlers see the text without JS.
 
-export interface SeoItem {
-  title: string;
-  text: string;
-}
+import { AREA_PAGES, SERVICE_PAGES, faqLd, type SeoItem } from "./landing.ts";
+
+export type { SeoItem };
 
 export const HOME_SEO = {
   intro: {
@@ -13,6 +12,7 @@ export const HOME_SEO = {
     paragraphs: [
       "ServisRumah adalah layanan servis alat rumah tangga panggilan yang mempertemukan Anda dengan teknisi berpengalaman. Cukup pesan dari HP, pilih tanggal dan jam kunjungan, lalu teknisi datang langsung ke rumah untuk memeriksa dan memperbaiki AC, kulkas, mesin cuci, kompor, maupun alat lain seperti dispenser, microwave, dan pompa air.",
       "Setiap pesanan dikerjakan secara transparan: Anda melihat rincian biaya sebelum perbaikan dimulai, memantau teknisi yang sedang dalam perjalanan, menerima foto sebelum dan sesudah pengerjaan, serta mendapatkan bukti servis digital dengan garansi 30 hari.",
+      "Area layanan kami mencakup Bandung Raya: Kota Bandung, Kabupaten Bandung, Kabupaten Bandung Barat, Kota Cimahi, dan Kabupaten Sumedang.",
     ],
   },
   benefits: {
@@ -77,15 +77,13 @@ export function renderHomeSeoHtml(): string {
     list(s.benefits.title, s.benefits.items),
     list(s.steps.title, s.steps.items, "ol"),
     list(s.faq.title, s.faq.items),
+    `<section><h2>Halaman layanan</h2><ul>${SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}">${esc(page.name)}</a></li>`).join("")}</ul></section>`,
+    `<section><h2>Area layanan Bandung Raya</h2><ul>${AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("")}</ul></section>`,
     `<p><a href="/daftar-teknisi">Daftar jadi teknisi ServisRumah</a></p>`,
     `</div>`,
   ].join("");
 }
 
 export function faqJsonLd(): string {
-  return JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: HOME_SEO.faq.items.map((item) => ({ "@type": "Question", name: item.title, acceptedAnswer: { "@type": "Answer", text: item.text } })),
-  });
+  return faqLd(HOME_SEO.faq.items);
 }

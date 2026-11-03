@@ -48,9 +48,10 @@ interface RequestWizardProps {
   onViewRequest: (requestId: string) => void;
   /** Code chosen from the promo banner / a promo notification; `nonce` re-applies the same code. */
   prefillPromo?: { code: string; nonce: number } | null;
+  prefillCategory?: { id: string; nonce: number } | null;
 }
 
-export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillPromo }: RequestWizardProps) {
+export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillPromo, prefillCategory }: RequestWizardProps) {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<BookingForm>(INITIAL_FORM);
   const [photos, setPhotos] = useState<PhotoUpload[]>([]);
@@ -65,6 +66,11 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
     onError: (error) => toast.error(apiErrorMessage(error, "Kode promo belum bisa dicek")),
   });
   const appliedPromo = promo?.valid ? promo.promo : null;
+  useEffect(() => {
+    if (!prefillCategory || !ISSUE_OPTIONS[prefillCategory.id]) return;
+    setForm((current) => ({ ...current, category_id: prefillCategory.id, issue: ISSUE_OPTIONS[prefillCategory.id][0] }));
+    setStep(1);
+  }, [prefillCategory]);
   useEffect(() => {
     if (!prefillPromo) return;
     setPromoInput(prefillPromo.code);

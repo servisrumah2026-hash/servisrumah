@@ -2,6 +2,9 @@ import { BalanceReminders } from "@/components/PaymentPanel";
 import { LoyaltyCard } from "@/components/LoyaltyCard";
 import { PromoBanner } from "@/components/PromoBanner";
 import { HomeAbout } from "@/components/HomeAbout";
+import { FeaturedReviews } from "@/components/FeaturedReviews";
+import { LandingLinks } from "@/components/LandingLayout";
+import { HOME_META, usePageMeta } from "@/lib/usePageMeta";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -114,10 +117,21 @@ export default function Home() {
     setPrefillPromo({ code, nonce: Date.now() });
     window.setTimeout(() => scrollTo("request-section"), 50);
   };
+  usePageMeta(HOME_META);
   const [searchParams, setSearchParams] = useSearchParams();
   const promoFromLink = searchParams.get("promo");
   const trackFromLink = searchParams.get("lacak");
   const presenceFromLink = searchParams.get("hadir");
+  const bookFromLink = searchParams.get("pesan");
+  const [prefillCategory, setPrefillCategory] = useState<{ id: string; nonce: number } | null>(null);
+  useEffect(() => {
+    // "Pesan teknisi" from a /layanan or /area landing page: preselect the appliance and jump to the form.
+    if (!bookFromLink) return;
+    setPrefillCategory({ id: bookFromLink, nonce: Date.now() });
+    setSearchParams({}, { replace: true });
+    window.setTimeout(() => scrollTo("request-section"), 300);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookFromLink]);
   useEffect(() => {
     // "Ya, saya ada di rumah" button in the H-1 reminder email: confirm presence, then open the order.
     if (!presenceFromLink || !/^[0-9a-f-]{36}$/i.test(presenceFromLink)) return;
@@ -150,7 +164,6 @@ export default function Home() {
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#F8FAFC] text-slate-900">
-      <link rel="canonical" href="https://www.servisrumah.com/" />
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl" data-testid="site-header">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <button type="button" className="flex items-center gap-2.5" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} data-testid="brand-home-button"><span className="flex size-9 items-center justify-center rounded-xl bg-[#0F52BA] text-white shadow-sm"><Wrench className="size-5" /></span><span className="font-heading text-lg font-bold tracking-tight text-slate-950" data-testid="brand-name">Servis<span className="text-[#0F52BA]">Rumah</span></span></button>
@@ -192,7 +205,7 @@ export default function Home() {
       <section id="request-section" className="scroll-mt-20 border-y border-slate-200 bg-[#F1F5F9]" data-testid="request-section">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[0.82fr_1.18fr] lg:items-start lg:gap-20 lg:px-8 lg:py-20">
           <div className="pt-2 lg:sticky lg:top-24"><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="request-eyebrow">Mudah dan cepat</p><h2 className="mt-3 font-heading text-3xl font-bold leading-tight tracking-tight text-slate-950 sm:text-4xl" data-testid="request-title">Ceritakan masalahnya, kami carikan solusinya.</h2><p className="mt-5 max-w-md text-base leading-7 text-slate-600" data-testid="request-description">Isi detail singkat dan lampirkan foto agar teknisi datang dengan persiapan yang tepat.</p><div className="mt-8 space-y-5" data-testid="request-benefits"><div className="flex gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F52BA] shadow-sm"><Clock3 className="size-4" /></span><div><p className="text-sm font-bold text-slate-800" data-testid="benefit-fast-title">Konfirmasi dalam 15 menit</p><p className="mt-1 text-sm text-slate-500" data-testid="benefit-fast-description">Kabar terbaru langsung masuk ke notifikasi.</p></div></div><div className="flex gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F52BA] shadow-sm"><ShieldCheck className="size-4" /></span><div><p className="text-sm font-bold text-slate-800" data-testid="benefit-trust-title">Teknisi terverifikasi</p><p className="mt-1 text-sm text-slate-500" data-testid="benefit-trust-description">Pengerjaan rapi dan ada garansi servis.</p></div></div></div></div>
-          <RequestWizard categories={categories} onSubmitted={(request) => setMyIds(addMyRequestId(request.id))} onViewRequest={setOpenRequestId} prefillPromo={prefillPromo} />
+          <RequestWizard categories={categories} onSubmitted={(request) => setMyIds(addMyRequestId(request.id))} onViewRequest={setOpenRequestId} prefillPromo={prefillPromo} prefillCategory={prefillCategory} />
         </div>
       </section>
 
@@ -210,7 +223,9 @@ export default function Home() {
         )}
       </section>
 
+      <FeaturedReviews />
       <HomeAbout />
+      <LandingLinks />
 
       <footer className="border-t border-slate-200 bg-white" data-testid="site-footer"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><div><p className="font-heading font-bold text-slate-900" data-testid="footer-brand">ServisRumah</p><p className="mt-1 text-sm text-slate-500" data-testid="footer-tagline">Bikin rumah kembali nyaman.</p></div><div className="flex flex-wrap items-center gap-4 text-sm text-slate-500"><Link to="/daftar-teknisi" className="flex items-center gap-2 font-semibold text-[#0F52BA] hover:text-[#0B3C88]" data-testid="footer-apply-technician-link"><HardHat className="size-4" />Daftar jadi teknisi</Link>{isStaff && <Link to="/teknisi" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-technician-link"><ClipboardList className="size-4" />Panel tim</Link>}<a href="tel:08001234567" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-phone-link"><Phone className="size-4" />0800-123-4567</a><a href="https://wa.me/628001234567" className="flex items-center gap-2 hover:text-[#059669]" data-testid="footer-whatsapp-link"><MessageCircle className="size-4" />WhatsApp</a></div></div></footer>
 

@@ -3,16 +3,44 @@ import { defineConfig, type Plugin, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { visualEdits } from "@emergentbase/visual-edits/vite";
+import fs from "node:fs";
 import { faqJsonLd, renderHomeSeoHtml } from "./src/content/homeSeo.ts";
+import { SITE, escapeHtml, faqLd, staticLandingPages } from "./src/content/landing.ts";
 
 // Crawlable homepage text + FAQ structured data in the raw HTML (React replaces #root on mount).
 function homeSeoHtml(): Plugin {
+  let outDir = "dist";
   return {
     name: "servisrumah-home-seo",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
     transformIndexHtml(html) {
       return html
-        .replace('<div id="root"></div>', `<div id="root">${renderHomeSeoHtml()}</div>`)
-        .replace("</head>", `<script type="application/ld+json">${faqJsonLd()}</script></head>`);
+        .replace('<div id="root"></div>', `<div id="root"><!--seo-->${renderHomeSeoHtml()}<!--/seo--></div>`)
+        .replace("</head>", `<script type="application/ld+json" id="faq-ld">${faqJsonLd()}</script></head>`);
+    },
+    // Pre-render /layanan/* and /area/* as <path>/index.html with their own title, meta, canonical and text.
+    closeBundle() {
+      const indexFile = path.join(outDir, "index.html");
+      if (!fs.existsSync(indexFile)) return;
+      const base = fs.readFileSync(indexFile, "utf8");
+      for (const page of staticLandingPages()) {
+        const url = `${SITE}${page.path}`;
+        const title = escapeHtml(page.title);
+        const description = escapeHtml(page.description);
+        const html = base
+          .replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title><link rel="canonical" href="${url}" />`)
+          .replace(/(<meta name="description" content=")[^"]*"/, `$1${description}"`)
+          .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${title}"`)
+          .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${description}"`)
+          .replace(/(<meta property="og:url" content=")[^"]*"/, `$1${url}"`)
+          .replace(/<script type="application\/ld\+json" id="faq-ld">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="faq-ld">${faqLd(page.faq)}</script>`)
+          .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, `<!--seo-->${page.body}<!--/seo-->`);
+        const target = path.join(outDir, page.path.replace(/^\//, ""), "index.html");
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, html);
+      }
     },
     // Keep the license banner but drop the newline after it so the CSS ships as one minified line.
     generateBundle(_options, bundle) {

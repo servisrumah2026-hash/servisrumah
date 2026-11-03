@@ -360,6 +360,19 @@ class SharedResult(BaseModel):
     rating: ServiceRating | None
 
 
+class FeaturedReview(BaseModel):
+    """Public 5-star testimonial for the homepage / landing pages (first name only)."""
+    customer_first_name: str
+    category_id: str
+    category_name: str
+    issue: str
+    technician_name: str | None
+    stars: int
+    review: str
+    created_at: datetime
+    reply: str | None = None
+
+
 class RouteDay(BaseModel):
     date: str
     today: str

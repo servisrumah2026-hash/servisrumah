@@ -244,3 +244,10 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ## SEO performa & konten beranda
 - src/content/homeSeo.ts = satu sumber teks beranda (tentang, layanan, keunggulan, cara pesan, FAQ). Dirender oleh components/HomeAbout.tsx (sebelum footer) dan disuntik sebagai HTML statis ke #root + JSON-LD FAQPage lewat plugin `servisrumah-home-seo` di vite.config.ts (transformIndexHtml).
 - App.tsx: halaman selain beranda/login di-lazy-load (React.lazy + Suspense) → bundle utama ~287 KB (dulu ~1,5 MB). build.minify/cssMinify eksplisit; banner lisensi CSS dibuat satu baris.
+
+## Halaman layanan, area & ulasan pilihan (SEO lokal Bandung Raya)
+- src/content/landing.ts: SERVICE_PAGES (servis-ac/kulkas/mesin-cuci/kompor) & AREA_PAGES (kota-bandung, kabupaten-bandung, kabupaten-bandung-barat, kota-cimahi, kabupaten-sumedang). Rute /layanan/:slug (pages/ServiceLanding) & /area/:slug (pages/AreaLanding); slug tak dikenal → beranda.
+- Saat build, plugin vite `servisrumah-home-seo` (closeBundle) menulis dist/layanan/<slug>/index.html & dist/area/<slug>/index.html dengan title/description/canonical/OG/FAQ JSON-LD + teks statis sendiri. sitemap.xml memuat semua URL.
+- lib/usePageMeta.ts mengatur title/description/canonical/OG di sisi klien (Home, TechnicianApply, landing).
+- GET /api/services/featured-reviews?limit=1..12&category_id= → FeaturedReview[] (rating 5 bintang terbaru dengan teks, nama depan tanpa sapaan Ibu/Bapak). FeaturedReviews tampil otomatis di beranda (6) & halaman layanan/area (3); tersembunyi jika kosong.
+- Tombol "Pesan teknisi" landing → /?pesan=<category_id>: beranda memilih alat di formulir & menggulir ke sana.

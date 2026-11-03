@@ -36,7 +36,7 @@ from lib.dates import today_iso
 
 
 from lib.staff_access import photo_url
-from models.service import TechnicianProfile, TechnicianReview
+from models.service import FeaturedReview, TechnicianProfile, TechnicianReview
 
 router = APIRouter(prefix="/services", tags=["services"])
 requests_router = APIRouter(prefix="/service-requests", tags=["service-requests"])
@@ -386,3 +386,38 @@ async def service_proof_pdf(request_id: str, download: bool = Query(default=Fals
         media_type="application/pdf",
         headers={"Content-Disposition": f'{disposition}; filename="bukti-servis-{current.request_code}.pdf"'},
     )
+
+
+_HONORIFICS = {"ibu", "bu", "bapak", "pak", "bpk", "mas", "mbak", "kak", "teh", "aa", "a", "kang", "sdr", "sdri", "tn", "ny", "nn"}
+
+
+def _public_first_name(full_name: str) -> str:
+    words = [word for word in full_name.replace(".", " ").split() if word]
+    named = [word for word in words if word.lower() not in _HONORIFICS]
+    return (named or words or ["Pelanggan"])[0].capitalize()
+
+
+@router.get("/featured-reviews", response_model=list[FeaturedReview])
+async def featured_reviews(limit: int = Query(default=6, ge=1, le=12), category_id: str | None = None) -> list[FeaturedReview]:
+    """Latest 5-star reviews with written text, privacy-safe (first name only)."""
+    query: dict = {"rating.stars": 5, "rating.review": {"$regex": r"\S.{8,}"}}
+    if category_id:
+        query["category_id"] = category_id
+    cursor = db.service_requests.find(query).sort("rating.created_at", -1).limit(limit)
+    reviews: list[FeaturedReview] = []
+    async for document in cursor:
+        request = normalise_request(document)
+        if request.rating is None:
+            continue
+        reviews.append(FeaturedReview(
+            customer_first_name=_public_first_name(request.customer_name),
+            category_id=request.category_id,
+            category_name=request.category_name,
+            issue=request.issue,
+            technician_name=request.technician_name,
+            stars=request.rating.stars,
+            review=request.rating.review.strip(),
+            created_at=request.rating.created_at,
+            reply=request.rating.reply,
+        ))
+    return reviews

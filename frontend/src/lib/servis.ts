@@ -19,6 +19,18 @@ export interface ServiceCategory {
   icon_key: string;
 }
 
+export interface FeaturedReview {
+  customer_first_name: string;
+  category_id: string;
+  category_name: string;
+  issue: string;
+  technician_name: string | null;
+  stars: number;
+  review: string;
+  created_at: string;
+  reply: string | null;
+}
+
 export interface StatusEvent {
   status: RequestStatus;
   label: string;

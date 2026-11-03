@@ -1,3 +1,4 @@
+import { usePageMeta } from "@/lib/usePageMeta";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -97,6 +98,11 @@ function FileSlot({ kind, value, onChange, imageOnly, testId }: { kind: Applican
 const EMPTY = { name: "", phone: "", email: "", city: "", experience_years: "", experience_story: "", education: "" as Education | "", trainings: "" };
 
 export default function TechnicianApply() {
+  usePageMeta({
+    title: "Daftar Jadi Teknisi ServisRumah — Lowongan Teknisi AC, Kulkas & Mesin Cuci Bandung",
+    description: "Bergabung sebagai teknisi ServisRumah di Bandung Raya. Daftar online, ikuti wawancara dan uji praktik, lalu terima pekerjaan servis AC, kulkas, mesin cuci, dan kompor.",
+    canonical: "https://www.servisrumah.com/daftar-teknisi",
+  });
   const categories = useQuery({ queryKey: ["service-categories"], queryFn: () => apiGet<ServiceCategory[]>("/services/categories") });
   const [form, setForm] = useState(EMPTY);
   const [specialties, setSpecialties] = useState<string[]>([]);
@@ -152,7 +158,6 @@ export default function TechnicianApply() {
 
   return (
     <main className="min-h-screen bg-[#F8FAFC]" data-testid="apply-page">
-      <link rel="canonical" href="https://www.servisrumah.com/daftar-teknisi" />
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5" data-testid="apply-brand-link">
