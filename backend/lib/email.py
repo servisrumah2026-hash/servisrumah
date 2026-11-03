@@ -315,7 +315,7 @@ def human_day(date: str) -> str:
 
 
 async def send_application_interview(to: str, name: str, code: str, kind_label: str, date: str, time: str, location: str, note: str,
-                                     reminder: bool = False) -> None:
+                                     reminder: bool = False, attend_token: str | None = None) -> None:
     brand = await _brand()
     year, month, day = map(int, date.split("-"))
     intro = (f"Pengingat: <b>besok</b> jadwal {escape(kind_label.lower())} pendaftaran teknisi Anda ({escape(code)})." if reminder
@@ -327,7 +327,14 @@ async def send_application_interview(to: str, name: str, code: str, kind_label: 
     if note:
         lines.append(f"Catatan: {escape(note)}")
     lines.append("Mohon datang tepat waktu dan membawa KTP asli. Jika berhalangan, balas email ini atau hubungi kami lewat WhatsApp.")
-    html = _layout(brand, f"Halo {escape(name)},", lines, "Cek status pendaftaran", f"{_app_url()}/daftar-teknisi/status",
+    status_link = (f"{_app_url()}/daftar-teknisi/status", "Cek status pendaftaran")
+    if attend_token:
+        lines.append("Tekan <b>Saya akan hadir</b> di bawah agar tim penilai tahu Anda datang.")
+        button = ("Saya akan hadir", f"{_app_url()}/daftar-teknisi/hadir?t={attend_token}")
+        second = (status_link[1], status_link[0])
+    else:
+        button, second = (status_link[1], status_link[0]), None
+    html = _layout(brand, f"Halo {escape(name)},", lines, button[0], button[1], second=second,
                    footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
     subject = f"Besok: {kind_label.lower()} teknisi {brand}" if reminder else f"Jadwal {kind_label.lower()} teknisi {brand}"
     await _send(to, subject, html)

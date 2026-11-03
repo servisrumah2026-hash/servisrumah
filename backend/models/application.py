@@ -97,6 +97,7 @@ class TechnicianApplication(BaseModel):
     notify_status: str = ""  # result of the decision email: "sent" or a short failure reason
     interview: Interview | None = None
     interview_reminded_for: str | None = None  # interview date the H-1 reminder was sent for
+    interview_confirmed_for: str | None = None  # interview date the applicant pressed "Saya akan hadir" for
     assessment: Assessment | None = None
 
 
@@ -123,4 +124,15 @@ class ApplicationStatusView(BaseModel):
     stage_label: str
     created_at: datetime
     interview: InterviewSchedule | None = None
+    attendance_confirmed: bool = False
     rejection_note: str = ""
+
+
+class AttendRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=100)
+
+
+class AttendResult(BaseModel):
+    name: str
+    code: str
+    interview: InterviewSchedule

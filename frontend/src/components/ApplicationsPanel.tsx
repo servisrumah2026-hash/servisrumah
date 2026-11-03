@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, CircleX, ExternalLink, FileText, GraduationCap, Loader2, Mail, MapPin, Phone, UserRoundSearch, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
-import { AssessmentSection, InterviewSection } from "@/components/ApplicationAssessment";
+import { AssessmentSection, InterviewSection, useAllApplications } from "@/components/ApplicationAssessment";
+import { InterviewCalendar } from "@/components/InterviewCalendar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -96,9 +97,11 @@ function Detail({ application, onClose }: { application: TechnicianApplication; 
 export function ApplicationsPanel() {
   const [status, setStatus] = useState<ApplicationStatus>("pending");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [mode, setMode] = useState<"list" | "calendar">("list");
+  const all = useAllApplications();
   const applications = useQuery({ queryKey: ["applications", status], queryFn: () => apiGet<TechnicianApplication[]>(`/applications?status=${status}`), refetchInterval: 30000 });
   const list = applications.data ?? [];
-  const open = list.find((item) => item.id === openId) ?? null;
+  const open = list.find((item) => item.id === openId) ?? (all.data ?? []).find((item) => item.id === openId) ?? null;
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="applications-panel">
@@ -107,12 +110,20 @@ export function ApplicationsPanel() {
           <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><UserRoundSearch className="size-5 text-[#0F52BA]" />Pendaftar teknisi</p>
           <p className="text-sm text-slate-500">Dari formulir "Daftar jadi teknisi" di situs. Hasil keputusan dikirim otomatis ke email pendaftar.</p>
         </div>
-        <div className="flex gap-1 rounded-lg bg-slate-100 p-1" data-testid="applications-status-tabs">
+        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-1 rounded-lg bg-slate-100 p-1" data-testid="applications-mode-tabs">
+          {([["list", "Daftar"], ["calendar", "Kalender wawancara"]] as const).map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setMode(value)} className={cn("rounded-md px-3 py-1.5 text-sm font-bold transition-colors duration-150", mode === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800")} data-testid={`applications-mode-${value}`}>{label}</button>
+          ))}
+        </div>
+        {mode === "list" && <div className="flex gap-1 rounded-lg bg-slate-100 p-1" data-testid="applications-status-tabs">
           {STATUS_TABS.map(([value, label]) => (
             <button key={value} type="button" onClick={() => setStatus(value)} className={cn("rounded-md px-3 py-1.5 text-sm font-bold transition-colors duration-150", status === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800")} data-testid={`applications-tab-${value}`}>{label}</button>
           ))}
+        </div>}
         </div>
       </div>
+      {mode === "calendar" ? <div className="mt-4"><InterviewCalendar applications={all.data ?? []} onOpen={setOpenId} /></div> : (
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {list.map((application) => {
           const selfie = application.files.find((f) => f.kind === "selfie");
@@ -135,6 +146,7 @@ export function ApplicationsPanel() {
         })}
         {list.length === 0 && <p className="text-sm text-slate-400" data-testid="applications-empty">{applications.isLoading ? "Memuat..." : status === "pending" ? "Belum ada pendaftar yang menunggu." : "Belum ada data."}</p>}
       </div>
+      )}
       {open && <Detail application={open} onClose={() => setOpenId(null)} />}
     </section>
   );

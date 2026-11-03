@@ -78,7 +78,7 @@ export default function ApplicationStatus() {
                 <p className="mt-1 font-semibold">{formatDate(result.interview.date)}, pukul {result.interview.time} WIB</p>
                 <p className="flex items-center gap-1.5"><MapPin className="size-3.5" />{result.interview.location}</p>
                 {result.interview.note && <p className="mt-1 text-slate-600">Catatan: {result.interview.note}</p>}
-                <p className="mt-2 text-xs text-slate-500">Bawa KTP asli dan datang tepat waktu.</p>
+                <p className="mt-2 text-xs text-slate-500">{result.attendance_confirmed ? "✓ Anda sudah konfirmasi akan hadir. " : "Konfirmasi kehadiran lewat tombol \"Saya akan hadir\" di email undangan. "}Bawa KTP asli dan datang tepat waktu.</p>
               </div>
             )}
             {result.stage === "rejected" && result.rejection_note && <p className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-800" data-testid="status-rejection-note">Catatan tim: {result.rejection_note}<br /><Link to="/daftar-teknisi" className="mt-2 inline-block font-semibold underline">Daftar lagi</Link></p>}

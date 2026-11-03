@@ -1,6 +1,7 @@
 """Technician applications. Submitting and uploading are public; everything else needs a reviewer.
 Applicant documents (KTP etc.) live in their own collection and are only served to reviewers."""
 
+import secrets
 from datetime import timezone
 from uuid import uuid4
 
@@ -17,6 +18,8 @@ from models.application import (
     Interview,
     InterviewSchedule,
     ApplicationStatusView,
+    AttendRequest,
+    AttendResult,
     StatusLookup,
     ApplicantFile,
     ApplicationCreate,
@@ -132,7 +135,26 @@ async def check_status(payload: StatusLookup) -> ApplicationStatusView:
         stage, label = "review", "Data & dokumen sedang ditinjau"
     interview = InterviewSchedule(**app.interview.model_dump(include={"kind", "date", "time", "location", "note"})) if app.interview and app.status == "pending" else None
     return ApplicationStatusView(code=app.code, name=app.name.split()[0], status=app.status, stage=stage, stage_label=label, created_at=app.created_at,
-                                 interview=interview, rejection_note=app.review_note if app.status == "rejected" else "")
+                                 interview=interview, attendance_confirmed=bool(interview and app.interview_confirmed_for == interview.date), rejection_note=app.review_note if app.status == "rejected" else "")
+
+
+@router.post("/attend", response_model=AttendResult)
+async def confirm_attendance(payload: AttendRequest) -> AttendResult:
+    """Public, from the email button: the secret token identifies the applicant; confirms the *current* interview date."""
+    from lib.dates import today_iso
+
+    document = await db.technician_applications.find_one({"attend_token": payload.token, "status": "pending"}, {"_id": 0})
+    if document is None or not document.get("interview"):
+        raise HTTPException(status_code=404, detail="Tautan konfirmasi tidak berlaku lagi. Cek status pendaftaran Anda untuk jadwal terbaru.")
+    interview = document["interview"]
+    if interview["date"] < today_iso("Asia/Jakarta"):
+        raise HTTPException(status_code=410, detail="Jadwal ini sudah lewat")
+    if document.get("interview_confirmed_for") != interview["date"]:
+        await db.technician_applications.update_one({"id": document["id"]}, {"$set": {"interview_confirmed_for": interview["date"], "interview_confirmed_at": utcnow()}})
+        from lib.push import push_reviewers
+
+        push_reviewers(f"Pendaftar konfirmasi hadir · {document['code']}", f"{document['name']} akan hadir {interview['date']} pukul {interview['time']}.", f"attend-{document['id']}")
+    return AttendResult(name=document["name"].split()[0], code=document["code"], interview=InterviewSchedule(**{k: interview[k] for k in ("kind", "date", "time", "location", "note")}))
 
 
 @router.get("", response_model=list[TechnicianApplication], dependencies=[Reviewer])
@@ -167,11 +189,14 @@ async def schedule_interview(application_id: str, payload: InterviewSchedule, re
     if payload.date < today_iso("Asia/Jakarta"):
         raise HTTPException(status_code=400, detail="Pilih tanggal hari ini atau setelahnya")
     interview = Interview(**payload.model_dump(), scheduled_by_name=reviewer["name"], scheduled_at=utcnow())
-    await db.technician_applications.update_one({"id": application_id}, {"$set": {"interview": interview.model_dump()}})
+    token = document.get("attend_token") or secrets.token_urlsafe(24)
+    # A new date needs a fresh "Saya akan hadir"; the old confirmation stays tied to the old date.
+    await db.technician_applications.update_one({"id": application_id}, {"$set": {"interview": interview.model_dump(), "attend_token": token}})
     from lib.email import send_application_interview
 
     try:
-        await send_application_interview(document["email"], document["name"], document["code"], INTERVIEW_LABELS[payload.kind], payload.date, payload.time, payload.location, payload.note)
+        await send_application_interview(document["email"], document["name"], document["code"], INTERVIEW_LABELS[payload.kind], payload.date, payload.time, payload.location, payload.note,
+                                         attend_token=token)
         notify = "sent"
     except (RuntimeError, ValueError) as exc:
         notify = f"email gagal: {exc}"

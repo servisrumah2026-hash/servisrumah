@@ -150,7 +150,8 @@ async def send_interview_reminders(now: datetime | None = None) -> int:
         iv = doc["interview"]
         label = INTERVIEW_LABELS[iv["kind"]]
         try:
-            await send_application_interview(doc["email"], doc["name"], doc["code"], label, iv["date"], iv["time"], iv["location"], iv.get("note", ""), reminder=True)
+            await send_application_interview(doc["email"], doc["name"], doc["code"], label, iv["date"], iv["time"], iv["location"], iv.get("note", ""), reminder=True,
+                                             attend_token=doc.get("attend_token"))
             mail = "sent"
         except (RuntimeError, ValueError) as exc:
             mail = f"failed: {exc}"

@@ -1199,6 +1199,7 @@ export interface TechnicianApplication {
   notify_status: string;
   interview: Interview | null;
   interview_reminded_for: string | null;
+  interview_confirmed_for: string | null;
   assessment: Assessment | null;
 }
 
@@ -1251,7 +1252,18 @@ export interface ApplicationStatusView {
   stage_label: string;
   created_at: string;
   interview: InterviewSchedule | null;
+  attendance_confirmed: boolean;
   rejection_note: string;
+}
+
+export interface AttendRequest {
+  token: string;
+}
+
+export interface AttendResult {
+  name: string;
+  code: string;
+  interview: InterviewSchedule;
 }
 
 export interface ApplicationSubmitted {

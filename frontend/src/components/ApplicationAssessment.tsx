@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ClipboardCheck, Loader2, MapPin, Star } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Loader2, MapPin, Star } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { apiErrorMessage, apiPost } from "@/lib/api";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   INTERVIEW_LABELS,
@@ -31,6 +31,20 @@ function useSave<T>(application: TechnicianApplication, path: string, success: s
   });
 }
 
+/** Every application (all statuses) — shared by the calendar and the clash check. */
+export function useAllApplications() {
+  return useQuery({ queryKey: ["applications", "all"], queryFn: () => apiGet<TechnicianApplication[]>("/applications"), refetchInterval: 30000 });
+}
+
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const CLASH_MINUTES = 60;
+
+/** Other pending applicants already booked within an hour of this date + time. */
+export function clashesWith(all: TechnicianApplication[], selfId: string, date: string, time: string) {
+  if (!date || !time) return [];
+  return all.filter((a) => a.id !== selfId && a.status === "pending" && a.interview?.date === date && Math.abs(minutes(a.interview.time) - minutes(time)) < CLASH_MINUTES);
+}
+
 const todayJakarta = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
 /** Step 1: invite the applicant to an interview and/or practical test (emailed to them). */
@@ -39,6 +53,10 @@ export function InterviewSection({ application, editable }: { application: Techn
   const [editing, setEditing] = useState(!current);
   const [form, setForm] = useState<InterviewSchedule>(current ? { kind: current.kind, date: current.date, time: current.time, location: current.location, note: current.note } : { kind: "wawancara_dan_uji", date: "", time: "09:00", location: "", note: "" });
   const save = useSave<InterviewSchedule>(application, "interview", "Jadwal disimpan & dikirim ke email pendaftar");
+  const all = useAllApplications();
+  const sameDay = (all.data ?? []).filter((a) => a.id !== application.id && a.status === "pending" && a.interview?.date === form.date).sort((a, b) => (a.interview!.time < b.interview!.time ? -1 : 1));
+  const clashes = clashesWith(all.data ?? [], application.id, form.date, form.time);
+  const confirmed = Boolean(current && application.interview_confirmed_for === current.date);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     save.mutate(form, { onSuccess: () => setEditing(false) });
@@ -54,6 +72,9 @@ export function InterviewSection({ application, editable }: { application: Techn
         <div className="mt-2 text-sm text-slate-700" data-testid="interview-summary">
           <p className="font-semibold">{INTERVIEW_LABELS[current.kind]} · {formatDate(current.date)}, {current.time} WIB</p>
           <p className="flex items-center gap-1.5 text-slate-500"><MapPin className="size-3.5" />{current.location}</p>
+          <p className={cn("mt-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-bold", confirmed ? "bg-[#D1FAE5] text-[#065F46]" : "bg-amber-50 text-amber-800")} data-testid="interview-attendance">
+            {confirmed ? <><CheckCircle2 className="size-3.5" />Pendaftar konfirmasi akan hadir</> : "Belum konfirmasi hadir"}
+          </p>
           {current.note && <p className="mt-1 text-slate-500">Catatan: {current.note}</p>}
           <p className="mt-1 text-xs text-slate-400">Dijadwalkan {current.scheduled_by_name} · {application.interview_reminded_for === current.date ? "pengingat H-1 sudah dikirim" : "pengingat email & WhatsApp dikirim H-1 pukul 07.00"}</p>
         </div>
@@ -68,6 +89,12 @@ export function InterviewSection({ application, editable }: { application: Techn
             <Input type="date" required min={todayJakarta()} value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} data-testid="interview-date-input" />
             <Input type="time" required value={form.time} onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))} data-testid="interview-time-input" />
           </div>
+          {form.date && sameDay.length > 0 && (
+            <div className={cn("rounded-lg px-3 py-2 text-xs", clashes.length ? "bg-red-50 text-red-800" : "bg-slate-50 text-slate-600")} data-testid="interview-same-day">
+              <p className="flex items-center gap-1.5 font-bold">{clashes.length > 0 && <AlertTriangle className="size-3.5" />}{clashes.length ? `Bentrok: jarak kurang dari ${CLASH_MINUTES} menit dengan jadwal lain` : "Jadwal lain di tanggal ini"}</p>
+              <ul className="mt-1 space-y-0.5">{sameDay.map((a) => <li key={a.id}>{a.interview!.time} · {a.name} · {INTERVIEW_LABELS[a.interview!.kind]}</li>)}</ul>
+            </div>
+          )}
           <Input required minLength={3} value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))} placeholder="Tempat, mis. Kantor ServisRumah atau rumah pelanggan uji" data-testid="interview-location-input" />
           <Input value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} maxLength={500} placeholder="Catatan untuk pendaftar (opsional), mis. bawa alat kerja" data-testid="interview-note-input" />
           <div className="flex justify-end gap-2">
