@@ -138,7 +138,7 @@ export function TutorialVideoButton({ onBook }: { onBook: () => void }) {
   if (!data?.available || !data.video_url) return null;
   return (
     <>
-      <button type="button" onClick={opener.show} className="group flex items-center gap-2 text-sm font-bold text-slate-600 transition-colors duration-150 hover:text-[#0F52BA]" data-testid="hero-tutorial-video-button">
+      <button type="button" onClick={opener.show} className="group flex h-11 items-center gap-2 rounded-lg border border-[#0F52BA]/40 bg-white py-1 pl-1.5 pr-4 text-sm font-bold text-[#0F52BA] transition-[border-color,background-color,box-shadow] duration-150 hover:border-[#0F52BA] hover:bg-blue-50 hover:shadow-sm" data-testid="hero-tutorial-video-button">
         <span className="relative flex size-8 items-center justify-center rounded-full bg-[#0F52BA]/10 text-[#0F52BA] transition-transform duration-200 group-hover:scale-110">
           <span className="absolute inset-0 animate-ping rounded-full bg-[#0F52BA]/15 [animation-duration:2.6s]" />
           <PlayCircle className="relative size-5" />
