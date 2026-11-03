@@ -133,10 +133,38 @@ async def send_owner_summary(day: str | None = None, force: bool = False) -> Own
     return await get_owner_report()
 
 
+async def send_interview_reminders(now: datetime | None = None) -> int:
+    """07.00 WIB: remind applicants whose interview / practical test is tomorrow (email + WhatsApp), once per scheduled date."""
+    from lib.email import human_day, send_application_interview
+    from lib.whatsapp import send_interview_reminder
+    from models.application import INTERVIEW_LABELS
+
+    local = (now or datetime.now(JAKARTA)).astimezone(JAKARTA)
+    tomorrow = (local.date() + timedelta(days=1)).isoformat()
+    sent = 0
+    query = {"status": "pending", "interview.date": tomorrow, "interview_reminded_for": {"$ne": tomorrow}}
+    for doc in await db.technician_applications.find(query, {"_id": 0}).to_list(200):
+        claimed = await db.technician_applications.update_one({"id": doc["id"], "interview_reminded_for": {"$ne": tomorrow}}, {"$set": {"interview_reminded_for": tomorrow}})
+        if claimed.modified_count == 0:
+            continue
+        iv = doc["interview"]
+        label = INTERVIEW_LABELS[iv["kind"]]
+        try:
+            await send_application_interview(doc["email"], doc["name"], doc["code"], label, iv["date"], iv["time"], iv["location"], iv.get("note", ""), reminder=True)
+            mail = "sent"
+        except (RuntimeError, ValueError) as exc:
+            mail = f"failed: {exc}"
+        wa = await send_interview_reminder(doc["phone"], doc["name"], label, f"{human_day(iv['date'])} pukul {iv['time']} WIB", iv["location"])
+        await db.technician_applications.update_one({"id": doc["id"]}, {"$set": {"interview_reminder_status": {"email": mail, "whatsapp": wa, "at": utcnow()}}})
+        sent += 1
+    return sent
+
+
 async def run_daily(run_id: str) -> None:
     try:
         reminders = await send_balance_reminders()
         visits = await send_visit_reminders()
+        await send_interview_reminders()
         report = await send_owner_summary()
         await db.cron_runs.update_one({"run_id": run_id}, {"$set": {"finished_at": utcnow(), "reminders": reminders, "visit_reminders": visits, "report": report.last_status}})
     except Exception as exc:

@@ -155,6 +155,16 @@ async def send_staff_welcome(phone: str, name: str, url: str, email: str, passwo
     return "sent" if message_id else (error or "failed")
 
 
+async def send_interview_reminder(phone: str, name: str, kind_label: str, when: str, location: str) -> str:
+    """Template {{1}} nama, {{2}} jenis (wawancara/uji praktik), {{3}} tanggal & jam, {{4}} tempat."""
+    if not whatsapp_configured():
+        return "skipped"
+    template = os.environ.get("WHATSAPP_TEMPLATE_INTERVIEW_REMINDER", "").strip() or "interview_reminder"
+    async with httpx.AsyncClient(timeout=15) as client:
+        message_id, error = await send_template(client, phone, template, [name.split(" ")[0], kind_label.lower(), when, location])
+    return "sent" if message_id else (error or "failed")
+
+
 def idr(value: int) -> str:
     return "Rp " + f"{value:,}".replace(",", ".")
 

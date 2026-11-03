@@ -96,6 +96,7 @@ class TechnicianApplication(BaseModel):
     technician_id: str | None = None
     notify_status: str = ""  # result of the decision email: "sent" or a short failure reason
     interview: Interview | None = None
+    interview_reminded_for: str | None = None  # interview date the H-1 reminder was sent for
     assessment: Assessment | None = None
 
 

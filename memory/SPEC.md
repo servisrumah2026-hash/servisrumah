@@ -215,3 +215,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Panel operator/super admin: tab "Pendaftar".
 - Tahapan penilaian: POST /api/applications/{id}/interview (jenis wawancara/uji praktik/keduanya, tanggal ≥ hari ini, jam, tempat, catatan → email undangan ke pendaftar), POST /{id}/assessment (5 kriteria 1–5: keahlian, pengalaman, komunikasi, sikap, dokumen → total 0–100; wajib sudah ada jadwal). Approve WAJIB jadwal + skor (400 bila belum). Tolak boleh kapan saja.
 - Publik cek status: /daftar-teknisi/status → POST /api/applications/status {code, email} (keduanya harus cocok, else 404). Menampilkan tahap (ditinjau / wawancara dijadwalkan / menunggu keputusan / disetujui / ditolak + alasan) dan jadwal wawancara; skor & catatan internal tidak ditampilkan. Tautan dari halaman daftar, layar sukses, dan email konfirmasi/undangan.
+
+## Panel tim di beranda, pengingat wawancara, sambutan teknisi baru
+- Beranda: tombol "Panel tim" di header (juga di HP) + tautan footer, hanya bila GET /api/auth/session mengembalikan staf yang login.
+- Cron harian 07.00 WIB juga menjalankan send_interview_reminders(): pendaftar pending dengan interview.date = besok → email (send_application_interview reminder=True) + WhatsApp template `interview_reminder` ({{1}} nama, {{2}} jenis, {{3}} tanggal & jam, {{4}} tempat; WHATSAPP_TEMPLATE_INTERVIEW_REMINDER). Sekali per tanggal (interview_reminded_for), status di interview_reminder_status. Penilai melihat "pengingat H-1 sudah dikirim".
+- UserPublic.needs_welcome (teknisi tanpa welcomed_at). Panduan 4 langkah (pasang aplikasi, notifikasi, alur pekerjaan, profil/lokasi/libur) tampil setelah ganti sandi wajib; "Mulai bekerja"/"Lewati"/tutup → POST /api/auth/me/welcomed.

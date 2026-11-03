@@ -30,7 +30,14 @@ def to_public(user: dict) -> UserPublic:
         technician_id=user.get("technician_id"),
         must_change_password=bool(user.get("must_change_password", False)),
         photo_url=photo_url(user),
+        needs_welcome=user["role"] == "technician" and not user.get("welcomed_at"),
     )
+
+
+@router.post("/me/welcomed", response_model=UserPublic)
+async def finish_welcome(user: dict = Depends(get_current_user)) -> UserPublic:
+    await db.users.update_one({"id": user["id"]}, {"$set": {"welcomed_at": datetime.now(timezone.utc)}})
+    return to_public(await db.users.find_one({"id": user["id"]}))
 
 
 @router.post("/login", response_model=UserPublic)

@@ -63,6 +63,7 @@ import { OwnerReportCard } from "@/components/OwnerReportCard";
 import { InstallStaffApp } from "@/components/InstallStaffApp";
 import { PushNotificationsCard } from "@/components/PushNotificationsCard";
 import { AssessorWorkspace } from "@/components/AssessorWorkspace";
+import { TechnicianWelcome } from "@/components/TechnicianWelcome";
 import { ApplicationsPanel } from "@/components/ApplicationsPanel";
 import { UnconfirmedVisitsCard } from "@/components/UnconfirmedVisitsCard";
 import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
@@ -652,6 +653,7 @@ function StaffDashboard() {
         )}
       </div>
       {isOperator && <BulkAssignBar selectedIds={bulkIds} technicians={technicians.data ?? []} onClear={() => setBulkIds([])} />}
+      {me.data?.needs_welcome && !mustChangePassword && <TechnicianWelcome user={me.data} />}
       {me.data && <ChangePasswordDialog open={mustChangePassword || changingPassword} forced={mustChangePassword} onClose={() => setChangingPassword(false)} />}
     </main>
   );

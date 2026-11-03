@@ -695,6 +695,7 @@ export interface TechnicianUser {
   technician_id: string | null;
   must_change_password: boolean;
   photo_url: string | null;
+  needs_welcome: boolean;
 }
 
 export interface ChangePassword {
@@ -1197,6 +1198,7 @@ export interface TechnicianApplication {
   technician_id: string | null;
   notify_status: string;
   interview: Interview | null;
+  interview_reminded_for: string | null;
   assessment: Assessment | null;
 }
 

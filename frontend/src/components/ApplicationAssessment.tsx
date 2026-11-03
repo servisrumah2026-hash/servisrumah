@@ -55,7 +55,7 @@ export function InterviewSection({ application, editable }: { application: Techn
           <p className="font-semibold">{INTERVIEW_LABELS[current.kind]} · {formatDate(current.date)}, {current.time} WIB</p>
           <p className="flex items-center gap-1.5 text-slate-500"><MapPin className="size-3.5" />{current.location}</p>
           {current.note && <p className="mt-1 text-slate-500">Catatan: {current.note}</p>}
-          <p className="mt-1 text-xs text-slate-400">Dijadwalkan {current.scheduled_by_name}</p>
+          <p className="mt-1 text-xs text-slate-400">Dijadwalkan {current.scheduled_by_name} · {application.interview_reminded_for === current.date ? "pengingat H-1 sudah dikirim" : "pengingat email & WhatsApp dikirim H-1 pukul 07.00"}</p>
         </div>
       ) : editable ? (
         <form onSubmit={submit} className="mt-3 space-y-3" data-testid="interview-form">

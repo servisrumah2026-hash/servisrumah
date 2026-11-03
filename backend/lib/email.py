@@ -309,11 +309,19 @@ async def send_application_rejected(to: str, name: str, note: str) -> None:
     await _send(to, f"Hasil pendaftaran teknisi {brand}", html)
 
 
-async def send_application_interview(to: str, name: str, code: str, kind_label: str, date: str, time: str, location: str, note: str) -> None:
+def human_day(date: str) -> str:
+    year, month, day = map(int, date.split("-"))
+    return f"{day} {_MONTHS[month - 1]} {year}"
+
+
+async def send_application_interview(to: str, name: str, code: str, kind_label: str, date: str, time: str, location: str, note: str,
+                                     reminder: bool = False) -> None:
     brand = await _brand()
     year, month, day = map(int, date.split("-"))
+    intro = (f"Pengingat: <b>besok</b> jadwal {escape(kind_label.lower())} pendaftaran teknisi Anda ({escape(code)})." if reminder
+             else f"Pendaftaran teknisi Anda ({escape(code)}) lolos tahap berkas. Kami mengundang Anda untuk <b>{escape(kind_label.lower())}</b>:")
     lines = [
-        f"Pendaftaran teknisi Anda ({escape(code)}) lolos tahap berkas. Kami mengundang Anda untuk <b>{escape(kind_label.lower())}</b>:",
+        intro,
         f"<b>{day} {_MONTHS[month - 1]} {year}, pukul {escape(time)} WIB</b><br>Tempat: {escape(location)}",
     ]
     if note:
@@ -321,4 +329,5 @@ async def send_application_interview(to: str, name: str, code: str, kind_label: 
     lines.append("Mohon datang tepat waktu dan membawa KTP asli. Jika berhalangan, balas email ini atau hubungi kami lewat WhatsApp.")
     html = _layout(brand, f"Halo {escape(name)},", lines, "Cek status pendaftaran", f"{_app_url()}/daftar-teknisi/status",
                    footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
-    await _send(to, f"Jadwal {kind_label.lower()} teknisi {brand}", html)
+    subject = f"Besok: {kind_label.lower()} teknisi {brand}" if reminder else f"Jadwal {kind_label.lower()} teknisi {brand}"
+    await _send(to, subject, html)

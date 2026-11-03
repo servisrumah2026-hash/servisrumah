@@ -19,6 +19,7 @@ class UserPublic(BaseModel):
     technician_id: str | None = None
     must_change_password: bool = False
     photo_url: str | None = None
+    needs_welcome: bool = False  # technician hasn't finished the first-login guide yet
 
 
 class TechnicianAccount(BaseModel):
