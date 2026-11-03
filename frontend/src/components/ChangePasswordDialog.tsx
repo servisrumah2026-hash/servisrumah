@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/PasswordInput";
 import { Label } from "@/components/ui/label";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import type { ChangePassword, TechnicianUser } from "@/lib/servis";
@@ -49,15 +49,15 @@ export function ChangePasswordDialog({ open, forced, onClose }: { open: boolean;
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="cp-current">{forced ? "Kata sandi sementara" : "Kata sandi saat ini"}</Label>
-            <Input id="cp-current" type="password" value={current} onChange={(event) => setCurrent(event.target.value)} required autoComplete="current-password" data-testid="change-password-current-input" />
+            <PasswordInput id="cp-current" value={current} onChange={(event) => setCurrent(event.target.value)} required autoComplete="current-password" data-testid="change-password-current-input" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cp-new">Kata sandi baru (min. 8 karakter)</Label>
-            <Input id="cp-new" type="password" value={next} onChange={(event) => setNext(event.target.value)} required minLength={8} autoComplete="new-password" data-testid="change-password-new-input" />
+            <PasswordInput id="cp-new" value={next} onChange={(event) => setNext(event.target.value)} required minLength={8} autoComplete="new-password" data-testid="change-password-new-input" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cp-confirm">Ulangi kata sandi baru</Label>
-            <Input id="cp-confirm" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} required minLength={8} autoComplete="new-password" aria-invalid={mismatch} data-testid="change-password-confirm-input" />
+            <PasswordInput id="cp-confirm" value={confirm} onChange={(event) => setConfirm(event.target.value)} required minLength={8} autoComplete="new-password" aria-invalid={mismatch} data-testid="change-password-confirm-input" />
             {mismatch && <p className="text-xs font-semibold text-red-600" data-testid="change-password-mismatch">Kata sandi baru tidak sama.</p>}
           </div>
           <DialogFooter>

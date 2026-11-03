@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/PasswordInput";
 import { apiErrorMessage, apiPost } from "@/lib/api";
 import { beginSession } from "@/lib/session";
 import { rememberStaffLoginPath } from "@/lib/staffLogin";
@@ -88,7 +89,7 @@ export default function TechnicianLogin({ team }: { team?: LoginGate }) {
                   <Input id="technician-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nama@servisrumah.id" className="mt-2 h-11" data-testid="technician-login-email-input" />
                 </label>
                 <label className="block text-sm font-semibold text-slate-700" htmlFor="technician-password">Kata sandi
-                  <Input id="technician-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 h-11" data-testid="technician-login-password-input" />
+                  <PasswordInput id="technician-password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 h-11" data-testid="technician-login-password-input" />
                 </label>
                 {errorMessage && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700" data-testid="technician-login-error">{errorMessage}</p>}
                 <Button type="submit" disabled={login.isPending} className="h-11 w-full bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-login-submit-button">
