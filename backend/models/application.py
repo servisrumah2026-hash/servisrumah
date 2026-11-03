@@ -75,6 +75,26 @@ class Assessment(AssessmentInput):
     at: datetime
 
 
+class RescheduleProposal(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    reason: str = Field(min_length=5, max_length=300)
+
+
+class RescheduleRequest(RescheduleProposal):
+    for_date: str  # the interview date they couldn't make
+    at: datetime
+
+
+class AttendanceMark(BaseModel):
+    present: bool
+
+
+class Attendance(AttendanceMark):
+    by_name: str
+    at: datetime
+
+
 class TechnicianApplication(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()))
     code: str
@@ -98,6 +118,8 @@ class TechnicianApplication(BaseModel):
     interview: Interview | None = None
     interview_reminded_for: str | None = None  # interview date the H-1 reminder was sent for
     interview_confirmed_for: str | None = None  # interview date the applicant pressed "Saya akan hadir" for
+    reschedule_request: RescheduleRequest | None = None  # applicant asked for another time (cleared when re-scheduled)
+    attendance: Attendance | None = None  # marked by the reviewer on/after the interview day (cleared when re-scheduled)
     assessment: Assessment | None = None
 
 
@@ -125,10 +147,15 @@ class ApplicationStatusView(BaseModel):
     created_at: datetime
     interview: InterviewSchedule | None = None
     attendance_confirmed: bool = False
+    reschedule_requested: bool = False
     rejection_note: str = ""
 
 
 class AttendRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=100)
+
+
+class RescheduleAsk(RescheduleProposal):
     token: str = Field(min_length=16, max_length=100)
 
 

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, Loader2, MapPin, Star } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarSync, CheckCircle2, ClipboardCheck, Loader2, MapPin, Star, UserCheck, UserX } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
   formatDate,
   type AssessmentInput,
   type AssessmentScores,
+  type AttendanceMark,
   type InterviewKind,
   type InterviewSchedule,
   type TechnicianApplication,
@@ -57,6 +58,14 @@ export function InterviewSection({ application, editable }: { application: Techn
   const sameDay = (all.data ?? []).filter((a) => a.id !== application.id && a.status === "pending" && a.interview?.date === form.date).sort((a, b) => (a.interview!.time < b.interview!.time ? -1 : 1));
   const clashes = clashesWith(all.data ?? [], application.id, form.date, form.time);
   const confirmed = Boolean(current && application.interview_confirmed_for === current.date);
+  const ask = current && application.reschedule_request?.for_date === current.date ? application.reschedule_request : null;
+  const mark = useSave<AttendanceMark>(application, "attendance", "Kehadiran dicatat");
+  const interviewDay = Boolean(current && current.date <= todayJakarta());
+  const useProposal = () => {
+    if (!ask) return;
+    setForm((f) => ({ ...f, date: ask.date, time: ask.time }));
+    setEditing(true);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     save.mutate(form, { onSuccess: () => setEditing(false) });
@@ -76,6 +85,27 @@ export function InterviewSection({ application, editable }: { application: Techn
             {confirmed ? <><CheckCircle2 className="size-3.5" />Pendaftar konfirmasi akan hadir</> : "Belum konfirmasi hadir"}
           </p>
           {current.note && <p className="mt-1 text-slate-500">Catatan: {current.note}</p>}
+          {ask && (
+            <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="interview-reschedule-request">
+              <p className="flex items-center gap-1.5 font-bold"><CalendarSync className="size-4" />Pendaftar minta jadwal lain</p>
+              <p className="mt-1">Usul: <b>{formatDate(ask.date)}, {ask.time} WIB</b></p>
+              <p className="text-amber-800">Alasan: {ask.reason}</p>
+              {editable && <Button type="button" size="sm" onClick={useProposal} className="mt-2 bg-amber-600 hover:bg-amber-700" data-testid="interview-use-proposal-button">Pakai usulan ini</Button>}
+            </div>
+          )}
+          {interviewDay && (
+            <div className="mt-3 rounded-lg border border-slate-200 p-3" data-testid="interview-attendance-mark">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Daftar hadir</p>
+              {application.attendance && <p className={cn("mt-1 text-sm font-bold", application.attendance.present ? "text-[#065F46]" : "text-red-700")} data-testid="interview-attendance-status">{application.attendance.present ? "Hadir" : "Tidak datang"} · dicatat {application.attendance.by_name}</p>}
+              {editable && (
+                <div className="mt-2 flex gap-2">
+                  <Button type="button" size="sm" variant={application.attendance?.present ? "default" : "outline"} disabled={mark.isPending} onClick={() => mark.mutate({ present: true })} className={application.attendance?.present ? "bg-[#059669] hover:bg-[#047857]" : ""} data-testid="interview-mark-present-button"><UserCheck className="size-4" />Hadir</Button>
+                  <Button type="button" size="sm" variant={application.attendance && !application.attendance.present ? "default" : "outline"} disabled={mark.isPending} onClick={() => mark.mutate({ present: false })} className={application.attendance && !application.attendance.present ? "bg-red-600 hover:bg-red-700" : "text-red-700"} data-testid="interview-mark-absent-button"><UserX className="size-4" />Tidak datang</Button>
+                </div>
+              )}
+              {application.attendance && !application.attendance.present && editable && <p className="mt-2 text-xs text-slate-500">Atur jadwal ulang dengan "Ubah jadwal", atau tolak pendaftaran.</p>}
+            </div>
+          )}
           <p className="mt-1 text-xs text-slate-400">Dijadwalkan {current.scheduled_by_name} · {application.interview_reminded_for === current.date ? "pengingat H-1 sudah dikirim" : "pengingat email & WhatsApp dikirim H-1 pukul 07.00"}</p>
         </div>
       ) : editable ? (
@@ -118,7 +148,7 @@ export function AssessmentSection({ application, editable }: { application: Tech
   const values = Object.values(scores);
   const complete = values.every((v) => v >= 1);
   const total = complete ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 20) : null;
-  const locked = !application.interview;
+  const locked = !application.interview || !application.attendance?.present;
 
   return (
     <div className={cn("rounded-xl border border-slate-200 p-4", locked && "opacity-60")} data-testid="assessment-section">
@@ -126,7 +156,7 @@ export function AssessmentSection({ application, editable }: { application: Tech
         <p className="flex items-center gap-2 font-heading font-bold text-slate-900"><ClipboardCheck className="size-4 text-[#0F52BA]" />2. Skor penilaian</p>
         {(total ?? current?.total) != null && <span className={cn("rounded-lg px-2.5 py-1 font-heading text-sm font-bold", (total ?? current?.total ?? 0) >= 70 ? "bg-[#D1FAE5] text-[#065F46]" : "bg-amber-50 text-amber-800")} data-testid="assessment-total">{total ?? current?.total}/100</span>}
       </div>
-      {locked && editable && <p className="mt-1 text-xs text-slate-500">Jadwalkan wawancara / uji praktik dulu.</p>}
+      {locked && editable && <p className="mt-1 text-xs text-slate-500" data-testid="assessment-locked-hint">{application.interview ? "Tandai pendaftar hadir di hari wawancara dulu." : "Jadwalkan wawancara / uji praktik dulu."}</p>}
       <div className="mt-3 space-y-2">
         {(Object.keys(SCORE_CRITERIA) as (keyof AssessmentScores)[]).map((key) => (
           <div key={key} className="flex items-center justify-between gap-3">

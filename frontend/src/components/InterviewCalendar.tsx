@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, CalendarSync, CheckCircle2, ChevronLeft, ChevronRight, UserCheck, UserX } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CLASH_MINUTES, clashesWith } from "@/components/ApplicationAssessment";
@@ -53,12 +53,14 @@ export function InterviewCalendar({ applications, onOpen }: { applications: Tech
                 {items.map((a) => {
                   const clash = a.status === "pending" && clashesWith(scheduled, a.id, a.interview!.date, a.interview!.time).length > 0;
                   const confirmed = a.interview_confirmed_for === a.interview!.date;
+                  const asked = a.reschedule_request?.for_date === a.interview!.date;
+                  const came = a.attendance?.present;
                   return (
                     <button key={a.id} type="button" onClick={() => onOpen(a.id)} title={`${a.interview!.time} · ${a.name} · ${INTERVIEW_LABELS[a.interview!.kind]} · ${a.interview!.location}`}
                       className={cn("flex w-full items-center gap-1 truncate rounded px-1 py-0.5 text-left text-[11px] font-semibold transition-colors duration-150",
-                        a.status !== "pending" ? "bg-slate-100 text-slate-500" : clash ? "bg-red-100 text-red-800 hover:bg-red-200" : confirmed ? "bg-[#D1FAE5] text-[#065F46] hover:bg-[#A7F3D0]" : "bg-blue-50 text-[#0F52BA] hover:bg-blue-100")}
+                        a.status !== "pending" ? "bg-slate-100 text-slate-500" : a.attendance ? (came ? "bg-[#059669] text-white hover:bg-[#047857]" : "bg-slate-300 text-slate-700 line-through") : asked ? "bg-amber-100 text-amber-900 hover:bg-amber-200" : clash ? "bg-red-100 text-red-800 hover:bg-red-200" : confirmed ? "bg-[#D1FAE5] text-[#065F46] hover:bg-[#A7F3D0]" : "bg-blue-50 text-[#0F52BA] hover:bg-blue-100")}
                       data-testid={`interview-calendar-item-${a.id}`}>
-                      {clash ? <AlertTriangle className="size-3 shrink-0" /> : confirmed ? <CheckCircle2 className="size-3 shrink-0" /> : null}
+                      {a.attendance ? (came ? <UserCheck className="size-3 shrink-0" /> : <UserX className="size-3 shrink-0" />) : asked ? <CalendarSync className="size-3 shrink-0" /> : clash ? <AlertTriangle className="size-3 shrink-0" /> : confirmed ? <CheckCircle2 className="size-3 shrink-0" /> : null}
                       <span className="truncate">{a.interview!.time} {a.name.split(" ")[0]}</span>
                     </button>
                   );
@@ -72,6 +74,9 @@ export function InterviewCalendar({ applications, onOpen }: { applications: Tech
         <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-blue-100" />Belum konfirmasi</span>
         <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-[#A7F3D0]" />Konfirmasi hadir</span>
         <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-red-200" />Bentrok</span>
+        <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-amber-200" />Minta jadwal lain</span>
+        <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-[#059669]" />Hadir</span>
+        <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-slate-300" />Tidak datang</span>
         <span className="flex items-center gap-1"><span className="size-2.5 rounded bg-slate-200" />Sudah diputuskan</span>
       </div>
     </div>

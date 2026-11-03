@@ -19,6 +19,10 @@ from models.application import (
     InterviewSchedule,
     ApplicationStatusView,
     AttendRequest,
+    AttendanceMark,
+    Attendance,
+    RescheduleAsk,
+    RescheduleRequest,
     AttendResult,
     StatusLookup,
     ApplicantFile,
@@ -47,6 +51,9 @@ def _view(document: dict) -> TechnicianApplication:
     document = {**document, "created_at": _aware(document.get("created_at")), "reviewed_at": _aware(document.get("reviewed_at"))}
     if document.get("interview"):
         document["interview"] = {**document["interview"], "scheduled_at": _aware(document["interview"].get("scheduled_at"))}
+    for key in ("reschedule_request", "attendance"):
+        if document.get(key):
+            document[key] = {**document[key], "at": _aware(document[key].get("at"))}
     if document.get("assessment"):
         document["assessment"] = {**document["assessment"], "at": _aware(document["assessment"].get("at"))}
     return TechnicianApplication(**document)
@@ -129,13 +136,17 @@ async def check_status(payload: StatusLookup) -> ApplicationStatusView:
         stage, label = "rejected", "Belum dapat diterima"
     elif app.assessment:
         stage, label = "decision", "Penilaian selesai, menunggu keputusan akhir"
+    elif app.interview and app.reschedule_request and app.reschedule_request.for_date == app.interview.date:
+        stage, label = "interview", "Permintaan jadwal lain sedang ditinjau"
     elif app.interview:
         stage, label = "interview", f"{INTERVIEW_LABELS[app.interview.kind]} sudah dijadwalkan"
     else:
         stage, label = "review", "Data & dokumen sedang ditinjau"
     interview = InterviewSchedule(**app.interview.model_dump(include={"kind", "date", "time", "location", "note"})) if app.interview and app.status == "pending" else None
     return ApplicationStatusView(code=app.code, name=app.name.split()[0], status=app.status, stage=stage, stage_label=label, created_at=app.created_at,
-                                 interview=interview, attendance_confirmed=bool(interview and app.interview_confirmed_for == interview.date), rejection_note=app.review_note if app.status == "rejected" else "")
+                                 interview=interview, attendance_confirmed=bool(interview and app.interview_confirmed_for == interview.date),
+                                 reschedule_requested=bool(interview and app.reschedule_request and app.reschedule_request.for_date == interview.date),
+                                 rejection_note=app.review_note if app.status == "rejected" else "")
 
 
 @router.post("/attend", response_model=AttendResult)
@@ -150,10 +161,30 @@ async def confirm_attendance(payload: AttendRequest) -> AttendResult:
     if interview["date"] < today_iso("Asia/Jakarta"):
         raise HTTPException(status_code=410, detail="Jadwal ini sudah lewat")
     if document.get("interview_confirmed_for") != interview["date"]:
+        await db.technician_applications.update_one({"id": document["id"]}, {"$set": {"reschedule_request": None}})
         await db.technician_applications.update_one({"id": document["id"]}, {"$set": {"interview_confirmed_for": interview["date"], "interview_confirmed_at": utcnow()}})
         from lib.push import push_reviewers
 
         push_reviewers(f"Pendaftar konfirmasi hadir · {document['code']}", f"{document['name']} akan hadir {interview['date']} pukul {interview['time']}.", f"attend-{document['id']}")
+    return AttendResult(name=document["name"].split()[0], code=document["code"], interview=InterviewSchedule(**{k: interview[k] for k in ("kind", "date", "time", "location", "note")}))
+
+
+@router.post("/reschedule-request", response_model=AttendResult)
+async def request_reschedule(payload: RescheduleAsk) -> AttendResult:
+    """Public, from the email link: the applicant can't make it and proposes another time. Reviewers decide."""
+    from lib.dates import today_iso
+
+    document = await db.technician_applications.find_one({"attend_token": payload.token, "status": "pending"}, {"_id": 0})
+    if document is None or not document.get("interview"):
+        raise HTTPException(status_code=404, detail="Tautan tidak berlaku lagi. Cek status pendaftaran Anda untuk jadwal terbaru.")
+    if payload.date <= today_iso("Asia/Jakarta"):
+        raise HTTPException(status_code=400, detail="Usulkan tanggal mulai besok")
+    interview = document["interview"]
+    ask = RescheduleRequest(date=payload.date, time=payload.time, reason=payload.reason.strip(), for_date=interview["date"], at=utcnow())
+    await db.technician_applications.update_one({"id": document["id"]}, {"$set": {"reschedule_request": ask.model_dump(), "interview_confirmed_for": None}})
+    from lib.push import push_reviewers
+
+    push_reviewers(f"Minta jadwal lain · {document['code']}", f"{document['name']} tidak bisa {interview['date']} {interview['time']}. Usul {payload.date} {payload.time}: {ask.reason[:60]}", f"resched-{document['id']}")
     return AttendResult(name=document["name"].split()[0], code=document["code"], interview=InterviewSchedule(**{k: interview[k] for k in ("kind", "date", "time", "location", "note")}))
 
 
@@ -191,7 +222,7 @@ async def schedule_interview(application_id: str, payload: InterviewSchedule, re
     interview = Interview(**payload.model_dump(), scheduled_by_name=reviewer["name"], scheduled_at=utcnow())
     token = document.get("attend_token") or secrets.token_urlsafe(24)
     # A new date needs a fresh "Saya akan hadir"; the old confirmation stays tied to the old date.
-    await db.technician_applications.update_one({"id": application_id}, {"$set": {"interview": interview.model_dump(), "attend_token": token}})
+    await db.technician_applications.update_one({"id": application_id}, {"$set": {"interview": interview.model_dump(), "attend_token": token, "reschedule_request": None, "attendance": None}})
     from lib.email import send_application_interview
 
     try:
@@ -204,11 +235,29 @@ async def schedule_interview(application_id: str, payload: InterviewSchedule, re
     return _view(await db.technician_applications.find_one({"id": application_id}, {"_id": 0}))
 
 
+@router.post("/{application_id}/attendance", response_model=TechnicianApplication)
+async def mark_attendance(application_id: str, payload: AttendanceMark, reviewer: dict = Reviewer) -> TechnicianApplication:
+    """On (or after) the interview day the reviewer records whether the applicant actually came."""
+    from lib.dates import today_iso
+
+    document = await _pending_or_error(application_id)
+    interview = document.get("interview")
+    if not interview:
+        raise HTTPException(status_code=400, detail="Belum ada jadwal wawancara")
+    if interview["date"] > today_iso("Asia/Jakarta"):
+        raise HTTPException(status_code=400, detail="Kehadiran baru bisa ditandai pada hari wawancara")
+    mark = Attendance(present=payload.present, by_name=reviewer["name"], at=utcnow())
+    await db.technician_applications.update_one({"id": application_id}, {"$set": {"attendance": mark.model_dump()}})
+    return _view(await db.technician_applications.find_one({"id": application_id}, {"_id": 0}))
+
+
 @router.post("/{application_id}/assessment", response_model=TechnicianApplication)
 async def save_assessment(application_id: str, payload: AssessmentInput, reviewer: dict = Reviewer) -> TechnicianApplication:
     document = await _pending_or_error(application_id)
     if not document.get("interview"):
         raise HTTPException(status_code=400, detail="Jadwalkan wawancara atau uji praktik dulu sebelum memberi skor")
+    if not (document.get("attendance") or {}).get("present"):
+        raise HTTPException(status_code=400, detail="Tandai pendaftar hadir di hari wawancara dulu sebelum memberi skor")
     values = list(payload.scores.model_dump().values())
     assessment = Assessment(**payload.model_dump(), total=round(sum(values) / len(values) * 20), by_name=reviewer["name"], at=utcnow())
     await db.technician_applications.update_one({"id": application_id}, {"$set": {"assessment": assessment.model_dump()}})

@@ -1200,7 +1200,34 @@ export interface TechnicianApplication {
   interview: Interview | null;
   interview_reminded_for: string | null;
   interview_confirmed_for: string | null;
+  reschedule_request: InterviewRescheduleRequest | null;
+  attendance: Attendance | null;
   assessment: Assessment | null;
+}
+
+export interface RescheduleProposal {
+  date: string;
+  time: string;
+  reason: string;
+}
+
+/** Mirrors models/application.py RescheduleRequest (renamed here: RescheduleRequest is the service-visit one). */
+export interface InterviewRescheduleRequest extends RescheduleProposal {
+  for_date: string;
+  at: string;
+}
+
+export interface RescheduleAsk extends RescheduleProposal {
+  token: string;
+}
+
+export interface AttendanceMark {
+  present: boolean;
+}
+
+export interface Attendance extends AttendanceMark {
+  by_name: string;
+  at: string;
 }
 
 export type InterviewKind = "wawancara" | "uji_praktik" | "wawancara_dan_uji";
@@ -1253,6 +1280,7 @@ export interface ApplicationStatusView {
   created_at: string;
   interview: InterviewSchedule | null;
   attendance_confirmed: boolean;
+  reschedule_requested: boolean;
   rejection_note: string;
 }
 

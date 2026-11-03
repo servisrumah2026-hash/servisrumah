@@ -329,8 +329,8 @@ async def send_application_interview(to: str, name: str, code: str, kind_label: 
     lines.append("Mohon datang tepat waktu dan membawa KTP asli. Jika berhalangan, balas email ini atau hubungi kami lewat WhatsApp.")
     status_link = (f"{_app_url()}/daftar-teknisi/status", "Cek status pendaftaran")
     if attend_token:
-        lines.append("Tekan <b>Saya akan hadir</b> di bawah agar tim penilai tahu Anda datang.")
-        button = ("Saya akan hadir", f"{_app_url()}/daftar-teknisi/hadir?t={attend_token}")
+        lines.append("Tekan <b>Saya akan hadir</b> di bawah agar tim penilai tahu Anda datang. Berhalangan? Tekan tombol yang sama lalu pilih <b>Minta jadwal lain</b>.")
+        button = ("Saya akan hadir / ubah jadwal", f"{_app_url()}/daftar-teknisi/hadir?t={attend_token}")
         second = (status_link[1], status_link[0])
     else:
         button, second = (status_link[1], status_link[0]), None
