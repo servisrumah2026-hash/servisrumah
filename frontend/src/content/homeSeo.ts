@@ -1,7 +1,9 @@
 // Homepage descriptive copy. Rendered by <HomeAbout /> and injected as static HTML into
 // index.html's #root at build time (vite.config.ts) so crawlers see the text without JS.
 
-import { AREA_PAGES, SERVICE_PAGES, faqLd, type SeoItem } from "./landing.ts";
+import { ALL_AREA_PAGES, SERVICE_PAGES, faqLd, type SeoItem } from "./landing.ts";
+import { ARTICLES } from "./articles.ts";
+import { BUSINESS } from "./business.ts";
 
 export type { SeoItem };
 
@@ -78,7 +80,9 @@ export function renderHomeSeoHtml(): string {
     list(s.steps.title, s.steps.items, "ol"),
     list(s.faq.title, s.faq.items),
     `<section><h2>Halaman layanan</h2><ul>${SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}">${esc(page.name)}</a></li>`).join("")}</ul></section>`,
-    `<section><h2>Area layanan Bandung Raya</h2><ul>${AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("")}</ul></section>`,
+    `<section><h2>Area layanan Bandung Raya</h2><ul>${ALL_AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("")}</ul></section>`,
+    `<section><h2>Tips perawatan</h2><ul>${ARTICLES.map((a) => `<li><a href="/tips/${a.slug}">${esc(a.title)}</a></li>`).join("")}</ul></section>`,
+    `<p>Telepon/WhatsApp: <a href="tel:${BUSINESS.phoneTel}">${esc(BUSINESS.phoneDisplay)}</a> · ${esc(BUSINESS.hoursLabel)}</p>`,
     `<p><a href="/daftar-teknisi">Daftar jadi teknisi ServisRumah</a></p>`,
     `</div>`,
   ].join("");

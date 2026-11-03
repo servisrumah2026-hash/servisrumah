@@ -1,6 +1,9 @@
 // Service & area landing pages. Rendered by pages/ServiceLanding + pages/AreaLanding and,
 // at build time, pre-rendered into static HTML per URL by vite.config.ts for crawlers.
 
+import { ARTICLES } from "./articles.ts";
+import { BUSINESS } from "./business.ts";
+
 export const SITE = "https://www.servisrumah.com";
 
 export interface SeoItem {
@@ -30,6 +33,8 @@ export interface AreaPage {
   intro: string[];
   districts: string[];
   faq: SeoItem[];
+  /** Set on kecamatan pages: slug of the kota/kabupaten page they belong to. */
+  parentSlug?: string;
 }
 
 export const SERVICE_PAGES: ServicePage[] = [
@@ -157,6 +162,39 @@ export const AREA_PAGES: AreaPage[] = [
 
 export const AREA_NAMES = AREA_PAGES.map((page) => page.name);
 
+function district(slug: string, name: string, parentSlug: string, places: string[], context: string): AreaPage {
+  const parent = AREA_PAGES.find((page) => page.slug === parentSlug);
+  const base = area(slug, name, places, context);
+  return {
+    ...base,
+    parentSlug,
+    title: `Servis AC & Kulkas Panggilan di ${name}, ${parent?.name ?? "Bandung Raya"} | ServisRumah`,
+    description: `Teknisi servis AC, kulkas, mesin cuci, dan kompor panggilan di ${name} (${parent?.name ?? "Bandung Raya"}). ${BUSINESS.hoursLabel}, harga jelas sebelum dikerjakan, garansi 30 hari.`,
+  };
+}
+
+export const DISTRICT_PAGES: AreaPage[] = [
+  district("jatinangor", "Jatinangor", "kabupaten-sumedang", ["Cikeruh", "Hegarmanah", "Cibeusi", "Sayang", "Cileles", "Jatimukti", "Cintamulya", "Cipacing"],
+    "Kawasan kampus Jatinangor yang padat kos-kosan, apartemen mahasiswa, dan perumahan menjadi salah satu area tersibuk kami."),
+  district("lembang", "Lembang", "kabupaten-bandung-barat", ["Jayagiri", "Gudangkahuripan", "Kayuambon", "Cibogo", "Cikole", "Langensari", "Sukajaya", "Wangunsari"],
+    "Dari rumah tinggal hingga villa dan penginapan di kawasan sejuk Lembang, teknisi kami siap merawat kulkas, mesin cuci, kompor, maupun AC."),
+  district("buahbatu", "Buahbatu", "kota-bandung", ["Cijawura", "Jatisari", "Margasari", "Sekejati"],
+    "Perumahan, ruko, dan rumah di sekitar Jalan Buahbatu hingga Soekarno-Hatta kami layani setiap hari."),
+  district("coblong-dago", "Coblong (Dago)", "kota-bandung", ["Dago", "Lebakgede", "Lebaksiliwangi", "Sadangserang", "Sekeloa", "Cipaganti"],
+    "Kawasan Dago, Dipatiukur, dan sekitar kampus di Coblong yang dipenuhi rumah, kos, dan kafe termasuk area layanan rutin kami."),
+  district("antapani", "Antapani", "kota-bandung", ["Antapani Kidul", "Antapani Kulon", "Antapani Tengah", "Antapani Wetan"],
+    "Perumahan Antapani hingga kawasan Terusan Jakarta kami jangkau dengan teknisi yang berbasis di Bandung timur."),
+  district("bojongsoang", "Bojongsoang", "kabupaten-bandung", ["Bojongsoang", "Lengkong", "Cipagalo", "Buahbatu", "Tegalluar", "Bojongsari"],
+    "Kompleks perumahan baru dan kos-kosan di sekitar kawasan kampus Bojongsoang menjadi area layanan kami."),
+  district("cimahi-tengah", "Cimahi Tengah", "kota-cimahi", ["Baros", "Cigugur Tengah", "Karangmekar", "Setiamanah", "Padasuka", "Cimahi"],
+    "Pusat Kota Cimahi beserta perumahan di sekitarnya kami layani untuk servis harian maupun perawatan rutin."),
+  district("padalarang", "Padalarang", "kabupaten-bandung-barat", ["Kertajaya", "Laksanamekar", "Jayamekar", "Cimerang", "Kertamulya", "Padalarang"],
+    "Dari kawasan Kota Baru Parahyangan hingga perumahan di Padalarang, teknisi kami siap datang ke rumah Anda."),
+];
+
+export const ALL_AREA_PAGES: AreaPage[] = [...AREA_PAGES, ...DISTRICT_PAGES];
+export const districtsOf = (parentSlug: string) => DISTRICT_PAGES.filter((page) => page.parentSlug === parentSlug);
+
 const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export interface StaticPage {
@@ -164,7 +202,7 @@ export interface StaticPage {
   title: string;
   description: string;
   body: string;
-  faq: SeoItem[];
+  ld: string;
 }
 
 function items(list: SeoItem[]) {
@@ -173,8 +211,9 @@ function items(list: SeoItem[]) {
 
 function links() {
   const services = SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}">${esc(page.name)}</a></li>`).join("");
-  const areas = AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("");
-  return `<nav><h2>Layanan</h2><ul>${services}</ul><h2>Area layanan</h2><ul>${areas}</ul></nav>`;
+  const areas = ALL_AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("");
+  const tips = ARTICLES.map((article) => `<li><a href="/tips/${article.slug}">${esc(article.title)}</a></li>`).join("");
+  return `<nav><h2>Layanan</h2><ul>${services}</ul><h2>Area layanan</h2><ul>${areas}</ul><h2>Tips perawatan</h2><ul>${tips}</ul><p>Telepon/WhatsApp: ${esc(BUSINESS.phoneDisplay)} · ${esc(BUSINESS.hoursLabel)}</p></nav>`;
 }
 
 const wrap = (inner: string) => `<div style="max-width:72rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,sans-serif;color:#0f172a;line-height:1.6"><p><a href="/">ServisRumah</a></p>${inner}${links()}</div>`;
@@ -182,14 +221,39 @@ const wrap = (inner: string) => `<div style="max-width:72rem;margin:0 auto;paddi
 /** Every landing URL with its static, crawlable HTML body. */
 export function staticLandingPages(): StaticPage[] {
   const services = SERVICE_PAGES.map((page) => ({
-    path: `/layanan/${page.slug}`, title: page.title, description: page.description, faq: page.faq,
+    path: `/layanan/${page.slug}`, title: page.title, description: page.description, ld: faqLd(page.faq),
     body: wrap(`<h1>${esc(page.h1)}</h1><p><strong>Mulai dari ${esc(page.priceFrom)}</strong> · Area Bandung Raya: ${esc(AREA_NAMES.join(", "))}</p>${page.intro.map((p) => `<p>${esc(p)}</p>`).join("")}<h2>Kerusakan yang kami tangani</h2>${items(page.problems)}<h2>Pertanyaan seputar ${esc(page.name.toLowerCase())}</h2>${items(page.faq)}<p><a href="/?pesan=${page.categoryId}">Pesan ${esc(page.name.toLowerCase())} sekarang</a></p>`),
   }));
-  const areas = AREA_PAGES.map((page) => ({
-    path: `/area/${page.slug}`, title: page.title, description: page.description, faq: page.faq,
-    body: wrap(`<h1>${esc(page.h1)}</h1>${page.intro.map((p) => `<p>${esc(p)}</p>`).join("")}<h2>Kecamatan & wilayah yang dilayani</h2><p>${esc(page.districts.join(", "))}</p><h2>Layanan di ${esc(page.name)}</h2><ul>${SERVICE_PAGES.map((s) => `<li><a href="/layanan/${s.slug}">${esc(s.name)} di ${esc(page.name)}</a> — mulai ${esc(s.priceFrom)}</li>`).join("")}</ul><h2>Pertanyaan umum</h2>${items(page.faq)}`),
+  const areas = ALL_AREA_PAGES.map((page) => ({
+    path: `/area/${page.slug}`, title: page.title, description: page.description, ld: faqLd(page.faq),
+    body: wrap(`<h1>${esc(page.h1)}</h1>${districtsOf(page.slug).length ? `<p>Kecamatan populer: ${districtsOf(page.slug).map((d) => `<a href="/area/${d.slug}">${esc(d.name)}</a>`).join(", ")}</p>` : ""}${page.intro.map((p) => `<p>${esc(p)}</p>`).join("")}<h2>Kecamatan & wilayah yang dilayani</h2><p>${esc(page.districts.join(", "))}</p><h2>Layanan di ${esc(page.name)}</h2><ul>${SERVICE_PAGES.map((s) => `<li><a href="/layanan/${s.slug}">${esc(s.name)} di ${esc(page.name)}</a> — mulai ${esc(s.priceFrom)}</li>`).join("")}</ul><h2>Pertanyaan umum</h2>${items(page.faq)}`),
   }));
-  return [...services, ...areas];
+  const tipsIndex: StaticPage = {
+    path: "/tips", title: "Tips Perawatan AC, Kulkas, Mesin Cuci & Kompor | ServisRumah",
+    description: "Kumpulan tips perawatan alat rumah tangga dari teknisi ServisRumah: kapan cuci AC, kulkas tidak dingin, merawat mesin cuci, api kompor, dan hemat listrik.",
+    ld: JSON.stringify({ "@context": "https://schema.org", "@type": "Blog", name: "Tips perawatan ServisRumah", url: `${SITE}/tips` }),
+    body: wrap(`<h1>Tips perawatan alat rumah tangga</h1><ul>${ARTICLES.map((a) => `<li><h2><a href="/tips/${a.slug}">${esc(a.title)}</a></h2><p>${esc(a.excerpt)}</p></li>`).join("")}</ul>`),
+  };
+  const articles = ARTICLES.map((article) => ({
+    path: `/tips/${article.slug}`, title: `${article.title} | ServisRumah`, description: article.description,
+    ld: articleLd(article.slug),
+    body: wrap(`<article><h1>${esc(article.title)}</h1><p>${esc(article.excerpt)}</p>${article.sections.map((section) => `<h2>${esc(section.heading)}</h2>${(section.paragraphs ?? []).map((p) => `<p>${esc(p)}</p>`).join("")}${section.bullets ? `<ul>${section.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}`).join("")}<p><a href="/layanan/${article.serviceSlug}">Butuh teknisi? Lihat layanan ${esc(article.serviceName.toLowerCase())}</a></p></article>`),
+  }));
+  return [...services, ...areas, tipsIndex, ...articles];
+}
+
+export function articleLd(slug: string): string {
+  const article = ARTICLES.find((item) => item.slug === slug) ?? ARTICLES[0];
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: article.title,
+    description: article.description,
+    datePublished: article.published,
+    author: { "@type": "Organization", name: BUSINESS.name },
+    publisher: { "@type": "Organization", name: BUSINESS.name, logo: { "@type": "ImageObject", url: `${SITE}/logo.png` } },
+    mainEntityOfPage: `${SITE}/tips/${article.slug}`,
+  });
 }
 
 export function faqLd(faq: SeoItem[]): string {
@@ -201,3 +265,31 @@ export function faqLd(faq: SeoItem[]): string {
 }
 
 export { esc as escapeHtml };
+
+
+/** LocalBusiness (service-area business) structured data for every page. */
+export function businessLd(): string {
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "HomeAndConstructionBusiness",
+    "@id": `${SITE}/#business`,
+    name: BUSINESS.name,
+    url: `${SITE}/`,
+    logo: `${SITE}/logo.png`,
+    image: `${SITE}/logo.png`,
+    telephone: BUSINESS.phoneTel,
+    description: "Servis alat rumah tangga panggilan di Bandung Raya: AC, kulkas, mesin cuci, dan kompor. Teknisi datang ke rumah, harga jelas, garansi 30 hari.",
+    priceRange: "Rp75.000 - Rp1.000.000",
+    address: { "@type": "PostalAddress", addressLocality: "Bandung", addressRegion: "Jawa Barat", addressCountry: "ID" },
+    areaServed: ALL_AREA_PAGES.map((page) => ({ "@type": "AdministrativeArea", name: page.name })),
+    openingHoursSpecification: [{
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+      opens: BUSINESS.opens,
+      closes: BUSINESS.closes,
+    }],
+    contactPoint: [{ "@type": "ContactPoint", telephone: BUSINESS.phoneTel, contactType: "customer service", areaServed: "ID", availableLanguage: ["id"] }],
+    sameAs: [`https://wa.me/${BUSINESS.whatsapp}`],
+    makesOffer: SERVICE_PAGES.map((page) => ({ "@type": "Offer", url: `${SITE}/layanan/${page.slug}`, itemOffered: { "@type": "Service", name: page.name } })),
+  });
+}

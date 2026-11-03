@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, MapPin, Wrench } from "lucide-react";
-import { AREA_PAGES, SERVICE_PAGES } from "@/content/landing";
+import { ArrowRight, BookOpen, ChevronDown, Clock, MapPin, Phone, Wrench } from "lucide-react";
+import { AREA_PAGES, DISTRICT_PAGES, SERVICE_PAGES } from "@/content/landing";
 import type { SeoItem } from "@/content/landing";
-import { ChevronDown } from "lucide-react";
+import { ARTICLES } from "@/content/articles";
+import { BUSINESS } from "@/content/business";
+import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 
-export function LandingLayout({ children, bookHref }: { children: ReactNode; bookHref: string }) {
+export function LandingLayout({ children, bookHref, whatsappMessage }: { children: ReactNode; bookHref: string; whatsappMessage: string }) {
   return (
     <main className="min-h-screen bg-[#F8FAFC] text-slate-900">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl" data-testid="landing-header">
@@ -19,6 +21,8 @@ export function LandingLayout({ children, bookHref }: { children: ReactNode; boo
       </header>
       {children}
       <LandingLinks />
+      <ContactStrip />
+      <WhatsAppFloat message={whatsappMessage} />
     </main>
   );
 }
@@ -62,7 +66,7 @@ export function LandingFaq({ title, items }: { title: string; items: SeoItem[] }
 export function LandingLinks() {
   return (
     <section className="border-t border-slate-200 bg-white" data-testid="landing-links-section">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:px-8">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-3 lg:px-8">
         <div>
           <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-services-title">Layanan servis</h2>
           <ul className="mt-4 flex flex-wrap gap-2">
@@ -72,10 +76,30 @@ export function LandingLinks() {
         <div>
           <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-areas-title">Area layanan Bandung Raya</h2>
           <ul className="mt-4 flex flex-wrap gap-2">
-            {AREA_PAGES.map((page) => <li key={page.slug}><Link to={`/area/${page.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-[#059669] hover:text-[#059669]" data-testid={`landing-link-area-${page.slug}`}><MapPin className="size-3.5" />{page.name}</Link></li>)}
+            {[...AREA_PAGES, ...DISTRICT_PAGES].map((page) => <li key={page.slug}><Link to={`/area/${page.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-[#059669] hover:text-[#059669]" data-testid={`landing-link-area-${page.slug}`}><MapPin className="size-3.5" />{page.name}</Link></li>)}
+          </ul>
+        </div>
+        <div>
+          <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-tips-title"><Link to="/tips" className="hover:text-[#0F52BA]" data-testid="landing-link-tips-index">Tips perawatan</Link></h2>
+          <ul className="mt-4 space-y-2">
+            {ARTICLES.map((article) => <li key={article.slug}><Link to={`/tips/${article.slug}`} className="flex items-start gap-2 text-sm font-medium text-slate-600 transition-colors duration-150 hover:text-[#0F52BA]" data-testid={`landing-link-tip-${article.slug}`}><BookOpen className="mt-0.5 size-3.5 shrink-0" />{article.title}</Link></li>)}
           </ul>
         </div>
       </div>
     </section>
+  );
+}
+
+function ContactStrip() {
+  return (
+    <footer className="border-t border-slate-200 bg-[#0B1B3A] text-slate-300" data-testid="landing-contact-strip">
+      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 pb-24 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-6 sm:pr-64 lg:pl-8">
+        <p className="font-heading font-bold text-white" data-testid="landing-contact-brand">{BUSINESS.name} · Servis panggilan {BUSINESS.region}</p>
+        <div className="flex flex-wrap items-center gap-4">
+          <a href={`tel:${BUSINESS.phoneTel}`} className="flex items-center gap-1.5 hover:text-white" data-testid="landing-contact-phone"><Phone className="size-4" />{BUSINESS.phoneDisplay}</a>
+          <span className="flex items-center gap-1.5" data-testid="landing-contact-hours"><Clock className="size-4" />{BUSINESS.hoursLabel}</span>
+        </div>
+      </div>
+    </footer>
   );
 }

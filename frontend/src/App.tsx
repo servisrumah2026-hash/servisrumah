@@ -12,6 +12,8 @@ const SharedResult = lazy(() => import("@/pages/SharedResult"));
 const TechnicianDashboard = lazy(() => import("@/pages/TechnicianDashboard"));
 const ServiceLanding = lazy(() => import("@/pages/ServiceLanding"));
 const AreaLanding = lazy(() => import("@/pages/AreaLanding"));
+const TipsIndex = lazy(() => import("@/pages/Tips").then((m) => ({ default: m.TipsIndex })));
+const ArticlePage = lazy(() => import("@/pages/Tips").then((m) => ({ default: m.ArticlePage })));
 const PaymentResult = lazy(() => import("@/pages/Payment").then((m) => ({ default: m.PaymentResult })));
 const PaymentSimulation = lazy(() => import("@/pages/Payment").then((m) => ({ default: m.PaymentSimulation })));
 
@@ -28,6 +30,8 @@ export default function App() {
           <Route path="/" element={<RootGate />} />
           <Route path="/layanan/:slug" element={<ServiceLanding />} />
           <Route path="/area/:slug" element={<AreaLanding />} />
+          <Route path="/tips" element={<TipsIndex />} />
+          <Route path="/tips/:slug" element={<ArticlePage />} />
           <Route path="/hasil/:token" element={<SharedResult />} />
           <Route path="/pembayaran" element={<PaymentResult />} />
           <Route path="/bayar-simulasi/:requestId/:kind" element={<PaymentSimulation />} />

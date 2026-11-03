@@ -251,3 +251,9 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - lib/usePageMeta.ts mengatur title/description/canonical/OG di sisi klien (Home, TechnicianApply, landing).
 - GET /api/services/featured-reviews?limit=1..12&category_id= → FeaturedReview[] (rating 5 bintang terbaru dengan teks, nama depan tanpa sapaan Ibu/Bapak). FeaturedReviews tampil otomatis di beranda (6) & halaman layanan/area (3); tersembunyi jika kosong.
 - Tombol "Pesan teknisi" landing → /?pesan=<category_id>: beranda memilih alat di formulir & menggulir ke sana.
+
+## Kecamatan, Tips, data bisnis & WhatsApp melayang
+- content/business.ts: BUSINESS (telp/WA 0812-8052-324 = +628128052324, "Setiap hari 08.00–17.00 WIB"), whatsappUrl(). Dipakai footer beranda, ContactStrip landing, WhatsAppFloat, dan JSON-LD LocalBusiness (businessLd di landing.ts, disuntik plugin vite; tanpa alamat jalan — service-area business, addressLocality Bandung).
+- DISTRICT_PAGES (parentSlug): jatinangor, lembang, buahbatu, coblong-dago, antapani, bojongsoang, cimahi-tengah, padalarang → /area/<slug> (AreaLanding; tautan ke induk & dari induk).
+- content/articles.ts: 6 artikel → /tips & /tips/:slug (pages/Tips.tsx: TipsIndex, ArticlePage) dengan CTA ke halaman layanan; JSON-LD Article. Semua di-prerender + sitemap.
+- WhatsAppFloat di semua halaman LandingLayout (layanan, area, tips) dengan pesan pra-isi per halaman.

@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { ArrowRight, MapPin } from "lucide-react";
-import { AREA_PAGES, SERVICE_PAGES, SITE } from "@/content/landing";
+import { ALL_AREA_PAGES, AREA_PAGES, SERVICE_PAGES, SITE, districtsOf } from "@/content/landing";
 import { FeaturedReviews } from "@/components/FeaturedReviews";
 import { LandingFaq, LandingHero, LandingLayout } from "@/components/LandingLayout";
 import { usePageMeta } from "@/lib/usePageMeta";
@@ -8,28 +8,37 @@ import Home from "@/pages/Home";
 
 export default function AreaLanding() {
   const { slug } = useParams();
-  const page = AREA_PAGES.find((item) => item.slug === slug);
+  const page = ALL_AREA_PAGES.find((item) => item.slug === slug);
   if (!page) return <Home />;
   return <AreaLandingContent slug={page.slug} />;
 }
 
 function AreaLandingContent({ slug }: { slug: string }) {
-  const page = AREA_PAGES.find((item) => item.slug === slug) ?? AREA_PAGES[0];
+  const page = ALL_AREA_PAGES.find((item) => item.slug === slug) ?? AREA_PAGES[0];
+  const parent = page.parentSlug ? AREA_PAGES.find((item) => item.slug === page.parentSlug) : undefined;
+  const districts = districtsOf(page.slug);
   usePageMeta({ title: page.title, description: page.description, canonical: `${SITE}/area/${page.slug}` });
 
   return (
-    <LandingLayout bookHref="/?pesan=ac">
+    <LandingLayout bookHref="/?pesan=ac" whatsappMessage={`Halo ServisRumah, saya di ${page.name} dan ingin bertanya tentang servis.`}>
       <LandingHero
-        eyebrow={`Area layanan · ${page.name}`}
+        eyebrow={parent ? `Area layanan · ${parent.name}` : `Area layanan · ${page.name}`}
         title={page.h1}
         intro={page.intro}
         bookHref="/?pesan=ac"
         aside={
           <div className="rounded-3xl border border-slate-200 bg-[#F8FAFC] p-6 shadow-sm" data-testid="area-landing-districts-card">
-            <p className="flex items-center gap-2 font-heading font-bold text-slate-900"><MapPin className="size-4 text-[#059669]" />Wilayah yang dilayani</p>
+            <p className="flex items-center gap-2 font-heading font-bold text-slate-900"><MapPin className="size-4 text-[#059669]" />{parent ? "Kelurahan/desa yang dilayani" : "Wilayah yang dilayani"}</p>
             <ul className="mt-4 flex flex-wrap gap-1.5" data-testid="area-landing-districts">
               {page.districts.map((district) => <li key={district} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">{district}</li>)}
             </ul>
+            {districts.length > 0 && (
+              <div className="mt-5 border-t border-slate-200 pt-4" data-testid="area-landing-district-links">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">Kecamatan populer</p>
+                <div className="mt-2 flex flex-wrap gap-2">{districts.map((item) => <Link key={item.slug} to={`/area/${item.slug}`} className="text-sm font-semibold text-[#059669] underline-offset-4 hover:underline" data-testid={`area-landing-district-${item.slug}`}>{item.name}</Link>)}</div>
+              </div>
+            )}
+            {parent && <Link to={`/area/${parent.slug}`} className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F52BA] hover:underline" data-testid="area-landing-parent-link">Lihat semua area {parent.name}<ArrowRight className="size-4" /></Link>}
           </div>
         }
       />

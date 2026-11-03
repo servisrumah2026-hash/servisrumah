@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { visualEdits } from "@emergentbase/visual-edits/vite";
 import fs from "node:fs";
 import { faqJsonLd, renderHomeSeoHtml } from "./src/content/homeSeo.ts";
-import { SITE, escapeHtml, faqLd, staticLandingPages } from "./src/content/landing.ts";
+import { SITE, businessLd, escapeHtml, staticLandingPages } from "./src/content/landing.ts";
 
 // Crawlable homepage text + FAQ structured data in the raw HTML (React replaces #root on mount).
 function homeSeoHtml(): Plugin {
@@ -18,7 +18,7 @@ function homeSeoHtml(): Plugin {
     transformIndexHtml(html) {
       return html
         .replace('<div id="root"></div>', `<div id="root"><!--seo-->${renderHomeSeoHtml()}<!--/seo--></div>`)
-        .replace("</head>", `<script type="application/ld+json" id="faq-ld">${faqJsonLd()}</script></head>`);
+        .replace("</head>", `<script type="application/ld+json">${businessLd()}</script><script type="application/ld+json" id="faq-ld">${faqJsonLd()}</script></head>`);
     },
     // Pre-render /layanan/* and /area/* as <path>/index.html with their own title, meta, canonical and text.
     closeBundle() {
@@ -35,7 +35,7 @@ function homeSeoHtml(): Plugin {
           .replace(/(<meta property="og:title" content=")[^"]*"/, `$1${title}"`)
           .replace(/(<meta property="og:description" content=")[^"]*"/, `$1${description}"`)
           .replace(/(<meta property="og:url" content=")[^"]*"/, `$1${url}"`)
-          .replace(/<script type="application\/ld\+json" id="faq-ld">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="faq-ld">${faqLd(page.faq)}</script>`)
+          .replace(/<script type="application\/ld\+json" id="faq-ld">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="faq-ld">${page.ld}</script>`)
           .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, `<!--seo-->${page.body}<!--/seo-->`);
         const target = path.join(outDir, page.path.replace(/^\//, ""), "index.html");
         fs.mkdirSync(path.dirname(target), { recursive: true });

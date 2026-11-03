@@ -19,7 +19,7 @@ function ServiceLandingContent({ slug }: { slug: string }) {
   const bookHref = `/?pesan=${page.categoryId}`;
 
   return (
-    <LandingLayout bookHref={bookHref}>
+    <LandingLayout bookHref={bookHref} whatsappMessage={`Halo ServisRumah, saya ingin bertanya tentang ${page.name.toLowerCase()}.`}>
       <LandingHero
         eyebrow="Layanan ServisRumah"
         title={page.h1}
