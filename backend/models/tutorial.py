@@ -21,6 +21,7 @@ class TutorialVideo(BaseModel):
     content_type: str | None = None
     size: int | None = None
     original_filename: str | None = None
+    poster_url: str | None = None
     updated_at: datetime | None = None
 
 
@@ -32,3 +33,24 @@ class TutorialVideoDetails(BaseModel):
 class UploadSession(BaseModel):
     upload_id: str
     chunk_size: int
+
+
+class TutorialPoster(BaseModel):
+    photo_id: str | None = Field(default=None, max_length=64)
+
+
+class TutorialEvent(BaseModel):
+    event: str = Field(pattern="^(open|play|complete|booked)$")
+    session_id: str = Field(min_length=8, max_length=64, pattern="^[A-Za-z0-9-]+$")
+    page: str = Field(default="/", max_length=120)
+
+
+class TutorialStats(BaseModel):
+    days: int
+    opened: int
+    played: int
+    completed: int
+    booked: int
+    completion_rate: float
+    booking_rate: float
+    by_page: dict[str, int]

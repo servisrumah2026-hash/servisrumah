@@ -11,7 +11,9 @@ from lib.auth import require_superadmin
 from lib.db import db
 from lib.storage import APP_NAME, download_object_to, put_object
 from models.service import utcnow
-from models.tutorial import DEFAULT_TUTORIAL_STEPS, DEFAULT_TUTORIAL_TITLE, TutorialVideo, TutorialVideoDetails, UploadSession
+from datetime import timedelta
+
+from models.tutorial import DEFAULT_TUTORIAL_STEPS, DEFAULT_TUTORIAL_TITLE, TutorialEvent, TutorialPoster, TutorialStats, TutorialVideo, TutorialVideoDetails, UploadSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["tutorial-video"])
@@ -36,6 +38,7 @@ def _public(document: dict | None) -> TutorialVideo:
         content_type=document.get("content_type") if available else None,
         size=document.get("size") if available else None,
         original_filename=document.get("original_filename") if available else None,
+        poster_url=f"/api/photos/{document['poster_photo_id']}" if document.get("poster_photo_id") else None,
         updated_at=document.get("updated_at"),
     )
 
@@ -135,3 +138,40 @@ async def remove_video(_: dict = Depends(require_superadmin)) -> TutorialVideo:
     # Storage has no delete API: soft-delete; the homepage button disappears immediately.
     await db.site_settings.update_one({"_id": SETTINGS_ID}, {"$set": {"is_deleted": True, "updated_at": utcnow()}}, upsert=True)
     return _public(await _settings())
+
+
+@router.put("/superadmin/tutorial-video/poster", response_model=TutorialVideo)
+async def set_poster(payload: TutorialPoster, _: dict = Depends(require_superadmin)) -> TutorialVideo:
+    """Cover image (uploaded via /api/photos) shown before the video plays; null removes it."""
+    if payload.photo_id and not await db.photos.find_one({"id": payload.photo_id}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Gambar sampul tidak ditemukan, unggah ulang")
+    await db.site_settings.update_one({"_id": SETTINGS_ID}, {"$set": {"poster_photo_id": payload.photo_id, "updated_at": utcnow()}}, upsert=True)
+    return _public(await _settings())
+
+
+@router.post("/tutorial-video/events", status_code=204)
+async def record_event(payload: TutorialEvent) -> None:
+    """Anonymous viewer funnel (one row per browser session + event, so repeats don't inflate counts)."""
+    await db.tutorial_events.update_one(
+        {"session_id": payload.session_id, "event": payload.event},
+        {"$setOnInsert": {"session_id": payload.session_id, "event": payload.event, "page": payload.page[:120], "created_at": utcnow()}},
+        upsert=True,
+    )
+
+
+@router.get("/superadmin/tutorial-video/stats", response_model=TutorialStats)
+async def tutorial_stats(days: int = Query(default=30, ge=1, le=365), _: dict = Depends(require_superadmin)) -> TutorialStats:
+    since = utcnow() - timedelta(days=days)
+    counts = {"open": 0, "play": 0, "complete": 0, "booked": 0}
+    async for row in db.tutorial_events.aggregate([{"$match": {"created_at": {"$gte": since}}}, {"$group": {"_id": "$event", "n": {"$sum": 1}}}]):
+        counts[row["_id"]] = row["n"]
+    by_page: dict[str, int] = {}
+    async for row in db.tutorial_events.aggregate([{"$match": {"created_at": {"$gte": since}, "event": "open"}}, {"$group": {"_id": "$page", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}, {"$limit": 10}]):
+        by_page[row["_id"] or "/"] = row["n"]
+    played = counts["play"]
+    return TutorialStats(
+        days=days, opened=counts["open"], played=played, completed=counts["complete"], booked=counts["booked"],
+        completion_rate=round(counts["complete"] / played * 100, 1) if played else 0.0,
+        booking_rate=round(counts["booked"] / played * 100, 1) if played else 0.0,
+        by_page=by_page,
+    )

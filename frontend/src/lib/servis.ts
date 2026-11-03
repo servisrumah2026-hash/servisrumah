@@ -27,7 +27,31 @@ export interface TutorialVideo {
   content_type: string | null;
   size: number | null;
   original_filename: string | null;
+  poster_url: string | null;
   updated_at: string | null;
+}
+
+export type TutorialEventName = "open" | "play" | "complete" | "booked";
+
+export interface TutorialEvent {
+  event: TutorialEventName;
+  session_id: string;
+  page: string;
+}
+
+export interface TutorialStats {
+  days: number;
+  opened: number;
+  played: number;
+  completed: number;
+  booked: number;
+  completion_rate: number;
+  booking_rate: number;
+  by_page: Record<string, number>;
+}
+
+export interface TutorialPoster {
+  photo_id: string | null;
 }
 
 export interface TutorialVideoDetails {

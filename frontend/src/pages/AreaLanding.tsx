@@ -1,7 +1,8 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowRight, MapPin } from "lucide-react";
 import { ALL_AREA_PAGES, AREA_PAGES, SERVICE_PAGES, SITE, districtsOf } from "@/content/landing";
 import { FeaturedReviews } from "@/components/FeaturedReviews";
+import { TutorialVideoSection } from "@/components/TutorialVideo";
 import { LandingFaq, LandingHero, LandingLayout } from "@/components/LandingLayout";
 import { usePageMeta } from "@/lib/usePageMeta";
 import Home from "@/pages/Home";
@@ -17,6 +18,7 @@ function AreaLandingContent({ slug }: { slug: string }) {
   const page = ALL_AREA_PAGES.find((item) => item.slug === slug) ?? AREA_PAGES[0];
   const parent = page.parentSlug ? AREA_PAGES.find((item) => item.slug === page.parentSlug) : undefined;
   const districts = districtsOf(page.slug);
+  const navigate = useNavigate();
   usePageMeta({ title: page.title, description: page.description, canonical: `${SITE}/area/${page.slug}` });
 
   return (
@@ -56,6 +58,7 @@ function AreaLandingContent({ slug }: { slug: string }) {
           ))}
         </ul>
       </section>
+      <TutorialVideoSection onBook={() => navigate("/?pesan=ac")} />
       <FeaturedReviews title={`Ulasan pelanggan ServisRumah`} limit={3} />
       <LandingFaq title="Pertanyaan umum" items={page.faq} />
     </LandingLayout>

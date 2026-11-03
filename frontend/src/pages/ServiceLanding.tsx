@@ -1,7 +1,8 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { BadgeCheck, CheckCircle2, MapPin } from "lucide-react";
 import { AREA_NAMES, AREA_PAGES, SERVICE_PAGES, SITE } from "@/content/landing";
 import { FeaturedReviews } from "@/components/FeaturedReviews";
+import { TutorialVideoSection } from "@/components/TutorialVideo";
 import { LandingFaq, LandingHero, LandingLayout } from "@/components/LandingLayout";
 import { usePageMeta } from "@/lib/usePageMeta";
 import Home from "@/pages/Home";
@@ -17,6 +18,7 @@ function ServiceLandingContent({ slug }: { slug: string }) {
   const page = SERVICE_PAGES.find((item) => item.slug === slug) ?? SERVICE_PAGES[0];
   usePageMeta({ title: page.title, description: page.description, canonical: `${SITE}/layanan/${page.slug}` });
   const bookHref = `/?pesan=${page.categoryId}`;
+  const navigate = useNavigate();
 
   return (
     <LandingLayout bookHref={bookHref} whatsappMessage={`Halo ServisRumah, saya ingin bertanya tentang ${page.name.toLowerCase()}.`}>
@@ -54,6 +56,7 @@ function ServiceLandingContent({ slug }: { slug: string }) {
           </div>
         </div>
       </section>
+      <TutorialVideoSection onBook={() => navigate(bookHref)} />
       <FeaturedReviews categoryId={page.categoryId} title={`Ulasan pelanggan ${page.name.toLowerCase()}`} limit={3} />
       <LandingFaq title={`Pertanyaan seputar ${page.name.toLowerCase()}`} items={page.faq} />
     </LandingLayout>

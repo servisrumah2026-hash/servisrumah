@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Film, Plus, Trash2, Upload, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BarChart3, Film, ImagePlus, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiDelete, apiErrorMessage, apiPost, apiPut, apiUpload } from "@/lib/api";
-import type { TutorialVideo, TutorialVideoDetails, UploadSession } from "@/lib/servis";
+import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut, apiUpload } from "@/lib/api";
+import type { PhotoUpload, TutorialPoster, TutorialStats, TutorialVideo, TutorialVideoDetails, UploadSession } from "@/lib/servis";
 import { TUTORIAL_QUERY_KEY, useTutorialVideo } from "@/components/TutorialVideo";
 
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -72,6 +72,21 @@ export function TutorialVideoAdminCard() {
   });
 
   const uploading = progress !== null;
+  const posterRef = useRef<HTMLInputElement>(null);
+  const setPoster = useMutation({
+    mutationFn: async (file: File | null) => {
+      let payload: TutorialPoster = { photo_id: null };
+      if (file) {
+        const form = new FormData();
+        form.append("file", file);
+        payload = { photo_id: (await apiUpload<PhotoUpload>("/photos", form)).id };
+      }
+      return apiPut<TutorialVideo>("/superadmin/tutorial-video/poster", payload);
+    },
+    onSuccess: (next) => { refresh(next); toast.success(next.poster_url ? "Gambar sampul disimpan" : "Gambar sampul dihapus"); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal menyimpan gambar sampul (JPG/PNG/WEBP, maks. 5 MB)")),
+    onSettled: () => { if (posterRef.current) posterRef.current.value = ""; },
+  });
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="tutorial-video-admin-card">
@@ -86,7 +101,7 @@ export function TutorialVideoAdminCard() {
       <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_1.1fr]">
         <div>
           {data?.available && data.video_url ? (
-            <video src={data.video_url} controls preload="metadata" className="aspect-video w-full rounded-lg bg-black" data-testid="tutorial-video-admin-preview" />
+            <video src={data.video_url} poster={data.poster_url ?? undefined} controls preload="metadata" className="aspect-video w-full rounded-lg bg-black" data-testid="tutorial-video-admin-preview" />
           ) : (
             <div className="flex aspect-video w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-200 bg-[#F8FAFC] text-sm text-slate-400" data-testid="tutorial-video-admin-empty"><Film className="mb-2 size-8" />Belum ada video</div>
           )}
@@ -95,6 +110,9 @@ export function TutorialVideoAdminCard() {
           <div className="mt-3 flex flex-wrap gap-2">
             <input ref={fileRef} type="file" accept="video/mp4,video/webm,video/quicktime" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} data-testid="tutorial-video-admin-file-input" />
             <Button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="tutorial-video-admin-upload-button"><Upload className="size-4" />{data?.available ? "Ganti video" : "Unggah video"}</Button>
+            <input ref={posterRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) setPoster.mutate(file); }} data-testid="tutorial-video-admin-poster-input" />
+            <Button type="button" variant="outline" onClick={() => posterRef.current?.click()} disabled={setPoster.isPending} data-testid="tutorial-video-admin-poster-button"><ImagePlus className="size-4" />{data?.poster_url ? "Ganti sampul" : "Unggah sampul"}</Button>
+            {data?.poster_url && <Button type="button" variant="ghost" onClick={() => setPoster.mutate(null)} disabled={setPoster.isPending} className="text-slate-500" data-testid="tutorial-video-admin-poster-remove-button">Hapus sampul</Button>}
             {data?.available && <Button type="button" variant="outline" onClick={() => { if (window.confirm("Hapus video dari beranda?")) remove.mutate(); }} disabled={uploading || remove.isPending} className="text-red-600 hover:text-red-700" data-testid="tutorial-video-admin-delete-button"><Trash2 className="size-4" />Hapus</Button>}
           </div>
         </div>
@@ -117,6 +135,43 @@ export function TutorialVideoAdminCard() {
           <Button type="submit" variant="outline" disabled={saveDetails.isPending} data-testid="tutorial-video-admin-save-button">Simpan judul & langkah</Button>
         </form>
       </div>
+      {data?.poster_url && <p className="mt-2 text-xs text-slate-500" data-testid="tutorial-video-admin-poster-note">Gambar sampul tampil sebelum video diputar (rasio 16:9 disarankan, mis. 1280×720).</p>}
+      <TutorialStatsBlock />
     </section>
+  );
+}
+
+
+function TutorialStatsBlock() {
+  const [days, setDays] = useState(30);
+  const stats = useQuery({ queryKey: ["tutorial-video-stats", days], queryFn: () => apiGet<TutorialStats>(`/superadmin/tutorial-video/stats?days=${days}`) });
+  const data = stats.data;
+  const tiles: Array<[string, string, string]> = data ? [
+    ["Membuka video", String(data.opened), "opened"],
+    ["Menonton", String(data.played), "played"],
+    ["Menonton sampai selesai", `${data.completed} · ${data.completion_rate}%`, "completed"],
+    ["Lanjut memesan", `${data.booked} · ${data.booking_rate}%`, "booked"],
+  ] : [];
+  return (
+    <div className="mt-6 border-t border-slate-100 pt-5" data-testid="tutorial-video-stats">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h4 className="flex items-center gap-2 font-heading font-bold text-slate-900"><BarChart3 className="size-4 text-[#0F52BA]" />Statistik tontonan</h4>
+        <div className="flex gap-1 rounded-lg bg-slate-100 p-1" data-testid="tutorial-video-stats-range">
+          {[7, 30, 90].map((value) => <button key={value} type="button" onClick={() => setDays(value)} className={`rounded-md px-3 py-1 text-xs font-bold transition-colors duration-150 ${days === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800"}`} data-testid={`tutorial-video-stats-range-${value}`}>{value} hari</button>)}
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map(([label, value, key]) => (
+          <div key={key} className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5" data-testid={`tutorial-video-stats-${key}`}>
+            <p className="text-xs font-semibold text-slate-500">{label}</p>
+            <p className="mt-1 font-heading text-xl font-bold text-slate-900">{value}</p>
+          </div>
+        ))}
+      </div>
+      {data && Object.keys(data.by_page).length > 0 && (
+        <p className="mt-3 text-xs text-slate-500" data-testid="tutorial-video-stats-pages">Dibuka dari: {Object.entries(data.by_page).map(([page, count]) => `${page === "/" ? "Beranda" : page} (${count})`).join(", ")}</p>
+      )}
+      <p className="mt-2 text-xs text-slate-400" data-testid="tutorial-video-stats-help">Dihitung per perangkat pengunjung. "Lanjut memesan" = membuat pesanan dalam 7 hari setelah menonton. Persentase dihitung dari yang menonton.</p>
+    </div>
   );
 }
