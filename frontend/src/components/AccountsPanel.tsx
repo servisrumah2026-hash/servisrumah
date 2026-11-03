@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, LayoutGrid, Lock, LockOpen, Loader2, Mail, Pencil, Phone, Table2, Trash2, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
+import { Check, Copy, FileSpreadsheet, KeyRound, LayoutGrid, Lock, LockOpen, Loader2, Mail, Pencil, Phone, Table2, Trash2, UserCheck, UserPlus, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
@@ -147,6 +147,7 @@ export function AccountsPanel() {
               <button key={value} type="button" onClick={() => chooseLayout(value)} aria-pressed={layout === value} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-bold transition-colors duration-150", layout === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800")} data-testid={`accounts-layout-${value}`}><Icon className="size-4" />{label}</button>
             ))}
           </div>
+          <a href="/api/operator/accounts/export.xlsx" download className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#059669] px-3 text-sm font-semibold text-white transition-[background-color] duration-150 hover:bg-[#047857]" data-testid="accounts-export-button"><FileSpreadsheet className="size-4" />Unduh Excel</a>
           <Button type="button" onClick={() => setCreating(true)} className="w-fit bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="accounts-create-open-button"><UserPlus className="size-4" />Tambah teknisi</Button>
         </div>
       </div>

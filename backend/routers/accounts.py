@@ -1,10 +1,11 @@
+import io
 import re
 import secrets
 import uuid
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from lib.audit import log_account_event
 from lib.auth import hash_password, require_operator
@@ -53,6 +54,37 @@ async def _technician_user_or_404(user_id: str) -> dict:
 @router.get("", response_model=list[TechnicianAccount])
 async def list_accounts() -> list[TechnicianAccount]:
     return await _accounts()
+
+
+@router.get("/export.xlsx")
+async def export_accounts() -> Response:
+    """One-click Excel of the technician roster: contact details, login and status."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    from lib.dates import today_iso
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Teknisi"
+    sheet.append(["Nama", "Keahlian", "Telepon / WA", "Email login", "Status", "Login terkunci", "Maks. kunjungan per slot", "Wajib ganti sandi"])
+    for cell in sheet[1]:
+        cell.font, cell.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="0F52BA")
+    users = {u.get("technician_id"): u for u in await db.users.find({"role": "technician"}).to_list(500)}
+    now = datetime.now(timezone.utc)
+    for account in await _accounts():
+        user = users.get(account.technician_id) or {}
+        locked = account.locked_until is not None and account.locked_until.replace(tzinfo=account.locked_until.tzinfo or timezone.utc) > now
+        sheet.append([account.name, account.specialty, account.phone, account.email or "Belum punya login", "Aktif" if account.active else "Nonaktif",
+                      "Ya" if locked else "", account.max_per_slot, "Ya" if user.get("must_change_password") else ""])
+    for index, width in enumerate([26, 22, 18, 32, 11, 14, 22, 18], start=1):
+        sheet.column_dimensions[chr(64 + index)].width = width
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return Response(content=buffer.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="teknisi-servisrumah-{today_iso("Asia/Jakarta")}.xlsx"'})
 
 
 @router.get("/events", response_model=list[AccountEvent])

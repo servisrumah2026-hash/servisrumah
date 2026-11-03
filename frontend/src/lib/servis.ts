@@ -410,6 +410,13 @@ export interface OperatorAccount {
   locked_until: string | null;
 }
 
+/** Mirrors models/payment.py OperatorUpdate */
+export interface OperatorUpdate {
+  name: string;
+  email: string;
+  role: "operator" | "assessor";
+}
+
 export interface OperatorCreate {
   name: string;
   email: string;

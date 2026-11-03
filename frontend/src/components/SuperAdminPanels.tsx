@@ -1,7 +1,8 @@
 import { UserAvatar } from "@/components/UserAvatar";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, FileSpreadsheet, FlaskConical, Gift, Target, Ticket, Undo2, KeyRound, Lock, LockOpen, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { Banknote, FileSpreadsheet, FlaskConical, Gift, LayoutList, Pencil, Table2, Target, Ticket, Trash2, Undo2, KeyRound, Lock, LockOpen, Loader2, Plus, Power, ShieldCheck, UserPlus } from "lucide-react";
+import { DeleteOperatorDialog, EditOperatorDialog } from "@/components/OperatorAccountDialogs";
 import { PromoReportCard, WinbackWhatsAppPanel } from "@/components/PromoInsights";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -365,6 +366,13 @@ export function OperatorsPanel() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<OperatorCreate>(EMPTY_OPERATOR);
   const [temporary, setTemporary] = useState<TemporaryPassword | null>(null);
+  const [editing, setEditing] = useState<OperatorAccount | null>(null);
+  const [deleting, setDeleting] = useState<OperatorAccount | null>(null);
+  const [layout, setLayout] = useState<"list" | "table">(() => (localStorage.getItem("sr-operators-layout") === "table" ? "table" : "list"));
+  const chooseLayout = (next: "list" | "table") => { setLayout(next); localStorage.setItem("sr-operators-layout", next); };
+  const roleLabel = (role: OperatorAccount["role"]) => (role === "superadmin" ? "Super admin" : role === "assessor" ? "Asesor" : "Operator");
+  const roleTone = (role: OperatorAccount["role"]) => (role === "superadmin" ? "bg-violet-100 text-violet-800" : role === "assessor" ? "bg-amber-50 text-amber-800" : "bg-blue-50 text-[#0F52BA]");
+  const isLocked = (account: OperatorAccount) => Boolean(account.locked_until && new Date(account.locked_until) > new Date());
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["superadmin-operators"] });
   const onError = (fallback: string) => (error: unknown) => toast.error(apiErrorMessage(error, fallback));
   const create = useMutation({
@@ -393,8 +401,48 @@ export function OperatorsPanel() {
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="operators-panel">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="font-heading text-base font-bold text-slate-900">Akun operator & asesor</p><p className="text-sm text-slate-500">Operator mengelola antrean, jadwal, dan teknisi. Asesor hanya menilai pendaftaran teknisi baru. Hanya super admin yang melihat keuangan.</p></div>
-        <Button type="button" onClick={() => setCreating(true)} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="operators-create-button"><UserPlus className="size-4" />Tambah akun</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-lg bg-slate-100 p-1" data-testid="operators-layout-toggle">
+            {([["list", "Daftar", LayoutList], ["table", "Tabel", Table2]] as const).map(([value, label, Icon]) => (
+              <button key={value} type="button" onClick={() => chooseLayout(value)} aria-pressed={layout === value} className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-bold transition-colors duration-150 ${layout === value ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500 hover:text-slate-800"}`} data-testid={`operators-layout-${value}`}><Icon className="size-4" />{label}</button>
+            ))}
+          </div>
+          <Button type="button" onClick={() => setCreating(true)} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="operators-create-button"><UserPlus className="size-4" />Tambah akun</Button>
+        </div>
       </div>
+      {layout === "table" ? (
+        <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200" data-testid="operators-table">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <tr><th className="px-4 py-3">Nama</th><th className="px-3 py-3">Email login</th><th className="px-3 py-3">Peran</th><th className="px-3 py-3">Status</th><th className="px-4 py-3 text-right">Aksi</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(operators.data ?? []).map((account) => (
+                <tr key={account.id} className="transition-colors duration-150 hover:bg-slate-50/70" data-testid={`operator-table-row-${account.id}`}>
+                  <td className="px-4 py-2.5"><div className="flex items-center gap-2.5"><UserAvatar name={account.name} photoUrl={account.photo_url} size="sm" testId={`operator-table-avatar-${account.id}`} /><span className="font-semibold text-slate-900">{account.name}</span></div></td>
+                  <td className="px-3 py-2.5 break-all text-slate-600">{account.email}{account.must_change_password && <span className="ml-1.5 text-[11px] text-slate-400">wajib ganti sandi</span>}</td>
+                  <td className="px-3 py-2.5"><span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${roleTone(account.role)}`}>{roleLabel(account.role)}</span></td>
+                  <td className="px-3 py-2.5">
+                    <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${account.active ? "bg-[#D1FAE5] text-[#065F46]" : "bg-red-100 text-red-800"}`} data-testid={`operator-table-status-${account.id}`}>{account.active ? "Aktif" : "Nonaktif"}</span>
+                    {isLocked(account) && <span className="ml-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Terkunci</span>}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {account.role === "superadmin" ? <p className="text-right text-xs text-slate-400">Pemilik — tidak bisa diubah di sini</p> : (
+                      <div className="flex justify-end gap-1">
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(account)} data-testid={`operator-table-edit-${account.id}`}><Pencil className="size-3.5" />Edit</Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => reset.mutate(account.id)} disabled={reset.isPending} aria-label="Reset sandi" title="Reset sandi" data-testid={`operator-table-reset-${account.id}`}><KeyRound className="size-3.5" /></Button>
+                        {isLocked(account) && <Button type="button" variant="ghost" size="sm" onClick={() => unlock.mutate(account.id)} aria-label="Buka kunci" title="Buka kunci" className="text-amber-700" data-testid={`operator-table-unlock-${account.id}`}><LockOpen className="size-3.5" /></Button>}
+                        <Button type="button" variant="ghost" size="sm" onClick={() => toggle.mutate({ id: account.id, active: !account.active })} disabled={toggle.isPending} aria-label={account.active ? "Nonaktifkan" : "Aktifkan"} title={account.active ? "Nonaktifkan" : "Aktifkan"} className={account.active ? "text-slate-600" : "text-emerald-700"} data-testid={`operator-table-toggle-${account.id}`}><Power className="size-3.5" /></Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(account)} className="text-red-700 hover:bg-red-50 hover:text-red-800" data-testid={`operator-table-delete-${account.id}`}><Trash2 className="size-3.5" />Hapus</Button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="mt-4 divide-y divide-slate-100">
         {(operators.data ?? []).map((account) => (
           <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`operator-row-${account.id}`}>
@@ -412,14 +460,19 @@ export function OperatorsPanel() {
               </div>
             </div>
             {account.role !== "superadmin" && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditing(account)} className="h-8" data-testid={`operator-edit-${account.id}`}><Pencil className="size-3.5" />Edit</Button>
                 <Button type="button" variant="outline" onClick={() => reset.mutate(account.id)} disabled={reset.isPending} className="h-8" data-testid={`operator-reset-${account.id}`}><KeyRound className="size-3.5" />Reset sandi</Button>
                 <Button type="button" variant="outline" onClick={() => toggle.mutate({ id: account.id, active: !account.active })} disabled={toggle.isPending} className={`h-8 ${account.active ? "text-red-700" : "text-emerald-700"}`} data-testid={`operator-toggle-${account.id}`}><Power className="size-3.5" />{account.active ? "Nonaktifkan" : "Aktifkan"}</Button>
+                <Button type="button" variant="ghost" onClick={() => setDeleting(account)} className="h-8 text-red-700 hover:bg-red-50" data-testid={`operator-delete-${account.id}`}><Trash2 className="size-3.5" />Hapus</Button>
               </div>
             )}
           </div>
         ))}
       </div>
+      )}
+      {editing && <EditOperatorDialog key={editing.id} account={editing} onClose={() => setEditing(null)} />}
+      {deleting && <DeleteOperatorDialog key={deleting.id} account={deleting} onClose={() => setDeleting(null)} />}
 
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent data-testid="operator-create-dialog">

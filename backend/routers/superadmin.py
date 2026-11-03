@@ -26,6 +26,7 @@ import httpx
 from lib.promos import issue_winback, normalise_code, winback_candidates
 from lib.whatsapp import send_winback_template, template_language, template_name, whatsapp_configured
 from models.payment import (
+    OperatorUpdate,
     PromoCode,
     PromoCreate,
     PromoReport,
@@ -459,6 +460,31 @@ async def _operator_or_404(user_id: str) -> dict:
     if user is None:
         raise HTTPException(status_code=404, detail="Akun operator/asesor tidak ditemukan")
     return user
+
+
+@router.put("/operators/{user_id}", response_model=OperatorAccount)
+async def update_operator(user_id: str, payload: OperatorUpdate) -> OperatorAccount:
+    user = await _operator_or_404(user_id)
+    email = payload.email.strip().lower()
+    if email != user["email"] and await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=409, detail="Email ini sudah dipakai akun lain")
+    await db.users.update_one({"id": user_id}, {"$set": {"name": payload.name.strip(), "email": email, "role": payload.role}})
+    if payload.role != user["role"] or email != user["email"]:
+        await db.sessions.delete_many({"user_id": user_id})  # new role / login takes effect on next sign-in
+        await db.login_attempts.delete_one({"email": user["email"]})
+    return _operator(await _operator_or_404(user_id))
+
+
+@router.delete("/operators/{user_id}", response_model=OperatorAccount)
+async def delete_operator(user_id: str) -> OperatorAccount:
+    """Super admin accounts can never be deleted here (_operator_or_404 only matches operator / assessor)."""
+    user = await _operator_or_404(user_id)
+    gone = _operator(user)
+    for collection in (db.sessions, db.push_subscriptions):
+        await collection.delete_many({"user_id": user_id})
+    await db.login_attempts.delete_one({"email": user["email"]})
+    await db.users.delete_one({"id": user_id})
+    return gone
 
 
 @router.post("/operators/{user_id}/reset-password", response_model=TemporaryPassword)
