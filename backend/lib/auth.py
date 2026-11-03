@@ -12,7 +12,8 @@ from lib.db import db
 
 SESSION_COOKIE = "sr_session"
 ADMIN_ROLES = {"operator", "superadmin"}  # super admin = business owner: every operator power plus finance & operators
-SUPERADMIN_LOGIN = ("pemilik@servisrumah.id", "Pemilik123!", "Pemilik ServisRumah")
+SUPERADMIN_LOGIN = ("parno86@gmail.com", "Pemilik123!", "Pemilik ServisRumah")  # super admin = owner; also has every operator power
+LEGACY_SUPERADMIN_EMAIL = "pemilik@servisrumah.id"  # earlier demo owner login, migrated to the real owner email
 SESSION_TTL = timedelta(days=7)
 
 # Demo field accounts, created once (never overwritten, so an operator reset sticks).
@@ -89,10 +90,18 @@ def scope_filter(user: dict) -> dict:
 
 async def ensure_seed_data() -> None:
     """Idempotent: technician login account from .env plus the assignable technician roster."""
+    owner_email, owner_password, owner_name = SUPERADMIN_LOGIN
+    # One-time move of the demo owner account to the real owner email (keeps password, sessions, history).
+    if await db.users.find_one({"email": owner_email}) is None:
+        await db.users.update_one({"email": LEGACY_SUPERADMIN_EMAIL, "role": "superadmin"}, {"$set": {"email": owner_email}})
+        await db.login_attempts.delete_one({"email": LEGACY_SUPERADMIN_EMAIL})
+
     email = os.environ["TECHNICIAN_EMAIL"].strip().lower()
     password = os.environ["TECHNICIAN_PASSWORD"]
     existing = await db.users.find_one({"email": email})
-    if existing is None:
+    if email == owner_email:
+        pass  # the owner's super admin account already covers operator work; never downgrade it
+    elif existing is None:
         await db.users.insert_one(
             {
                 "id": str(uuid.uuid4()),
@@ -108,7 +117,6 @@ async def ensure_seed_data() -> None:
             fields["password_hash"] = hash_password(password)
         await db.users.update_one({"email": email}, {"$set": fields})
 
-    owner_email, owner_password, owner_name = SUPERADMIN_LOGIN
     if await db.users.find_one({"email": owner_email}) is None:
         await db.users.insert_one(
             {"id": str(uuid.uuid4()), "email": owner_email, "name": owner_name, "role": "superadmin",

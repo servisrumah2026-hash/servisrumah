@@ -185,3 +185,6 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ## PWA khusus tim ("ServisRumah Tim")
 - frontend/public/tim.webmanifest (start_url /teknisi?app=tim, standalone, ikon tim-icon-192/512/maskable), sw-tim.js (network only, halaman offline sederhana).
 - lib/staffPwa.ts `useStaffPwa()`: manifest + meta Apple hanya ditempel saat halaman staf terbuka (login & panel) — halaman pelanggan tidak menawarkan pemasangan. Komponen InstallStaffApp: banner di halaman login, tombol "Pasang di HP" di header panel; Chrome/Android pakai prompt asli, iPhone/lainnya panduan langkah. Saat dibuka tanpa sesi, /teknisi mengarah ke alamat login yang diingat perangkat.
+
+## Akun pemilik
+- Super admin = parno86@gmail.com (lib/auth.SUPERADMIN_LOGIN; sandi awal Pemilik123!). Akun lama pemilik@servisrumah.id dipindah otomatis ke email ini saat start (data & sandi tetap). Super admin punya semua kemampuan operator, jadi tidak ada akun operator terpisah dengan email yang sama (email unik per akun). Bila TECHNICIAN_EMAIL = email pemilik, seed operator dilewati.
