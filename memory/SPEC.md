@@ -197,3 +197,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - `push_subscriptions {endpoint (unik), user_id, keys}`; `push_log` riwayat kirim. Endpoint: GET /api/push/config, POST /api/push/subscribe, /unsubscribe, /test (user dari sesi).
 - Dikirim ke teknisi saat: status jadi "assigned" (manual, cepat, massal, otomatis, reassign — lewat apply_status), teknisi diganti operator, jadwal diubah operator, jadwal diubah pelanggan.
 - UI: kartu "Nyalakan notifikasi HP" di panel teknisi (PushNotificationsCard); service worker /sw-tim.js menangani push + klik → /teknisi?app=tim. iPhone: wajib pasang aplikasi ke layar utama (iOS 16.4+).
+
+## Lupa kata sandi & lihat kata sandi
+- Login tim: tautan "Lupa kata sandi?" → dialog email → POST /api/auth/forgot-password. Jawaban selalu sama (tidak membocorkan email terdaftar). Untuk akun tim aktif: sandi sementara `SR-xxxxxxxx` dikirim via Emergent Managed Email; sandi baru hanya diganti SETELAH email terkirim; must_change_password=true, sesi lama & kunci login dihapus; jeda 5 menit per akun (429). Gagal kirim → 503 dengan saran minta reset ke operator.
+- Semua kolom kata sandi memakai PasswordInput (ikon mata lihat/sembunyikan).

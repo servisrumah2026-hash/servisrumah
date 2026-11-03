@@ -1,4 +1,5 @@
 import math
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -7,7 +8,7 @@ from lib.audit import log_account_event
 from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
 from lib.staff_access import checked_photo_id, gate, mark_staff_host_live, staff_host_live_at, get_staff_access, photo_url
-from models.auth import ChangePassword, LoginGate, LoginRequest, PhotoUpdate, UserPublic
+from models.auth import ChangePassword, ForgotPasswordRequest, ForgotPasswordResult, LoginGate, LoginRequest, PhotoUpdate, UserPublic
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 MAX_FAILURES = 5
@@ -68,6 +69,36 @@ async def login(payload: LoginRequest, response: Response) -> UserPublic:
         path="/",
     )
     return to_public(user)
+
+
+FORGOT_COOLDOWN = timedelta(minutes=5)
+FORGOT_MESSAGE = "Jika email itu terdaftar sebagai akun tim aktif, kata sandi sementara sudah dikirim. Periksa kotak masuk atau folder spam."
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResult)
+async def forgot_password(payload: ForgotPasswordRequest, request: Request) -> ForgotPasswordResult:
+    """Same answer whether or not the email exists, so nobody can probe which staff emails are real."""
+    email = payload.email.strip().lower()
+    now = datetime.now(timezone.utc)
+    user = await db.users.find_one({"email": email, "role": {"$in": ["superadmin", "operator", "technician"]}})
+    if user is None or user.get("active", True) is False:
+        return ForgotPasswordResult(message=FORGOT_MESSAGE)
+    last = user.get("password_reset_sent_at")
+    if last is not None and last.replace(tzinfo=timezone.utc) > now - FORGOT_COOLDOWN:
+        raise HTTPException(status_code=429, detail="Kata sandi sementara baru saja dikirim. Tunggu 5 menit sebelum meminta lagi.")
+    temporary = f"SR-{secrets.token_urlsafe(6)}"
+    from lib.email import send_temporary_password
+    from lib.staff_access import login_url
+
+    try:
+        await send_temporary_password(user["email"], user["name"], temporary, await login_url(request))
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail=f"Email belum bisa dikirim ({exc}). Minta operator atau pemilik mereset kata sandi Anda.") from exc
+    # Only switch the password once the email is out, so a failed send never locks someone out.
+    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(temporary), "must_change_password": True, "password_reset_sent_at": now}})
+    await db.sessions.delete_many({"user_id": user["id"]})
+    await db.login_attempts.delete_one({"email": email})
+    return ForgotPasswordResult(message=FORGOT_MESSAGE)
 
 
 @router.post("/logout")

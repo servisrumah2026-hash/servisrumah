@@ -1132,3 +1132,8 @@ export interface PushConfig {
 export interface PushTestResult {
   sent: number;
 }
+
+/** Mirrors models/auth.py ForgotPasswordResult */
+export interface ForgotPasswordResult {
+  message: string;
+}

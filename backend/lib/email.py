@@ -255,3 +255,22 @@ def send_in_background(request_id: str, kind: str) -> None:
     task = asyncio.create_task(send_customer_document(request_id, kind))
     _BACKGROUND.add(task)
     task.add_done_callback(_BACKGROUND.discard)
+
+
+async def send_temporary_password(to: str, name: str, temporary: str, login_link: str) -> None:
+    """Lupa kata sandi: a one-time temporary password the staff member must change right after logging in."""
+    brand = await _brand()
+    html = _layout(
+        brand,
+        f"Halo {escape(name)},",
+        [
+            "Ada permintaan atur ulang kata sandi untuk akun tim Anda. Pakai kata sandi sementara ini untuk masuk:",
+            f'<span style="display:inline-block;padding:10px 16px;border-radius:8px;background:#F1F5F9;font-family:Consolas,monospace;font-size:20px;font-weight:bold;letter-spacing:1px;color:#0F172A">{escape(temporary)}</span>',
+            "Setelah masuk, Anda langsung diminta membuat kata sandi baru. Kata sandi lama tidak berlaku lagi.",
+            "Kalau Anda tidak meminta ini, segera masuk dengan kata sandi sementara di atas lalu ganti kata sandi, dan kabari pemilik usaha.",
+        ],
+        "Masuk ke panel tim",
+        login_link,
+        footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena ada permintaan lupa kata sandi untuk akun tim Anda. ",
+    )
+    await _send(to, f"Kata sandi sementara akun {brand}", html)

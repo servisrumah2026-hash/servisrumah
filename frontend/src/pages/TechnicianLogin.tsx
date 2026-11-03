@@ -12,6 +12,7 @@ import { apiErrorMessage, apiPost } from "@/lib/api";
 import { beginSession } from "@/lib/session";
 import { rememberStaffLoginPath } from "@/lib/staffLogin";
 import { InstallStaffApp } from "@/components/InstallStaffApp";
+import { ForgotPasswordDialog } from "@/components/ForgotPasswordDialog";
 import type { LoginGate, TechnicianUser } from "@/lib/servis";
 
 function greeting() {
@@ -26,6 +27,7 @@ export default function TechnicianLogin({ team }: { team?: LoginGate }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const login = useMutation({
     mutationFn: () => apiPost<TechnicianUser>("/auth/login", { email, password }),
@@ -88,15 +90,20 @@ export default function TechnicianLogin({ team }: { team?: LoginGate }) {
                 <label className="block text-sm font-semibold text-slate-700" htmlFor="technician-email">Email
                   <Input id="technician-email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nama@servisrumah.id" className="mt-2 h-11" data-testid="technician-login-email-input" />
                 </label>
-                <label className="block text-sm font-semibold text-slate-700" htmlFor="technician-password">Kata sandi
-                  <PasswordInput id="technician-password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 h-11" data-testid="technician-login-password-input" />
-                </label>
+                <div>
+                <div className="flex items-center justify-between">
+                  <label className="text-sm font-semibold text-slate-700" htmlFor="technician-password">Kata sandi</label>
+                  <button type="button" onClick={() => setForgotOpen(true)} className="text-sm font-semibold text-[#0F52BA] transition-colors duration-150 hover:text-[#0B3C88] hover:underline" data-testid="technician-login-forgot-link">Lupa kata sandi?</button>
+                </div>
+                  <div className="mt-2"><PasswordInput id="technician-password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="h-11" data-testid="technician-login-password-input" /></div>
+                </div>
                 {errorMessage && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700" data-testid="technician-login-error">{errorMessage}</p>}
                 <Button type="submit" disabled={login.isPending} className="h-11 w-full bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="technician-login-submit-button">
                   {login.isPending ? "Memeriksa..." : "Masuk"}
                 </Button>
               </form>
               <div className="mt-5"><InstallStaffApp variant="banner" /></div>
+              {forgotOpen && <ForgotPasswordDialog open={forgotOpen} onOpenChange={setForgotOpen} initialEmail={email} />}
             </CardContent>
           </Card>
         </div>

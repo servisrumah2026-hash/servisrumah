@@ -110,3 +110,11 @@ class AccountEvent(BaseModel):
     actor_name: str
     detail: str = ""
     at: datetime
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=200)
+
+
+class ForgotPasswordResult(BaseModel):
+    message: str
