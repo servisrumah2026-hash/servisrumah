@@ -237,3 +237,6 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Domain kanonik https://www.servisrumah.com (apex 308 → www). public/robots.txt (Disallow /api/, /teknisi, /daftar-teknisi/hadir; alamat login rahasia sengaja tidak disebut) + public/sitemap.xml (/, /daftar-teknisi, /daftar-teknisi/status).
 - index.html: judul & deskripsi berkata kunci servis AC/kulkas/mesin cuci/kompor, Open Graph (logo), JSON-LD HomeAndConstructionBusiness (areaServed Indonesia). Canonical per halaman (Home, Daftar teknisi). Halaman staf (login, dashboard, asesor) render <meta robots noindex>.
 - Verifikasi Google Search Console: file public/googlef27661db6b45705e.html (isi 1 baris "google-site-verification: googlef27661db6b45705e.html"), properti https://www.servisrumah.com. Jangan dihapus.
+
+## Buku panduan training (PDF)
+- frontend/public/panduan-f71dae75663a/Panduan-Training-ServisRumah.pdf (68 hlm, tautan tidak dipublikasikan/ tidak ada di sitemap). Dibuat dengan skrip di /tmp/guide (reportlab + screenshot Playwright dari pratinjau dengan data contoh). Isi: per peran + kerangka adegan video.
