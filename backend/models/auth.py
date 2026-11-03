@@ -105,6 +105,10 @@ class TechnicianProfileUpdate(BaseModel):
     specialty: str = Field(min_length=2, max_length=100)
 
 
+class BulkDelete(BaseModel):
+    technician_ids: list[str] = Field(min_length=1, max_length=100)
+
+
 class DeleteResult(BaseModel):
     technician_id: str
     name: str

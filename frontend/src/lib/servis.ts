@@ -835,6 +835,11 @@ export interface TechnicianProfileUpdate {
   specialty: string;
 }
 
+/** Mirrors models/auth.py BulkDelete */
+export interface BulkDelete {
+  technician_ids: string[];
+}
+
 /** Mirrors models/auth.py DeleteResult */
 export interface DeleteResult {
   technician_id: string;

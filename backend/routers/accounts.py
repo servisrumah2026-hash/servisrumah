@@ -12,7 +12,7 @@ from lib.auth import hash_password, require_operator
 from lib.db import db
 from lib.staff_alerts import lock_map
 from lib.staff_access import checked_photo_id, get_staff_access, login_url, photo_url
-from models.auth import DeleteResult, TechnicianProfileUpdate, EmailUpdate, AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
+from models.auth import BulkDelete, DeleteResult, TechnicianProfileUpdate, EmailUpdate, AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
@@ -246,13 +246,12 @@ async def update_profile(technician_id: str, payload: TechnicianProfileUpdate, o
     return await _account(technician_id)
 
 
-@router.delete("/technicians/{technician_id}", response_model=DeleteResult)
-async def delete_technician(technician_id: str, operator: dict = Depends(require_operator)) -> DeleteResult:
+async def _delete_technician(technician: dict, operator: dict) -> DeleteResult:
     """Removes the login and hides the technician everywhere. Finished visits, ratings and payouts keep the name they
     were recorded with; unfinished visits go to another technician (or back to the queue)."""
-    technician = await _roster_or_404(technician_id)
     from lib.reassign import NOT_STARTED, reassign_many
 
+    technician_id = technician["id"]
     open_ids = [d["id"] for d in await db.service_requests.find({"technician_id": technician_id, "status": {"$in": ACTIVE_STATUSES}}, {"id": 1}).to_list(500)]
     await db.technicians.update_one({"id": technician_id}, {"$set": {"active": False, "deleted": True, "deleted_at": datetime.now(timezone.utc)}})
     reassigned, flagged = await reassign_many(open_ids, f"{technician['name']} dihapus", NOT_STARTED | {"on_the_way", "in_progress"})
@@ -265,6 +264,18 @@ async def delete_technician(technician_id: str, operator: dict = Depends(require
     await log_account_event(technician_id, technician["name"], "deleted", operator,
                             f"Akun{' ' + user['email'] if user else ''} dihapus; {reassigned + flagged} kunjungan dilepas ({reassigned} ke teknisi lain)")
     return DeleteResult(technician_id=technician_id, name=technician["name"], released_visits=reassigned + flagged, reassigned_visits=reassigned)
+
+
+@router.delete("/technicians/{technician_id}", response_model=DeleteResult)
+async def delete_technician(technician_id: str, operator: dict = Depends(require_operator)) -> DeleteResult:
+    return await _delete_technician(await _roster_or_404(technician_id), operator)
+
+
+@router.post("/technicians/bulk-delete", response_model=list[DeleteResult])
+async def bulk_delete(payload: BulkDelete, operator: dict = Depends(require_operator)) -> list[DeleteResult]:
+    """Clean up many (e.g. sample/test) technicians at once; unknown or already-deleted ids are skipped."""
+    found = await db.technicians.find({"id": {"$in": payload.technician_ids}, "deleted": {"$ne": True}}).to_list(100)
+    return [await _delete_technician(technician, operator) for technician in found]
 
 
 @router.put("/technicians/{technician_id}/capacity", response_model=TechnicianAccount)

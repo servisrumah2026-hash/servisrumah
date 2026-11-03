@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiDelete, apiErrorMessage, apiPut } from "@/lib/api";
-import type { DeleteResult, EmailUpdate, TechnicianAccount, TechnicianProfileUpdate } from "@/lib/servis";
+import { apiDelete, apiErrorMessage, apiPost, apiPut } from "@/lib/api";
+import type { BulkDelete, DeleteResult, EmailUpdate, TechnicianAccount, TechnicianProfileUpdate } from "@/lib/servis";
 
 const REFRESH = ["operator-accounts", "operator-account-events", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-route", "technician-ratings"];
 
@@ -113,6 +113,48 @@ export function DeleteTechnicianDialog({ account, onClose }: { account: Technici
           <Button type="button" variant="outline" onClick={onClose} data-testid="delete-technician-cancel-button">Batal</Button>
           <Button type="button" variant="destructive" disabled={remove.isPending || typed.trim().toLowerCase() !== firstName.toLowerCase()} onClick={() => remove.mutate()} data-testid="delete-technician-confirm-button">
             {remove.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}Hapus permanen
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Sample/test logins: placeholder domains used during setup and testing (never a real team inbox). */
+export const isSampleAccount = (account: TechnicianAccount) => !account.email || /@(servisrumah\.id|example\.com|resend\.dev)$/i.test(account.email);
+
+/** Delete several technicians at once — confirm by typing HAPUS. */
+export function BulkDeleteDialog({ accounts, onClose, onDone }: { accounts: TechnicianAccount[]; onClose: () => void; onDone: () => void }) {
+  const refresh = useRefresh();
+  const [typed, setTyped] = useState("");
+  const remove = useMutation({
+    mutationFn: () => apiPost<DeleteResult[]>("/operator/accounts/technicians/bulk-delete", { technician_ids: accounts.map((a) => a.technician_id) } satisfies BulkDelete),
+    onSuccess: (results) => {
+      refresh();
+      const released = results.reduce((sum, r) => sum + r.released_visits, 0);
+      toast.success(`${results.length} akun dihapus`, { description: released ? `${released} kunjungan dilepas ke teknisi lain / antrean` : undefined });
+      onDone();
+    },
+    onError: (error) => toast.error(apiErrorMessage(error, "Akun gagal dihapus")),
+  });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md" data-testid="bulk-delete-dialog">
+        <DialogHeader>
+          <DialogTitle className="font-heading text-lg font-bold text-red-700">Hapus {accounts.length} akun teknisi?</DialogTitle>
+          <DialogDescription>Akun login dihapus permanen. Kunjungan yang belum selesai dipindah ke teknisi lain atau kembali ke antrean; riwayat servis & rating tetap tersimpan.</DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg bg-slate-50 p-3 text-sm" data-testid="bulk-delete-list">
+          {accounts.map((a) => <li key={a.technician_id} className="flex justify-between gap-2"><span className="font-semibold text-slate-800">{a.name}</span><span className="truncate text-xs text-slate-500">{a.email ?? "tanpa login"}</span></li>)}
+        </ul>
+        <div className="space-y-1.5">
+          <Label htmlFor="bulk-delete-confirm">Ketik <b>HAPUS</b> untuk konfirmasi</Label>
+          <Input id="bulk-delete-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-testid="bulk-delete-confirm-input" />
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose} data-testid="bulk-delete-cancel-button">Batal</Button>
+          <Button type="button" variant="destructive" disabled={remove.isPending || typed.trim().toUpperCase() !== "HAPUS"} onClick={() => remove.mutate()} data-testid="bulk-delete-confirm-button">
+            {remove.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}Hapus {accounts.length} akun
           </Button>
         </DialogFooter>
       </DialogContent>

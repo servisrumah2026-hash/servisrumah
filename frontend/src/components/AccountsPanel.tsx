@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
 import { isPlaceholderEmail } from "@/components/EditEmailDialog";
-import { DeleteTechnicianDialog, EditTechnicianDialog } from "@/components/TechnicianEditDialogs";
+import { BulkDeleteDialog, DeleteTechnicianDialog, EditTechnicianDialog, isSampleAccount } from "@/components/TechnicianEditDialogs";
 import { UserAvatar, uploadPhoto } from "@/components/UserAvatar";
 import { BusinessProfileCard } from "@/components/OperatorSettings";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,10 @@ export function AccountsPanel() {
     setLayout(next);
     localStorage.setItem("sr-accounts-layout", next);
   };
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const toggleSelected = (id: string) => setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const selectSamples = () => { chooseLayout("table"); setSelected(new Set(list.filter(isSampleAccount).map((a) => a.technician_id))); };
   const isLocked = (account: TechnicianAccount) => Boolean(account.locked_until && new Date(account.locked_until) > new Date());
   const refreshAll = () => {
     for (const key of ["operator-accounts", "operator-account-events", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-request", "technician-route"]) {
@@ -152,15 +156,26 @@ export function AccountsPanel() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white/70 px-4 py-2.5 text-sm" data-testid="accounts-bulk-bar">
+        <span className="text-slate-600">{selected.size > 0 ? <b data-testid="accounts-selected-count">{selected.size} akun dipilih</b> : "Bersihkan akun contoh & uji:"}</span>
+        <Button type="button" variant="outline" size="sm" onClick={selectSamples} data-testid="accounts-select-samples-button">Pilih akun contoh & uji</Button>
+        {selected.size > 0 && <>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())} data-testid="accounts-clear-selection-button">Batal pilih</Button>
+          <Button type="button" size="sm" variant="destructive" onClick={() => setBulkDeleting(true)} data-testid="accounts-bulk-delete-button"><Trash2 className="size-3.5" />Hapus terpilih ({selected.size})</Button>
+        </>}
+        {selected.size > 0 && <span className="text-xs text-slate-500">Hapus centang pada akun yang ingin disisakan.</span>}
+      </div>
+
       {layout === "table" ? (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="accounts-table">
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
-              <tr><th className="px-4 py-3">Teknisi</th><th className="px-3 py-3">Keahlian</th><th className="px-3 py-3">Telepon</th><th className="px-3 py-3">Email login</th><th className="px-3 py-3">Maks/slot</th><th className="px-3 py-3">Status</th><th className="px-4 py-3 text-right">Aksi</th></tr>
+              <tr><th className="w-10 px-3 py-3"><Checkbox checked={list.length > 0 && selected.size === list.length} onCheckedChange={(v) => setSelected(v === true ? new Set(list.map((a) => a.technician_id)) : new Set())} aria-label="Pilih semua" data-testid="accounts-select-all-checkbox" /></th><th className="px-4 py-3">Teknisi</th><th className="px-3 py-3">Keahlian</th><th className="px-3 py-3">Telepon</th><th className="px-3 py-3">Email login</th><th className="px-3 py-3">Maks/slot</th><th className="px-3 py-3">Status</th><th className="px-4 py-3 text-right">Aksi</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {list.map((account) => (
-                <tr key={account.technician_id} className={cn("transition-colors duration-150 hover:bg-slate-50/70", !account.active && "text-slate-400")} data-testid={`account-row-${account.technician_id}`}>
+                <tr key={account.technician_id} className={cn("transition-colors duration-150 hover:bg-slate-50/70", !account.active && "text-slate-400", selected.has(account.technician_id) && "bg-red-50/60")} data-testid={`account-row-${account.technician_id}`}>
+                  <td className="px-3 py-2.5"><Checkbox checked={selected.has(account.technician_id)} onCheckedChange={() => toggleSelected(account.technician_id)} aria-label={`Pilih ${account.name}`} data-testid={`account-row-select-${account.technician_id}`} /></td>
                   <td className="px-4 py-2.5"><div className="flex items-center gap-2.5"><UserAvatar name={account.name} photoUrl={account.photo_url} size="sm" testId={`account-row-avatar-${account.technician_id}`} /><span className="font-semibold text-slate-900" data-testid={`account-row-name-${account.technician_id}`}>{account.name}</span></div></td>
                   <td className="px-3 py-2.5">{account.specialty}</td>
                   <td className="px-3 py-2.5 whitespace-nowrap">{account.phone}</td>
@@ -183,7 +198,7 @@ export function AccountsPanel() {
                   </td>
                 </tr>
               ))}
-              {list.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400" data-testid="accounts-table-empty">{accounts.isLoading ? "Memuat akun..." : "Belum ada akun teknisi."}</td></tr>}
+              {list.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400" data-testid="accounts-table-empty">{accounts.isLoading ? "Memuat akun..." : "Belum ada akun teknisi."}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -248,6 +263,7 @@ export function AccountsPanel() {
       )}
 
       {editing && <EditTechnicianDialog key={editing.technician_id} account={editing} onClose={() => setEditing(null)} />}
+      {bulkDeleting && <BulkDeleteDialog accounts={list.filter((a) => selected.has(a.technician_id))} onClose={() => setBulkDeleting(false)} onDone={() => { setBulkDeleting(false); setSelected(new Set()); }} />}
       {deleting && <DeleteTechnicianDialog key={deleting.technician_id} account={deleting} onClose={() => setDeleting(null)} />}
       <AccountHistory accounts={list} />
       <BusinessProfileCard />
