@@ -325,6 +325,9 @@ async def customer_reschedule(request_id: str, payload: CustomerReschedule) -> S
     message = f"Kunjungan {updated.request_code} dipindah ke {when}."
     message += " Kami sedang mencarikan teknisi yang tersedia." if released else (f" {updated.technician_name} tetap menangani." if updated.technician_name else "")
     await notify(updated, "Jadwal berhasil diubah", message)
+    from lib.push import push_technician
+
+    push_technician(updated.technician_id, f"Jadwal diubah pelanggan {updated.request_code}", f"Kunjungan dipindah ke {when}.", f"job-{updated.id}")
     return public_view(updated)
 
 

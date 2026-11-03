@@ -323,6 +323,11 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
             "Jadwal kunjungan diubah",
             f"Kunjungan {current.request_code} dipindah ke {_human_date(payload.preferred_date)}, {TIME_SLOT_LABELS[payload.time_slot]}.",
         )
+        if not tech_changed:
+            from lib.push import push_technician
+
+            push_technician(current.technician_id, f"Jadwal diubah {current.request_code}",
+                            f"Kunjungan dipindah ke {_human_date(payload.preferred_date)}, {TIME_SLOT_LABELS[payload.time_slot]}.", f"job-{current.id}")
     if tech_changed and technician is not None:
         extra = {"technician_id": technician["id"], "technician_name": technician["name"]}
         if current.status in {"pending", "accepted"}:
@@ -330,6 +335,10 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
         await db.service_requests.update_one({"id": request_id}, {"$set": {**extra, "updated_at": utcnow()}})
         current = await find_request_or_404(request_id)
         await notify(current, "Teknisi diganti", f"{technician['name']} kini menangani permintaan {current.request_code}.")
+        from lib.push import push_technician
+
+        push_technician(technician["id"], f"Pekerjaan baru {current.request_code}",
+                        f"{current.category_name} · {_human_date(current.preferred_date)}, {TIME_SLOT_LABELS[current.time_slot]}.", f"job-{current.id}")
     current = await find_request_or_404(request_id)
     if schedule_changed and current.technician_id:
         from lib.leaves import leave_on

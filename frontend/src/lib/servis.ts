@@ -1122,3 +1122,13 @@ export interface UnconfirmedVisits {
   total_visits: number;
   visits: UnconfirmedVisit[];
 }
+
+/** Mirrors backend routers/push.py */
+export interface PushConfig {
+  public_key: string;
+  devices: number;
+}
+
+export interface PushTestResult {
+  sent: number;
+}

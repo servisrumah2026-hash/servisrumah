@@ -60,6 +60,7 @@ import { StaffAlertsBell } from "@/components/StaffAlertsBell";
 import { CustomerEmailCard } from "@/components/CustomerEmailCard";
 import { OwnerReportCard } from "@/components/OwnerReportCard";
 import { InstallStaffApp } from "@/components/InstallStaffApp";
+import { PushNotificationsCard } from "@/components/PushNotificationsCard";
 import { UnconfirmedVisitsCard } from "@/components/UnconfirmedVisitsCard";
 import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
@@ -479,6 +480,7 @@ export default function TechnicianDashboard() {
         </div>
 
         {me.data && !isOperator && <LocationSharer />}
+        {me.data && !isOperator && <PushNotificationsCard />}
         {view === "route" ? (
           <div className="mt-5 space-y-5">{isOperator && <><UnconfirmedVisitsCard onOpen={selectRequest} /><DailyRecap /><TechnicianPerformanceCard /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : view === "finance" && isSuperAdmin ? (

@@ -1,6 +1,5 @@
 """Technician auth: bcrypt password hashes + opaque session tokens in an httpOnly cookie."""
 
-import os
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -16,18 +15,13 @@ SUPERADMIN_LOGIN = ("parno86@gmail.com", "Pemilik123!", "Pemilik ServisRumah")  
 LEGACY_SUPERADMIN_EMAIL = "pemilik@servisrumah.id"  # earlier demo owner login, migrated to the real owner email
 SESSION_TTL = timedelta(days=7)
 
-# Demo field accounts, created once (never overwritten, so an operator reset sticks).
+# Sample accounts from the demo phase; switched off once by retire_demo_accounts().
 SEED_TECHNICIAN_LOGINS = {
     "tech-andi": ("andi@servisrumah.id", "Andi12345!"),
     "tech-budi": ("budi@servisrumah.id", "Budi12345!"),
     "tech-citra": ("citra@servisrumah.id", "Citra12345!"),
 }
 
-SEED_TECHNICIANS = [
-    {"id": "tech-andi", "name": "Andi Saputra", "phone": "081211110001", "specialty": "AC & Kulkas"},
-    {"id": "tech-budi", "name": "Budi Hartono", "phone": "081211110002", "specialty": "Mesin Cuci"},
-    {"id": "tech-citra", "name": "Citra Lestari", "phone": "081211110003", "specialty": "Kompor & Lainnya"},
-]
 
 
 def hash_password(password: str) -> str:
@@ -89,33 +83,12 @@ def scope_filter(user: dict) -> dict:
 
 
 async def ensure_seed_data() -> None:
-    """Idempotent: technician login account from .env plus the assignable technician roster."""
+    """Idempotent: the owner's super admin account, then a one-time switch-off of the sample accounts."""
     owner_email, owner_password, owner_name = SUPERADMIN_LOGIN
     # One-time move of the demo owner account to the real owner email (keeps password, sessions, history).
     if await db.users.find_one({"email": owner_email}) is None:
         await db.users.update_one({"email": LEGACY_SUPERADMIN_EMAIL, "role": "superadmin"}, {"$set": {"email": owner_email}})
         await db.login_attempts.delete_one({"email": LEGACY_SUPERADMIN_EMAIL})
-
-    email = os.environ["TECHNICIAN_EMAIL"].strip().lower()
-    password = os.environ["TECHNICIAN_PASSWORD"]
-    existing = await db.users.find_one({"email": email})
-    if email == owner_email:
-        pass  # the owner's super admin account already covers operator work; never downgrade it
-    elif existing is None:
-        await db.users.insert_one(
-            {
-                "id": str(uuid.uuid4()),
-                "email": email,
-                "name": "Operator ServisRumah",
-                "role": "operator",
-                "password_hash": hash_password(password),
-            }
-        )
-    else:
-        fields: dict = {"role": "operator"}
-        if not verify_password(password, existing["password_hash"]):
-            fields["password_hash"] = hash_password(password)
-        await db.users.update_one({"email": email}, {"$set": fields})
 
     if await db.users.find_one({"email": owner_email}) is None:
         await db.users.insert_one(
@@ -123,17 +96,27 @@ async def ensure_seed_data() -> None:
              "password_hash": hash_password(owner_password), "active": True}
         )
 
-    for technician in SEED_TECHNICIANS:
-        await db.technicians.update_one({"id": technician["id"]}, {"$set": technician}, upsert=True)
-        login_email, login_password = SEED_TECHNICIAN_LOGINS[technician["id"]]
-        if await db.users.find_one({"$or": [{"email": login_email}, {"technician_id": technician["id"]}]}) is None:
-            await db.users.insert_one(
-                {
-                    "id": str(uuid.uuid4()),
-                    "email": login_email,
-                    "name": technician["name"],
-                    "role": "technician",
-                    "technician_id": technician["id"],
-                    "password_hash": hash_password(login_password),
-                }
-            )
+    await retire_demo_accounts()
+
+
+DEMO_OPERATOR_EMAIL = "teknisi@servisrumah.id"
+
+
+async def retire_demo_accounts() -> None:
+    """One time per database: switch off the sample operator + sample technicians so only the real team can log in.
+    Their unfinished visits go to another active technician, or back to the queue as "perlu teknisi baru".
+    Runs once, so a super admin can still reactivate any of them later from the panel."""
+    if await db.settings.find_one({"_id": "demo_accounts_retired"}):
+        return
+    emails = [DEMO_OPERATOR_EMAIL, *(login for login, _ in SEED_TECHNICIAN_LOGINS.values())]
+    demo_users = await db.users.find({"email": {"$in": emails}, "role": {"$in": ["operator", "technician"]}}).to_list(20)
+    ids = [u["id"] for u in demo_users]
+    await db.users.update_many({"id": {"$in": ids}}, {"$set": {"active": False}})
+    await db.sessions.delete_many({"user_id": {"$in": ids}})
+    tech_ids = list(SEED_TECHNICIAN_LOGINS)
+    await db.technicians.update_many({"id": {"$in": tech_ids}}, {"$set": {"active": False}})
+    from lib.reassign import NOT_STARTED, reassign_many
+
+    open_ids = [d["id"] for d in await db.service_requests.find({"technician_id": {"$in": tech_ids}, "status": {"$in": sorted(NOT_STARTED | {"on_the_way", "in_progress"})}}, {"id": 1}).to_list(1000)]
+    await reassign_many(open_ids, "akun teknisi contoh dinonaktifkan", NOT_STARTED | {"on_the_way", "in_progress"})
+    await db.settings.insert_one({"_id": "demo_accounts_retired", "at": datetime.now(timezone.utc), "users": len(ids)})

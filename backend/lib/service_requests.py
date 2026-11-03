@@ -11,6 +11,7 @@ from models.service import (
     WARRANTY_DAYS,
     CLOSED_STATUSES,
     STATUS_LABELS,
+    TIME_SLOT_LABELS,
     Notification,
     ServiceRequest,
     StatusEvent,
@@ -133,6 +134,11 @@ async def apply_status(
         task = asyncio.create_task(send_status_update(current.id, status))
         _BACKGROUND.add(task)
         task.add_done_callback(_BACKGROUND.discard)
+    if status == "assigned" and fields.get("technician_id"):
+        from lib.push import push_technician
+
+        push_technician(fields["technician_id"], f"Pekerjaan baru {current.request_code}",
+                        f"{current.category_name} · {current.preferred_date}, {TIME_SLOT_LABELS[current.time_slot]} · {current.address[:60]}", f"job-{current.id}")
     if status == "completed":
         from lib.email import send_in_background
 

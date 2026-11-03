@@ -188,3 +188,12 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 
 ## Akun pemilik
 - Super admin = parno86@gmail.com (lib/auth.SUPERADMIN_LOGIN; sandi awal Pemilik123!). Akun lama pemilik@servisrumah.id dipindah otomatis ke email ini saat start (data & sandi tetap). Super admin punya semua kemampuan operator, jadi tidak ada akun operator terpisah dengan email yang sama (email unik per akun). Bila TECHNICIAN_EMAIL = email pemilik, seed operator dilewati.
+
+## Akun contoh dinonaktifkan
+- `retire_demo_accounts()` (lib/auth.py, saat startup, sekali per database): operator teknisi@servisrumah.id + teknisi Andi/Budi/Citra → active=false, sesi dihapus, kunjungan terbuka dipindah via reassign_many (atau "perlu teknisi baru"). Seed tidak lagi membuat akun operator dari .env maupun teknisi contoh. Super admin tetap bisa mengaktifkan ulang dari panel.
+
+## Notifikasi HP tim (Web Push)
+- Kunci VAPID: dari .env (VAPID_PRIVATE_KEY/VAPID_PUBLIC_KEY) bila ada, kalau tidak dibuat sekali & disimpan di `settings._id="vapid"`.
+- `push_subscriptions {endpoint (unik), user_id, keys}`; `push_log` riwayat kirim. Endpoint: GET /api/push/config, POST /api/push/subscribe, /unsubscribe, /test (user dari sesi).
+- Dikirim ke teknisi saat: status jadi "assigned" (manual, cepat, massal, otomatis, reassign — lewat apply_status), teknisi diganti operator, jadwal diubah operator, jadwal diubah pelanggan.
+- UI: kartu "Nyalakan notifikasi HP" di panel teknisi (PushNotificationsCard); service worker /sw-tim.js menangani push + klik → /teknisi?app=tim. iPhone: wajib pasang aplikasi ke layar utama (iOS 16.4+).

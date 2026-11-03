@@ -18,6 +18,7 @@ load_dotenv(ROOT_DIR / '.env')
 # MongoDB connection
 from lib.db import client, db, ensure_indexes
 from lib.auth import ensure_seed_data
+from routers.push import router as push_router
 from routers.accounts import router as accounts_router
 from routers.auth import router as auth_router
 from routers.notifications import router as notifications_router
@@ -78,6 +79,7 @@ api_router.include_router(operator_router)
 api_router.include_router(payments_router)
 api_router.include_router(superadmin_router)
 api_router.include_router(whatsapp_router)
+api_router.include_router(push_router)
 
 
 # Define Models

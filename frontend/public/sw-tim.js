@@ -13,3 +13,33 @@ self.addEventListener("fetch", (event) => {
     )),
   );
 });
+
+// Push from the backend: new job assigned or schedule changed.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(self.registration.showNotification(data.title || "ServisRumah Tim", {
+    body: data.body || "Ada kabar pekerjaan baru.",
+    icon: "/tim-icon-192.png",
+    badge: "/tim-icon-192.png",
+    tag: data.tag || "servisrumah",
+    renotify: true,
+    data: { url: data.url || "/teknisi?app=tim" },
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/teknisi?app=tim", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((client) => client.url.startsWith(self.location.origin));
+      if (open) return open.navigate(target).then((client) => (client || open).focus());
+      return self.clients.openWindow(target);
+    }),
+  );
+});
