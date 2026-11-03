@@ -66,6 +66,30 @@ async def list_account_events(technician_id: str | None = Query(default=None)) -
     return events
 
 
+async def provision_technician(name: str, phone: str, specialty: str, email: str, password: str, actor: dict,
+                               photo_id: str | None = None, note: str | None = "") -> str:
+    """Roster entry + login account (must change password on first login). Returns the technician id."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:20] or "teknisi"
+    technician_id = f"tech-{slug}-{uuid.uuid4().hex[:4]}"
+    await db.technicians.insert_one({"id": technician_id, "name": name, "phone": phone, "specialty": specialty, "active": True})
+    user = {
+        "id": str(uuid.uuid4()),
+        "email": email,
+        "name": name,
+        "role": "technician",
+        "technician_id": technician_id,
+        "password_hash": hash_password(password),
+        "active": True,
+        "must_change_password": True,
+    }
+    if photo_id:
+        user["photo_id"] = photo_id
+    await db.users.insert_one(user)
+    if note is not None:  # None = caller writes the history entry itself
+        await log_account_event(technician_id, name, "created", actor, note or f"Login {email}")
+    return technician_id
+
+
 @router.post("", response_model=AccountCreated)
 async def create_account(payload: AccountCreate, request: Request, operator: dict = Depends(require_operator)) -> AccountCreated:
     email = payload.email.strip().lower()
@@ -74,30 +98,7 @@ async def create_account(payload: AccountCreate, request: Request, operator: dic
         raise HTTPException(status_code=422, detail="Kata sandi awal minimal 8 karakter")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="Email sudah dipakai akun lain")
-    slug = re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-")[:20] or "teknisi"
-    technician_id = f"tech-{slug}-{uuid.uuid4().hex[:4]}"
-    await db.technicians.insert_one(
-        {
-            "id": technician_id,
-            "name": payload.name.strip(),
-            "phone": payload.phone.strip(),
-            "specialty": payload.specialty.strip(),
-            "active": True,
-        }
-    )
-    user_id = str(uuid.uuid4())
-    await db.users.insert_one(
-        {
-            "id": user_id,
-            "email": email,
-            "name": payload.name.strip(),
-            "role": "technician",
-            "technician_id": technician_id,
-            "password_hash": hash_password(password),
-            "active": True,
-            "must_change_password": True,
-        }
-    )
+    technician_id = await provision_technician(payload.name.strip(), payload.phone.strip(), payload.specialty.strip(), email, password, operator, note=None)
     url = await login_url(request)
     from lib.whatsapp import send_staff_welcome
 

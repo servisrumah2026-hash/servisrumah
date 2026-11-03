@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Route,
   UsersRound,
+  UserRoundSearch,
   Search,
   UserRound,
   Wrench,
@@ -61,6 +62,8 @@ import { CustomerEmailCard } from "@/components/CustomerEmailCard";
 import { OwnerReportCard } from "@/components/OwnerReportCard";
 import { InstallStaffApp } from "@/components/InstallStaffApp";
 import { PushNotificationsCard } from "@/components/PushNotificationsCard";
+import { AssessorWorkspace } from "@/components/AssessorWorkspace";
+import { ApplicationsPanel } from "@/components/ApplicationsPanel";
 import { UnconfirmedVisitsCard } from "@/components/UnconfirmedVisitsCard";
 import { ReplyTemplatesEditor } from "@/components/ReplyTemplatesEditor";
 import { TechnicianCalendar } from "@/components/TechnicianCalendar";
@@ -356,9 +359,15 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
 }
 
 export default function TechnicianDashboard() {
+  const me = useQuery({ queryKey: ["auth", "me"], queryFn: () => apiGet<TechnicianUser>("/auth/me"), retry: false });
+  if (me.data?.role === "assessor") return <AssessorWorkspace user={me.data} />;
+  return <StaffDashboard />;
+}
+
+function StaffDashboard() {
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "leaderboard" | "map" | "accounts" | "finance" | "operators" | null>(null);
+  const [viewChoice, setView] = useState<"queue" | "route" | "calendar" | "leaderboard" | "map" | "accounts" | "applicants" | "finance" | "operators" | null>(null);
   const [changingPassword, setChangingPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
@@ -459,7 +468,7 @@ export default function TechnicianDashboard() {
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#0F52BA]" data-testid="technician-eyebrow">{isOperator || !me.data ? "Operasional hari ini" : `Halo, ${me.data.name}`}</p>
-            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "leaderboard" ? "Peringkat teknisi" : view === "finance" ? "Keuangan" : view === "operators" ? "Akun operator" : view === "map" ? "Peta teknisi" : view === "accounts" ? "Akun teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
+            <h1 className="mt-1 font-heading text-3xl font-bold tracking-tight text-slate-950" data-testid="technician-title">{view === "leaderboard" ? "Peringkat teknisi" : view === "finance" ? "Keuangan" : view === "operators" ? "Akun operator" : view === "map" ? "Peta teknisi" : view === "accounts" ? "Akun teknisi" : view === "applicants" ? "Pendaftar teknisi" : view === "route" ? (isOperator ? "Rute harian teknisi" : "Rute hari ini") : view === "calendar" ? (isOperator ? "Kalender teknisi" : "Jadwal saya") : isOperator ? "Antrean servis" : "Pekerjaan saya"}</h1>
           </div>
           <Button type="button" variant="ghost" onClick={() => { requests.refetch(); summary.refetch(); }} className="w-fit text-slate-600" data-testid="technician-refresh-button"><RefreshCw className={cn("size-4", requests.isFetching && "animate-spin")} />Muat ulang</Button>
         </div>
@@ -472,7 +481,7 @@ export default function TechnicianDashboard() {
         </div>
 
         <div className="mt-6 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200" data-testid="technician-view-tabs">
-          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ["leaderboard", "Peringkat", Trophy], ...(isOperator ? [["map", "Peta", MapPinned], ["accounts", "Akun", UsersRound]] as const : []), ...(isSuperAdmin ? [["finance", "Keuangan", Landmark], ["operators", "Operator", ShieldCheck]] as const : [])] as const).map(([value, label, Icon]) => (
+          {([...(isOperator ? [] : [["route", "Hari ini", Route]] as const), ["queue", "Antrean", ClipboardList], ...(isOperator ? [["route", "Rute", Route]] as const : []), ["calendar", "Kalender", CalendarDays], ["leaderboard", "Peringkat", Trophy], ...(isOperator ? [["map", "Peta", MapPinned], ["accounts", "Akun", UsersRound], ["applicants", "Pendaftar", UserRoundSearch]] as const : []), ...(isSuperAdmin ? [["finance", "Keuangan", Landmark], ["operators", "Operator", ShieldCheck]] as const : [])] as const).map(([value, label, Icon]) => (
             <button key={value} type="button" onClick={() => setView(value)} className={cn("flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-[background-color,color] duration-150 sm:px-4", view === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:text-slate-900")} data-testid={`technician-view-${value}-button`}>
               <Icon className="size-4" />{label}
             </button>
@@ -491,6 +500,8 @@ export default function TechnicianDashboard() {
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (
           <div className="mt-5"><AccountsPanel /></div>
+        ) : view === "applicants" && isOperator ? (
+          <div className="mt-5"><ApplicationsPanel /></div>
         ) : view === "leaderboard" ? (
           <div className="mt-5"><Leaderboard myTechnicianId={me.data?.technician_id ?? null} /></div>
         ) : view === "calendar" ? (

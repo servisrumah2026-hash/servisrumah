@@ -10,6 +10,9 @@ from fastapi import Depends, HTTPException, Request
 from lib.db import db
 
 SESSION_COOKIE = "sr_session"
+STAFF_ROLES = ["superadmin", "operator", "technician", "assessor"]
+REVIEWER_ROLES = {"operator", "superadmin", "assessor"}  # who may approve technician applications
+ASSESSOR_PATHS = ("/api/auth/", "/api/push/", "/api/applications")  # assessors only review applicants
 ADMIN_ROLES = {"operator", "superadmin"}  # super admin = business owner: every operator power plus finance & operators
 SUPERADMIN_LOGIN = ("parno86@gmail.com", "Pemilik123!", "Pemilik ServisRumah")  # super admin = owner; also has every operator power
 LEGACY_SUPERADMIN_EMAIL = "pemilik@servisrumah.id"  # earlier demo owner login, migrated to the real owner email
@@ -56,18 +59,26 @@ async def get_current_user(request: Request) -> dict:
     if expires_at < datetime.now(timezone.utc):
         await db.sessions.delete_one({"token": token})
         raise HTTPException(status_code=401, detail="Sesi telah berakhir")
-    user = await db.users.find_one({"id": session["user_id"], "role": {"$in": ["superadmin", "operator", "technician"]}})
+    user = await db.users.find_one({"id": session["user_id"], "role": {"$in": STAFF_ROLES}})
     if user is None:
         raise HTTPException(status_code=401, detail="Akun tidak ditemukan")
     if user.get("active", True) is False:
         await db.sessions.delete_many({"user_id": user["id"]})
         raise HTTPException(status_code=401, detail="Akun ini sudah dinonaktifkan")
+    if user["role"] == "assessor" and not request.url.path.startswith(ASSESSOR_PATHS):
+        raise HTTPException(status_code=403, detail="Akun asesor hanya untuk menilai pendaftaran teknisi")
     return user
 
 
 async def require_operator(user: dict = Depends(get_current_user)) -> dict:
     if user["role"] not in ADMIN_ROLES:
         raise HTTPException(status_code=403, detail="Hanya operator yang dapat melakukan tindakan ini")
+    return user
+
+
+async def require_reviewer(user: dict = Depends(get_current_user)) -> dict:
+    if user["role"] not in REVIEWER_ROLES:
+        raise HTTPException(status_code=403, detail="Hanya operator, super admin, atau asesor yang dapat menilai pendaftaran")
     return user
 
 

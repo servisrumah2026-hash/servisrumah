@@ -88,14 +88,21 @@ def push_technician(technician_id: str | None, title: str, body: str, tag: str =
     task.add_done_callback(_BACKGROUND.discard)
 
 
-async def _to_operators(title: str, body: str, tag: str) -> None:
-    async for user in db.users.find({"role": {"$in": ["operator", "superadmin"]}, "active": {"$ne": False}}, {"id": 1}):
+async def _to_roles(roles: list[str], title: str, body: str, tag: str) -> None:
+    async for user in db.users.find({"role": {"$in": roles}, "active": {"$ne": False}}, {"id": 1}):
         await send_to_user(user["id"], title, body, "/teknisi?app=tim", tag)
 
 
 def push_operators(title: str, body: str, tag: str = "needs-tech") -> None:
     """Operators + super admin: an order is waiting for someone to pick a technician."""
-    task = asyncio.create_task(_to_operators(title, body, tag))
+    task = asyncio.create_task(_to_roles(["operator", "superadmin"], title, body, tag))
+    _BACKGROUND.add(task)
+    task.add_done_callback(_BACKGROUND.discard)
+
+
+def push_reviewers(title: str, body: str, tag: str = "applicant") -> None:
+    """Operators, super admin and assessors: a new technician application is waiting."""
+    task = asyncio.create_task(_to_roles(["operator", "superadmin", "assessor"], title, body, tag))
     _BACKGROUND.add(task)
     task.add_done_callback(_BACKGROUND.discard)
 

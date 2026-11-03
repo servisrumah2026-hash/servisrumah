@@ -274,3 +274,36 @@ async def send_temporary_password(to: str, name: str, temporary: str, login_link
         footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena ada permintaan lupa kata sandi untuk akun tim Anda. ",
     )
     await _send(to, f"Kata sandi sementara akun {brand}", html)
+
+
+async def send_application_received(to: str, name: str, code: str) -> None:
+    brand = await _brand()
+    html = _layout(brand, f"Halo {escape(name)},", [
+        f"Terima kasih sudah mendaftar menjadi teknisi {escape(brand)}. Nomor pendaftaran Anda <b>{escape(code)}</b>.",
+        "Tim kami akan meninjau data dan dokumen Anda dalam 1–3 hari kerja. Hasilnya kami kirim ke email ini.",
+    ], "Kunjungi situs kami", _app_url(),
+        footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
+    await _send(to, f"Pendaftaran teknisi {code} kami terima", html)
+
+
+async def send_application_approved(to: str, name: str, email: str, password: str, login_link: str) -> None:
+    brand = await _brand()
+    html = _layout(brand, f"Selamat, {escape(name)}!", [
+        f"Pendaftaran Anda sebagai teknisi {escape(brand)} <b>disetujui</b>. Akun panel tim Anda sudah aktif.",
+        f"Email login: <b>{escape(email)}</b><br>Kata sandi awal: "
+        f'<span style="display:inline-block;padding:4px 10px;border-radius:6px;background:#F1F5F9;font-family:Consolas,monospace;font-weight:bold">{escape(password)}</span>',
+        "Saat pertama masuk, Anda diminta membuat kata sandi baru. Setelah itu pasang aplikasi ServisRumah Tim di HP dan nyalakan notifikasi agar tidak ketinggalan pekerjaan.",
+    ], "Masuk ke panel tim", login_link,
+        footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena pendaftaran teknisi Anda disetujui. ")
+    await _send(to, f"Selamat bergabung di {brand}", html)
+
+
+async def send_application_rejected(to: str, name: str, note: str) -> None:
+    brand = await _brand()
+    html = _layout(brand, f"Halo {escape(name)},", [
+        f"Terima kasih atas minat Anda bergabung sebagai teknisi {escape(brand)}. Untuk saat ini pendaftaran Anda <b>belum dapat kami terima</b>.",
+        f"Catatan dari tim kami: <i>{escape(note)}</i>",
+        "Anda boleh mendaftar lagi setelah melengkapi hal di atas.",
+    ], "Daftar lagi", f"{_app_url()}/daftar-teknisi",
+        footer=f"Email ini dikirim otomatis oleh {escape(brand)} karena alamat ini dipakai untuk mendaftar sebagai teknisi. ")
+    await _send(to, f"Hasil pendaftaran teknisi {brand}", html)

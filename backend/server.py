@@ -19,6 +19,7 @@ load_dotenv(ROOT_DIR / '.env')
 from lib.db import client, db, ensure_indexes
 from lib.auth import ensure_seed_data
 from routers.push import router as push_router
+from routers.applications import router as applications_router
 from routers.accounts import router as accounts_router
 from routers.auth import router as auth_router
 from routers.notifications import router as notifications_router
@@ -80,6 +81,7 @@ api_router.include_router(payments_router)
 api_router.include_router(superadmin_router)
 api_router.include_router(whatsapp_router)
 api_router.include_router(push_router)
+api_router.include_router(applications_router)
 
 
 # Define Models

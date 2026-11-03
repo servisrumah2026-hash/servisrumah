@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from lib.audit import log_account_event
-from lib.auth import SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
+from lib.auth import STAFF_ROLES, SESSION_COOKIE, SESSION_TTL, create_session, get_current_user, hash_password, verify_password
 from lib.db import db
 from lib.staff_access import checked_photo_id, gate, mark_staff_host_live, staff_host_live_at, get_staff_access, photo_url
 from models.auth import ChangePassword, ForgotPasswordRequest, ForgotPasswordResult, LoginGate, LoginRequest, PhotoUpdate, UserPublic
@@ -80,7 +80,7 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request) -> F
     """Same answer whether or not the email exists, so nobody can probe which staff emails are real."""
     email = payload.email.strip().lower()
     now = datetime.now(timezone.utc)
-    user = await db.users.find_one({"email": email, "role": {"$in": ["superadmin", "operator", "technician"]}})
+    user = await db.users.find_one({"email": email, "role": {"$in": STAFF_ROLES}})
     if user is None or user.get("active", True) is False:
         return ForgotPasswordResult(message=FORGOT_MESSAGE)
     last = user.get("password_reset_sent_at")

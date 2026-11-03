@@ -1,4 +1,5 @@
 import { Routes, Route } from "react-router-dom";
+import TechnicianApply from "@/pages/TechnicianApply";
 import Home from "@/pages/Home";
 import { PaymentResult, PaymentSimulation } from "@/pages/Payment";
 import SharedResult from "@/pages/SharedResult";
@@ -15,6 +16,7 @@ export default function App() {
         <Route path="/hasil/:token" element={<SharedResult />} />
         <Route path="/pembayaran" element={<PaymentResult />} />
         <Route path="/bayar-simulasi/:requestId/:kind" element={<PaymentSimulation />} />
+        <Route path="/daftar-teknisi" element={<TechnicianApply />} />
         <Route path="/teknisi/login" element={<StaffLoginGate />} />
         <Route path="/teknisi" element={<TechnicianDashboard />} />
         <Route path="/:loginPath" element={<StaffLoginGate />} />

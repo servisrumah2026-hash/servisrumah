@@ -362,7 +362,7 @@ def _operator(user: dict) -> OperatorAccount:
 @router.post("/operators/{user_id}/unlock", response_model=OperatorAccount)
 async def unlock_operator(user_id: str) -> OperatorAccount:
     """Lift an operator's (or another super admin's) 10-minute login block early."""
-    user = await db.users.find_one({"id": user_id, "role": {"$in": ["operator", "superadmin"]}})
+    user = await db.users.find_one({"id": user_id, "role": {"$in": ["operator", "superadmin", "assessor"]}})
     if user is None:
         raise HTTPException(status_code=404, detail="Akun operator tidak ditemukan")
     await db.login_attempts.delete_one({"email": user["email"]})
@@ -436,7 +436,7 @@ async def update_staff_access(payload: StaffAccess) -> StaffAccessView:
 
 @router.get("/operators", response_model=list[OperatorAccount])
 async def list_operators() -> list[OperatorAccount]:
-    users = await db.users.find({"role": {"$in": ["operator", "superadmin"]}}).sort("name", 1).to_list(200)
+    users = await db.users.find({"role": {"$in": ["operator", "superadmin", "assessor"]}}).sort("name", 1).to_list(200)
     locks = await lock_map([user["email"] for user in users])
     return [_operator(user).model_copy(update={"locked_until": locks.get(user["email"])}) for user in users]
 
@@ -448,16 +448,16 @@ async def create_operator(payload: OperatorCreate) -> OperatorAccount:
         raise HTTPException(status_code=422, detail="Kata sandi awal minimal 8 karakter")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="Email ini sudah dipakai akun lain")
-    user = {"id": str(uuid.uuid4()), "email": email, "name": payload.name.strip(), "role": "operator",
+    user = {"id": str(uuid.uuid4()), "email": email, "name": payload.name.strip(), "role": payload.role,
             "password_hash": hash_password(payload.password or (await get_staff_access()).default_password), "must_change_password": True, "active": True}
     await db.users.insert_one(user)
     return _operator(user)
 
 
 async def _operator_or_404(user_id: str) -> dict:
-    user = await db.users.find_one({"id": user_id, "role": "operator"})
+    user = await db.users.find_one({"id": user_id, "role": {"$in": ["operator", "assessor"]}})
     if user is None:
-        raise HTTPException(status_code=404, detail="Akun operator tidak ditemukan")
+        raise HTTPException(status_code=404, detail="Akun operator/asesor tidak ditemukan")
     return user
 
 

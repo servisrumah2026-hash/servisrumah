@@ -403,7 +403,7 @@ export interface OperatorAccount {
   id: string;
   name: string;
   email: string;
-  role: "operator" | "superadmin";
+  role: "operator" | "superadmin" | "assessor";
   active: boolean;
   must_change_password: boolean;
   photo_url: string | null;
@@ -414,6 +414,7 @@ export interface OperatorCreate {
   name: string;
   email: string;
   password: string;
+  role: "operator" | "assessor";
 }
 
 export interface ActiveUpdate {
@@ -683,7 +684,7 @@ export const shareUrl = (token: string) => `${window.location.origin}/hasil/${to
 export const MAX_AFTER_PHOTOS = 5;
 export const AFTER_PHOTO_STATUSES: RequestStatus[] = ["in_progress", "completed"];
 
-export type Role = "superadmin" | "operator" | "technician";
+export type Role = "superadmin" | "operator" | "technician" | "assessor";
 export const isAdminRole = (role: Role | undefined) => role === "operator" || role === "superadmin";
 
 export interface TechnicianUser {
@@ -1142,4 +1143,66 @@ export interface ForgotPasswordResult {
 /** Mirrors models/auth.py EmailUpdate */
 export interface EmailUpdate {
   email: string;
+}
+
+/** Mirrors models/application.py */
+export type Education = "SD" | "SMP" | "SMA/SMK" | "D1/D2/D3" | "S1 atau lebih" | "Lainnya";
+export const EDUCATION_OPTIONS: Education[] = ["SD", "SMP", "SMA/SMK", "D1/D2/D3", "S1 atau lebih", "Lainnya"];
+export type ApplicantFileKind = "selfie" | "ktp" | "ijazah" | "sertifikat" | "lainnya";
+export const APPLICANT_FILE_LABELS: Record<ApplicantFileKind, string> = { selfie: "Foto diri", ktp: "Foto KTP", ijazah: "Ijazah", sertifikat: "Sertifikat pelatihan", lainnya: "Dokumen lain" };
+export type ApplicationStatus = "pending" | "approved" | "rejected";
+
+export interface ApplicantFile {
+  id: string;
+  kind: ApplicantFileKind;
+  filename: string;
+  content_type: string;
+  size: number;
+}
+
+export interface ApplicationCreate {
+  name: string;
+  phone: string;
+  email: string;
+  city: string;
+  specialties: string[];
+  experience_years: number;
+  experience_story: string;
+  education: Education;
+  trainings: string;
+  selfie_file_id: string;
+  ktp_file_id: string;
+  document_file_ids: string[];
+  consent: boolean;
+}
+
+export interface TechnicianApplication {
+  id: string;
+  code: string;
+  name: string;
+  phone: string;
+  email: string;
+  city: string;
+  specialties: string[];
+  experience_years: number;
+  experience_story: string;
+  education: Education;
+  trainings: string;
+  files: ApplicantFile[];
+  status: ApplicationStatus;
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by_name: string | null;
+  review_note: string;
+  technician_id: string | null;
+  notify_status: string;
+}
+
+export interface ApplicationSubmitted {
+  code: string;
+  message: string;
+}
+
+export interface ApplicationDecision {
+  note: string;
 }

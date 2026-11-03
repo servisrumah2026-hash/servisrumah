@@ -10,7 +10,7 @@ import { endSession } from "@/lib/session";
 import { staffLoginPath } from "@/lib/staffLogin";
 import type { PhotoUpdate, TechnicianUser } from "@/lib/servis";
 
-const ROLE_LABEL = { superadmin: "Super admin", operator: "Operator", technician: "Teknisi" } as const;
+const ROLE_LABEL = { superadmin: "Super admin", operator: "Operator", technician: "Teknisi", assessor: "Asesor" } as const;
 
 /** Top-right account menu for staff: photo, name, role, change photo, change password, sign out. */
 export function AccountMenu({ user, onChangePassword }: { user: TechnicianUser; onChangePassword: () => void }) {

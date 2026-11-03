@@ -300,7 +300,7 @@ class OperatorAccount(BaseModel):
     id: str
     name: str
     email: str
-    role: Literal["operator", "superadmin"]
+    role: Literal["operator", "superadmin", "assessor"]
     active: bool
     must_change_password: bool
     photo_url: str | None = None
@@ -311,6 +311,7 @@ class OperatorCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: str = Field(min_length=5, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(default="", max_length=200)  # empty → standard initial password
+    role: Literal["operator", "assessor"] = "operator"  # assessor = only reviews technician applications
 
 
 class ActiveUpdate(BaseModel):

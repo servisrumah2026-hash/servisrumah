@@ -22,7 +22,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 /** Technician turns on phone notifications for new jobs and schedule changes. */
-export function PushNotificationsCard({ operator = false }: { operator?: boolean }) {
+export function PushNotificationsCard({ operator = false, hint }: { operator?: boolean; hint?: string }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const config = useQuery({ queryKey: ["push-config"], queryFn: () => apiGet<PushConfig>("/push/config") });
@@ -89,7 +89,9 @@ export function PushNotificationsCard({ operator = false }: { operator?: boolean
               ? "Browser ini belum mendukung notifikasi. Pakai Chrome di Android atau aplikasi ServisRumah Tim di iPhone."
               : needsInstall
                 ? "Di iPhone, pasang dulu aplikasi ServisRumah Tim ke layar utama lalu buka dari ikonnya."
-                : on
+                : hint
+                  ? hint
+                  : on
                   ? operator ? "HP ini akan berbunyi saat ada pesanan baru yang butuh teknisi." : "HP ini akan berbunyi saat ada pekerjaan baru, jadwal berubah, dan 30 menit sebelum waktunya berangkat."
                   : operator ? "Dapat kabar langsung saat ada pesanan baru yang perlu dipilihkan teknisi, meski aplikasi tertutup." : "Dapat kabar saat ada pekerjaan baru, jadwal berubah, dan pengingat 30 menit sebelum berangkat."}
           </p>

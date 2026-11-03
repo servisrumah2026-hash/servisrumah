@@ -357,7 +357,7 @@ export function FinancePanel() {
   );
 }
 
-const EMPTY_OPERATOR: OperatorCreate = { name: "", email: "", password: "" };
+const EMPTY_OPERATOR: OperatorCreate = { name: "", email: "", password: "", role: "operator" };
 
 export function OperatorsPanel() {
   const queryClient = useQueryClient();
@@ -369,7 +369,7 @@ export function OperatorsPanel() {
   const onError = (fallback: string) => (error: unknown) => toast.error(apiErrorMessage(error, fallback));
   const create = useMutation({
     mutationFn: (payload: OperatorCreate) => apiPost<OperatorAccount>("/superadmin/operators", payload),
-    onSuccess: () => { refresh(); setCreating(false); setForm(EMPTY_OPERATOR); toast.success("Akun operator dibuat"); },
+    onSuccess: () => { refresh(); setCreating(false); setForm(EMPTY_OPERATOR); toast.success(form.role === "assessor" ? "Akun asesor dibuat" : "Akun operator dibuat"); },
     onError: onError("Akun operator gagal dibuat"),
   });
   const reset = useMutation({
@@ -392,8 +392,8 @@ export function OperatorsPanel() {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="operators-panel">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><p className="font-heading text-base font-bold text-slate-900">Akun operator</p><p className="text-sm text-slate-500">Operator mengelola antrean, jadwal, dan teknisi. Hanya super admin yang melihat keuangan.</p></div>
-        <Button type="button" onClick={() => setCreating(true)} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="operators-create-button"><UserPlus className="size-4" />Tambah operator</Button>
+        <div><p className="font-heading text-base font-bold text-slate-900">Akun operator & asesor</p><p className="text-sm text-slate-500">Operator mengelola antrean, jadwal, dan teknisi. Asesor hanya menilai pendaftaran teknisi baru. Hanya super admin yang melihat keuangan.</p></div>
+        <Button type="button" onClick={() => setCreating(true)} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="operators-create-button"><UserPlus className="size-4" />Tambah akun</Button>
       </div>
       <div className="mt-4 divide-y divide-slate-100">
         {(operators.data ?? []).map((account) => (
@@ -401,7 +401,7 @@ export function OperatorsPanel() {
             <div className="flex min-w-0 items-center gap-3">
               <UserAvatar name={account.name} photoUrl={account.photo_url} testId={`operator-avatar-${account.id}`} />
               <div className="min-w-0">
-              <p className="font-semibold text-slate-900">{account.name} <span className={`ml-1 rounded px-1.5 py-0.5 text-[11px] font-bold ${account.role === "superadmin" ? "bg-violet-100 text-violet-800" : "bg-blue-50 text-[#0F52BA]"}`}>{account.role === "superadmin" ? "Super admin" : "Operator"}</span>{!account.active && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-800">Nonaktif</span>}</p>
+              <p className="font-semibold text-slate-900">{account.name} <span className={`ml-1 rounded px-1.5 py-0.5 text-[11px] font-bold ${account.role === "superadmin" ? "bg-violet-100 text-violet-800" : account.role === "assessor" ? "bg-amber-50 text-amber-800" : "bg-blue-50 text-[#0F52BA]"}`} data-testid={`operator-role-${account.id}`}>{account.role === "superadmin" ? "Super admin" : account.role === "assessor" ? "Asesor" : "Operator"}</span>{!account.active && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-800">Nonaktif</span>}</p>
               <p className="text-xs text-slate-500">{account.email}{account.must_change_password ? " · wajib ganti sandi" : ""}</p>
               {account.locked_until && new Date(account.locked_until) > new Date() && (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-800" data-testid={`operator-locked-${account.id}`}>
@@ -411,7 +411,7 @@ export function OperatorsPanel() {
               )}
               </div>
             </div>
-            {account.role === "operator" && (
+            {account.role !== "superadmin" && (
               <div className="flex gap-2">
                 <Button type="button" variant="outline" onClick={() => reset.mutate(account.id)} disabled={reset.isPending} className="h-8" data-testid={`operator-reset-${account.id}`}><KeyRound className="size-3.5" />Reset sandi</Button>
                 <Button type="button" variant="outline" onClick={() => toggle.mutate({ id: account.id, active: !account.active })} disabled={toggle.isPending} className={`h-8 ${account.active ? "text-red-700" : "text-emerald-700"}`} data-testid={`operator-toggle-${account.id}`}><Power className="size-3.5" />{account.active ? "Nonaktifkan" : "Aktifkan"}</Button>
@@ -423,8 +423,18 @@ export function OperatorsPanel() {
 
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent data-testid="operator-create-dialog">
-          <DialogHeader><DialogTitle>Tambah operator</DialogTitle><DialogDescription>Operator wajib mengganti kata sandi saat pertama masuk.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Tambah akun operator / asesor</DialogTitle><DialogDescription>Akun baru wajib mengganti kata sandi saat pertama masuk.</DialogDescription></DialogHeader>
           <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Peran</Label>
+              <div className="grid grid-cols-2 gap-2" data-testid="operator-role-picker">
+                {([["operator", "Operator", "Antrean, jadwal, teknisi"], ["assessor", "Asesor", "Menilai pendaftar teknisi"]] as const).map(([value, label, hint]) => (
+                  <button key={value} type="button" onClick={() => setForm((current) => ({ ...current, role: value }))} className={`rounded-lg border p-2.5 text-left transition-colors duration-150 ${form.role === value ? "border-[#0F52BA] bg-blue-50" : "border-slate-200 hover:border-slate-300"}`} data-testid={`operator-role-${value}-option`}>
+                    <span className="block text-sm font-bold text-slate-900">{label}</span><span className="block text-xs text-slate-500">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             {(["name", "email", "password"] as const).map((key) => (
               <div key={key} className="space-y-1.5"><Label htmlFor={`operator-${key}`}>{key === "name" ? "Nama" : key === "email" ? "Email" : "Kata sandi awal (kosongkan = sandi standar)"}</Label><Input id={`operator-${key}`} type={key === "password" ? "text" : key === "email" ? "email" : "text"} value={form[key]} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))} data-testid={`operator-${key}-input`} /></div>
             ))}

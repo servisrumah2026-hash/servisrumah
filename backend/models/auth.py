@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Role = Literal["superadmin", "operator", "technician"]
+Role = Literal["superadmin", "operator", "technician", "assessor"]
 
 
 class LoginRequest(BaseModel):
