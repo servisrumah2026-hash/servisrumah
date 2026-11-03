@@ -19,6 +19,27 @@ export interface ServiceCategory {
   icon_key: string;
 }
 
+export interface TutorialVideo {
+  available: boolean;
+  title: string;
+  steps: string[];
+  video_url: string | null;
+  content_type: string | null;
+  size: number | null;
+  original_filename: string | null;
+  updated_at: string | null;
+}
+
+export interface TutorialVideoDetails {
+  title: string;
+  steps: string[];
+}
+
+export interface UploadSession {
+  upload_id: string;
+  chunk_size: number;
+}
+
 export interface FeaturedReview {
   customer_first_name: string;
   category_id: string;

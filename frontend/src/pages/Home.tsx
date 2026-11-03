@@ -3,6 +3,7 @@ import { LoyaltyCard } from "@/components/LoyaltyCard";
 import { PromoBanner } from "@/components/PromoBanner";
 import { HomeAbout } from "@/components/HomeAbout";
 import { FeaturedReviews } from "@/components/FeaturedReviews";
+import { TutorialVideoButton } from "@/components/TutorialVideo";
 import { LandingLinks } from "@/components/LandingLayout";
 import { HOME_META, usePageMeta } from "@/lib/usePageMeta";
 import { BUSINESS, whatsappUrl } from "@/content/business";
@@ -185,7 +186,7 @@ export default function Home() {
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#0F52BA]" data-testid="hero-trust-badge"><Sparkles className="size-3.5" />Teknisi berpengalaman, rumah lebih nyaman</div>
             <h1 className="max-w-2xl font-heading text-4xl font-bold leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-[3.75rem]" data-testid="hero-title">Alat rumah bermasalah? <span className="text-[#0F52BA]">Kami bereskan.</span></h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 sm:text-lg" data-testid="hero-description">Pesan teknisi terpercaya untuk AC, kulkas, mesin cuci, dan alat rumah tangga lainnya. Lampirkan foto kerusakan dan pantau progresnya langsung dari sini.</p>
-            <div className="mt-8 flex flex-wrap items-center gap-4"><Button type="button" onClick={() => scrollTo("request-section")} className="h-11 bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="hero-book-button">Jadwalkan servis <ArrowRight className="size-4" /></Button><button type="button" onClick={() => scrollTo("tracking-section")} className="flex items-center gap-2 text-sm font-bold text-slate-600 transition-colors hover:text-[#0F52BA]" data-testid="hero-track-button"><Search className="size-4" />Lacak permintaan</button></div>
+            <div className="mt-8 flex flex-wrap items-center gap-4"><Button type="button" onClick={() => scrollTo("request-section")} className="h-11 bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="hero-book-button">Jadwalkan servis <ArrowRight className="size-4" /></Button><button type="button" onClick={() => scrollTo("tracking-section")} className="flex items-center gap-2 text-sm font-bold text-slate-600 transition-colors hover:text-[#0F52BA]" data-testid="hero-track-button"><Search className="size-4" />Lacak permintaan</button><TutorialVideoButton onBook={() => scrollTo("request-section")} /></div>
             <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3 text-xs font-semibold text-slate-500" data-testid="hero-proof-row"><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Estimasi transparan</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Garansi servis</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Notifikasi progres</span></div>
           </div>
           <div className="relative min-h-[330px] overflow-hidden rounded-3xl bg-[#0F52BA] shadow-[0_28px_70px_-30px_rgba(15,82,186,0.7)]" data-testid="hero-image-card">

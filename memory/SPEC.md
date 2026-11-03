@@ -257,3 +257,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - DISTRICT_PAGES (parentSlug): jatinangor, lembang, buahbatu, coblong-dago, antapani, bojongsoang, cimahi-tengah, padalarang → /area/<slug> (AreaLanding; tautan ke induk & dari induk).
 - content/articles.ts: 6 artikel → /tips & /tips/:slug (pages/Tips.tsx: TipsIndex, ArticlePage) dengan CTA ke halaman layanan; JSON-LD Article. Semua di-prerender + sitemap.
 - WhatsAppFloat di semua halaman LandingLayout (layanan, area, tips) dengan pesan pra-isi per halaman.
+
+## Video "Cara memesan servis" (beranda)
+- Super Admin → tab Operator → kartu TutorialVideoAdminCard: unggah/ganti (MP4/WEBM/MOV ≤200 MB, unggah per potongan 8 MB dengan progres), hapus (soft-delete), ubah judul & teks langkah (1–8).
+- Backend routers/tutorial_video.py: GET /api/tutorial-video (publik), GET /api/tutorial-video/file/{version} (FileResponse + Range 206; cache lokal /tmp/servisrumah-video, sumber Emergent Object Storage via lib/storage.py, key EMERGENT_LLM_KEY), POST /api/superadmin/tutorial-video/uploads → /{id}/chunk?index= → /{id}/finish, PUT /details, DELETE. Data di db.site_settings {_id:"tutorial_video"}.
+- Beranda: tombol "Tonton cara pesan" (TutorialVideoButton) di baris tombol hero, hanya bila video tersedia → dialog video + daftar langkah + "Pesan sekarang"; overlay akhir video "Pesan sekarang / Putar ulang" menggulir ke formulir.
