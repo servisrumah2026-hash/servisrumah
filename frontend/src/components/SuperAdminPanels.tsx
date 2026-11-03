@@ -16,6 +16,7 @@ import {
   FEE_OUTCOME_LABELS,
   formatDateTime,
   formatRupiah,
+  formatThousands,
   type ActiveUpdate,
   type DailyRevenue,
   type FinanceTransaction,
@@ -56,7 +57,7 @@ function VisitFeeCard() {
       <div>
         <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Banknote className="size-4 text-[#059669]" />Biaya kunjungan pertama</p>
         <p className="mt-1 text-sm text-slate-500">Dibayar online saat memesan. Dipotong dari tagihan bila perbaikan dilanjutkan, hangus sebagai pengganti transport bila tidak. Isi 0 untuk menonaktifkan.</p>
-        <div className="mt-3 space-y-1.5"><Label htmlFor="visit-fee-input">Tarif (Rp)</Label><Input id="visit-fee-input" inputMode="numeric" value={String(current.visit_fee)} onChange={(event) => set({ visit_fee: num(event.target.value) })} className="h-10 w-40" data-testid="visit-fee-input" /></div>
+        <div className="mt-3 space-y-1.5"><Label htmlFor="visit-fee-input">Tarif (Rp)</Label><Input id="visit-fee-input" inputMode="numeric" value={formatThousands(current.visit_fee)} onChange={(event) => set({ visit_fee: num(event.target.value) })} className="h-10 w-40" data-testid="visit-fee-input" /></div>
       </div>
       <div>
         <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Gift className="size-4 text-violet-600" />Diskon pelanggan setia</p>
@@ -88,7 +89,7 @@ function VisitFeeCard() {
       <div className="lg:col-span-2">
         <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Target className="size-4 text-[#D97706]" />Target pendapatan bulanan</p>
         <div className="mt-2 flex flex-wrap items-end gap-3">
-          <div className="space-y-1.5"><Label htmlFor="monthly-target-input">Target (Rp)</Label><Input id="monthly-target-input" inputMode="numeric" value={String(current.monthly_target)} onChange={(event) => set({ monthly_target: num(event.target.value) })} className="h-10 w-48" data-testid="monthly-target-input" /></div>
+          <div className="space-y-1.5"><Label htmlFor="monthly-target-input">Target (Rp)</Label><Input id="monthly-target-input" inputMode="numeric" value={formatThousands(current.monthly_target)} onChange={(event) => set({ monthly_target: num(event.target.value) })} className="h-10 w-48" data-testid="monthly-target-input" /></div>
           <p className="pb-2 text-xs text-slate-500">Isi 0 untuk menyembunyikan garis target di grafik.</p>
         </div>
       </div>
@@ -227,7 +228,7 @@ export function PromoPanel() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="promo-code">Kode</Label><Input id="promo-code" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20) })} placeholder="LEBARAN25" className="font-mono" data-testid="promo-code-field" /></div>
             <div className="space-y-1.5"><Label>Jenis</Label><div className="flex gap-1 rounded-lg bg-slate-100 p-1">{(["percent", "amount"] as const).map((kind) => <button key={kind} type="button" onClick={() => setForm({ ...form, kind })} className={`flex-1 rounded-md px-2 py-1.5 text-xs font-bold transition-[background-color,color] duration-150 ${form.kind === kind ? "bg-white text-[#0F52BA] shadow-sm" : "text-slate-500"}`} data-testid={`promo-kind-${kind}`}>{kind === "percent" ? "Persen" : "Nominal"}</button>)}</div></div>
-            <div className="space-y-1.5"><Label htmlFor="promo-value">{form.kind === "percent" ? "Diskon (%)" : "Potongan (Rp)"}</Label><Input id="promo-value" inputMode="numeric" value={String(form.value)} onChange={(event) => setForm({ ...form, value: Number(event.target.value.replace(/\D/g, "") || 0) })} data-testid="promo-value-field" /></div>
+            <div className="space-y-1.5"><Label htmlFor="promo-value">{form.kind === "percent" ? "Diskon (%)" : "Potongan (Rp)"}</Label><Input id="promo-value" inputMode="numeric" value={form.kind === "percent" ? String(form.value) : formatThousands(form.value)} onChange={(event) => setForm({ ...form, value: Number(event.target.value.replace(/\D/g, "") || 0) })} data-testid="promo-value-field" /></div>
             <div className="space-y-1.5"><Label htmlFor="promo-start">Mulai</Label><Input id="promo-start" type="date" value={form.starts_on} onChange={(event) => setForm({ ...form, starts_on: event.target.value })} data-testid="promo-start-field" /></div>
             <div className="space-y-1.5"><Label htmlFor="promo-end">Berakhir</Label><Input id="promo-end" type="date" value={form.ends_on} onChange={(event) => setForm({ ...form, ends_on: event.target.value })} data-testid="promo-end-field" /></div>
             <div className="space-y-1.5"><Label htmlFor="promo-quota">Kuota (kosong = tanpa batas)</Label><Input id="promo-quota" inputMode="numeric" value={form.max_uses === null ? "" : String(form.max_uses)} onChange={(event) => { const digits = event.target.value.replace(/\D/g, ""); setForm({ ...form, max_uses: digits ? Number(digits) : null }); }} data-testid="promo-quota-field" /></div>

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorMessage, apiPost } from "@/lib/api";
-import { FEE_OUTCOME_LABELS, formatRupiah, mapsRouteToUrl, visitPlace, type EstimateCreate, type ServiceRequest } from "@/lib/servis";
+import { FEE_OUTCOME_LABELS, formatRupiah, formatThousands, mapsRouteToUrl, visitPlace, type EstimateCreate, type ServiceRequest } from "@/lib/servis";
 
 const ESTIMATE_STATUSES = ["assigned", "on_the_way", "in_progress"];
 
@@ -74,7 +74,7 @@ export function StaffPaymentCard({ request, onUpdated }: { request: ServiceReque
           {items.map((item, index) => (
             <div key={index} className="flex gap-2">
               <Input value={item.name} onChange={(event) => setItems((current) => current.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))} placeholder="Contoh: Isi freon R32" className="h-9 min-w-0 flex-1" data-testid={`staff-estimate-item-name-${index}`} />
-              <Input value={item.amount} inputMode="numeric" onChange={(event) => setItems((current) => current.map((row, i) => (i === index ? { ...row, amount: event.target.value.replace(/\D/g, "") } : row)))} placeholder="Rp" className="h-9 w-28" data-testid={`staff-estimate-item-amount-${index}`} />
+              <Input value={formatThousands(item.amount)} inputMode="numeric" onChange={(event) => setItems((current) => current.map((row, i) => (i === index ? { ...row, amount: event.target.value.replace(/\D/g, "") } : row)))} placeholder="Rp" className="h-9 w-28" data-testid={`staff-estimate-item-amount-${index}`} />
               <Button type="button" variant="ghost" onClick={() => setItems((current) => current.filter((_, i) => i !== index))} disabled={items.length === 1} className="h-9 px-2" aria-label="Hapus baris" data-testid={`staff-estimate-item-remove-${index}`}><Trash2 className="size-4" /></Button>
             </div>
           ))}

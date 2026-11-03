@@ -491,6 +491,12 @@ export const hasUnpaidBalance = (request: { status: RequestStatus; payment: Paym
   request.status === "completed" && Boolean(request.payment?.balance_due) && request.payment?.balance?.status !== "paid";
 
 export const formatRupiah = (value: number) => `Rp ${value.toLocaleString("id-ID")}`;
+
+/** Digits shown with dot thousand separators for money inputs ("50000" → "50.000"); "" stays empty. */
+export const formatThousands = (value: number | string) => {
+  const digits = String(value).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "";
+};
 export const FEE_OUTCOME_LABELS: Record<FeeOutcome, string> = {
   held: "Dibayar · menunggu keputusan",
   credited: "Dipotong dari tagihan",
