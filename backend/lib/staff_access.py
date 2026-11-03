@@ -53,10 +53,14 @@ def app_origin(request: Request | None = None) -> str:
 
 
 async def login_url(request: Request | None = None) -> str:
+    """Link put in emails/WhatsApp. The staff subdomain is only used once it has actually been reached (DNS + SSL live);
+    until then the secret path on the working main domain, so a link never lands on a dead address."""
     access = await get_staff_access()
-    if access.staff_host:
+    if access.staff_host and await staff_host_live_at() is not None:
         return f"https://{access.staff_host}/"
-    return f"{app_origin(request)}/{access.login_path or LEGACY_PATH}"
+    from lib.site import public_site_url
+
+    return f"{public_site_url() or app_origin(request)}/{access.login_path or LEGACY_PATH}"
 
 
 def photo_url(user: dict | None) -> str | None:
