@@ -1,6 +1,7 @@
 import { BalanceReminders } from "@/components/PaymentPanel";
 import { LoyaltyCard } from "@/components/LoyaltyCard";
 import { PromoBanner } from "@/components/PromoBanner";
+import { HomeAbout } from "@/components/HomeAbout";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -208,6 +209,8 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      <HomeAbout />
 
       <footer className="border-t border-slate-200 bg-white" data-testid="site-footer"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><div><p className="font-heading font-bold text-slate-900" data-testid="footer-brand">ServisRumah</p><p className="mt-1 text-sm text-slate-500" data-testid="footer-tagline">Bikin rumah kembali nyaman.</p></div><div className="flex flex-wrap items-center gap-4 text-sm text-slate-500"><Link to="/daftar-teknisi" className="flex items-center gap-2 font-semibold text-[#0F52BA] hover:text-[#0B3C88]" data-testid="footer-apply-technician-link"><HardHat className="size-4" />Daftar jadi teknisi</Link>{isStaff && <Link to="/teknisi" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-technician-link"><ClipboardList className="size-4" />Panel tim</Link>}<a href="tel:08001234567" className="flex items-center gap-2 hover:text-[#0F52BA]" data-testid="footer-phone-link"><Phone className="size-4" />0800-123-4567</a><a href="https://wa.me/628001234567" className="flex items-center gap-2 hover:text-[#059669]" data-testid="footer-whatsapp-link"><MessageCircle className="size-4" />WhatsApp</a></div></div></footer>
 

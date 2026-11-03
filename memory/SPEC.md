@@ -240,3 +240,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 
 ## Buku panduan training (PDF)
 - frontend/public/panduan-f71dae75663a/Panduan-Training-ServisRumah.pdf (68 hlm, tautan tidak dipublikasikan/ tidak ada di sitemap). Dibuat dengan skrip di /tmp/guide (reportlab + screenshot Playwright dari pratinjau dengan data contoh). Isi: per peran + kerangka adegan video.
+
+## SEO performa & konten beranda
+- src/content/homeSeo.ts = satu sumber teks beranda (tentang, layanan, keunggulan, cara pesan, FAQ). Dirender oleh components/HomeAbout.tsx (sebelum footer) dan disuntik sebagai HTML statis ke #root + JSON-LD FAQPage lewat plugin `servisrumah-home-seo` di vite.config.ts (transformIndexHtml).
+- App.tsx: halaman selain beranda/login di-lazy-load (React.lazy + Suspense) → bundle utama ~287 KB (dulu ~1,5 MB). build.minify/cssMinify eksplisit; banner lisensi CSS dibuat satu baris.

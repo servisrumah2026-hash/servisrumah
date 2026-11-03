@@ -1,8 +1,29 @@
 import path from "node:path";
-import { defineConfig, type UserConfig } from "vite";
+import { defineConfig, type Plugin, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { visualEdits } from "@emergentbase/visual-edits/vite";
+import { faqJsonLd, renderHomeSeoHtml } from "./src/content/homeSeo.ts";
+
+// Crawlable homepage text + FAQ structured data in the raw HTML (React replaces #root on mount).
+function homeSeoHtml(): Plugin {
+  return {
+    name: "servisrumah-home-seo",
+    transformIndexHtml(html) {
+      return html
+        .replace('<div id="root"></div>', `<div id="root">${renderHomeSeoHtml()}</div>`)
+        .replace("</head>", `<script type="application/ld+json">${faqJsonLd()}</script></head>`);
+    },
+    // Keep the license banner but drop the newline after it so the CSS ships as one minified line.
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type === "asset" && file.fileName.endsWith(".css") && typeof file.source === "string") {
+          file.source = file.source.replace(/^(\/\*![\s\S]*?\*\/)\n+/, "$1");
+        }
+      }
+    },
+  };
+}
 
 // Supervisor exports DISABLE_HOT_RELOAD=true when the platform sets ENABLE_RELOAD=false.
 const hotReloadDisabled = process.env.DISABLE_HOT_RELOAD === "true";
@@ -40,6 +61,7 @@ export default defineConfig(async () => {
     plugins: [
       react(),
       tailwindcss(),
+      homeSeoHtml(),
       ...(visualEditsDisabled ? [] : [visualEdits()]),
       // No isServe guard: this factory takes no ConfigEnv arg, so build purity here rests
       // on the package's own `apply: "serve"`.
@@ -87,6 +109,12 @@ export default defineConfig(async () => {
         "sonner",
         "tailwind-merge",
       ],
+    },
+    build: {
+      minify: true,
+      cssMinify: true,
+      sourcemap: false,
+      chunkSizeWarningLimit: 900,
     },
     server: {
       host: true,
