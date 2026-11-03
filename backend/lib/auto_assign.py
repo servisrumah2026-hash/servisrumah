@@ -13,13 +13,17 @@ async def auto_assign(request_id: str) -> None:
     """Never raises. Skips silently when disabled, already assigned, or no technician meets the minimum score with a free slot."""
     try:
         settings = await get_settings()
-        if not settings.auto_assign_enabled:
-            return
         request = await find_request_or_404(request_id)
         if request.status != "pending" or request.technician_id:
             return
-        best = next((s for s in await suggest_technicians(request) if s.slot_taken < s.slot_limit), None)
+        best = None
+        if settings.auto_assign_enabled:
+            best = next((s for s in await suggest_technicians(request) if s.slot_taken < s.slot_limit), None)
         if best is None or best.score < settings.auto_assign_min_score:
+            from lib.push import push_operators
+
+            push_operators(f"Pesanan baru butuh teknisi · {request.request_code}",
+                           f"{request.category_name} · {request.preferred_date} {request.time_slot} · {request.customer_name}. Pilih teknisi di antrean.")
             return
         await apply_status(request, "assigned", note=f"Ditugaskan otomatis ke {best.name} (skor {best.score})",
                            extra={"technician_id": best.technician_id, "technician_name": best.name, "auto_assigned_score": best.score})

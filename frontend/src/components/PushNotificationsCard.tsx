@@ -22,7 +22,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 /** Technician turns on phone notifications for new jobs and schedule changes. */
-export function PushNotificationsCard() {
+export function PushNotificationsCard({ operator = false }: { operator?: boolean }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const config = useQuery({ queryKey: ["push-config"], queryFn: () => apiGet<PushConfig>("/push/config") });
@@ -90,8 +90,8 @@ export function PushNotificationsCard() {
               : needsInstall
                 ? "Di iPhone, pasang dulu aplikasi ServisRumah Tim ke layar utama lalu buka dari ikonnya."
                 : on
-                  ? "HP ini akan berbunyi saat ada pekerjaan baru atau jadwal Anda berubah."
-                  : "Dapat kabar langsung saat ada pekerjaan baru atau jadwal berubah, meski aplikasi tertutup."}
+                  ? operator ? "HP ini akan berbunyi saat ada pesanan baru yang butuh teknisi." : "HP ini akan berbunyi saat ada pekerjaan baru, jadwal berubah, dan 30 menit sebelum waktunya berangkat."
+                  : operator ? "Dapat kabar langsung saat ada pesanan baru yang perlu dipilihkan teknisi, meski aplikasi tertutup." : "Dapat kabar saat ada pekerjaan baru, jadwal berubah, dan pengingat 30 menit sebelum berangkat."}
           </p>
         </div>
       </div>

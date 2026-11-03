@@ -86,3 +86,42 @@ def push_technician(technician_id: str | None, title: str, body: str, tag: str =
     task = asyncio.create_task(_to_technician(technician_id, title, body, tag))
     _BACKGROUND.add(task)
     task.add_done_callback(_BACKGROUND.discard)
+
+
+async def _to_operators(title: str, body: str, tag: str) -> None:
+    async for user in db.users.find({"role": {"$in": ["operator", "superadmin"]}, "active": {"$ne": False}}, {"id": 1}):
+        await send_to_user(user["id"], title, body, "/teknisi?app=tim", tag)
+
+
+def push_operators(title: str, body: str, tag: str = "needs-tech") -> None:
+    """Operators + super admin: an order is waiting for someone to pick a technician."""
+    task = asyncio.create_task(_to_operators(title, body, tag))
+    _BACKGROUND.add(task)
+    task.add_done_callback(_BACKGROUND.discard)
+
+
+async def departure_reminders(now=None) -> int:
+    """30 minutes before a slot starts: nudge each technician whose visit in that slot hasn't started yet."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from models.service import TIME_SLOT_LABELS
+
+    starts = {"pagi": 8, "siang": 11, "sore": 14}
+    local = (now or datetime.now(ZoneInfo("Asia/Jakarta"))).astimezone(ZoneInfo("Asia/Jakarta"))
+    slot = next((s for s, hour in starts.items()
+                 if timedelta(0) <= local.replace(hour=hour, minute=0, second=0, microsecond=0) - local <= timedelta(minutes=45)), None)
+    if slot is None:
+        return 0
+    sent = 0
+    query = {"preferred_date": local.date().isoformat(), "time_slot": slot, "status": "assigned",
+             "technician_id": {"$ne": None}, "departure_reminded_at": None}
+    for doc in await db.service_requests.find(query).to_list(500):
+        claimed = await db.service_requests.update_one({"id": doc["id"], "departure_reminded_at": None}, {"$set": {"departure_reminded_at": utcnow()}})
+        if claimed.modified_count == 0:
+            continue
+        await _to_technician(doc["technician_id"], f"Waktunya berangkat · {doc['request_code']}",
+                             f"Kunjungan {TIME_SLOT_LABELS[slot]} ke {doc['customer_name']}, {doc['address'][:60]}. Ketuk \"Berangkat\" saat jalan.",
+                             f"depart-{doc['id']}")
+        sent += 1
+    return sent

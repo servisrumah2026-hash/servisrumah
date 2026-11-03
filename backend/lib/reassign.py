@@ -30,6 +30,9 @@ async def reassign(request_id: str, reason: str, statuses: set[str] = NOT_STARTE
             return "moved"
         await apply_status(request, "accepted", note=f"Perlu teknisi baru — {reason}; belum ada pengganti yang cocok",
                            extra={"technician_id": None, "technician_name": None, "auto_assigned_score": None, "needs_reassign": reason})
+        from lib.push import push_operators
+
+        push_operators(f"Perlu teknisi pengganti · {request.request_code}", f"{reason[:1].upper()}{reason[1:]}. Belum ada pengganti yang cocok, pilih teknisi di antrean.")
         return "flagged"
     except Exception as exc:
         logger.exception("reassign failed for %s: %s", request_id, exc)

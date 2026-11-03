@@ -95,7 +95,7 @@ class DeactivateResult(BaseModel):
     reassigned_visits: int = 0  # of the released visits, how many went straight to another technician
 
 
-AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed", "unlocked"]
+AccountAction = Literal["created", "reset_password", "deactivated", "activated", "password_changed", "capacity_changed", "unlocked", "email_changed"]
 
 
 class CapacityUpdate(BaseModel):
@@ -118,3 +118,7 @@ class ForgotPasswordRequest(BaseModel):
 
 class ForgotPasswordResult(BaseModel):
     message: str
+
+
+class EmailUpdate(BaseModel):
+    email: str = Field(min_length=5, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

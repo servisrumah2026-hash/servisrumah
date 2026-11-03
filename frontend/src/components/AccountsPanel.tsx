@@ -4,6 +4,7 @@ import { Check, Copy, KeyRound, Lock, LockOpen, Loader2, Mail, Phone, UserCheck,
 import { toast } from "sonner";
 
 import { AccountHistory } from "@/components/AccountHistory";
+import { EditEmailDialog, isPlaceholderEmail } from "@/components/EditEmailDialog";
 import { UserAvatar, uploadPhoto } from "@/components/UserAvatar";
 import { BusinessProfileCard } from "@/components/OperatorSettings";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ const FIELDS: { key: keyof AccountCreate; label: string; type: string; placehold
   { key: "name", label: "Nama teknisi", type: "text", placeholder: "Dimas Prakoso" },
   { key: "phone", label: "Nomor telepon", type: "tel", placeholder: "0812xxxxxxxx" },
   { key: "specialty", label: "Keahlian", type: "text", placeholder: "AC & Kulkas" },
-  { key: "email", label: "Email login", type: "email", placeholder: "dimas@servisrumah.id" },
+  { key: "email", label: "Email asli teknisi (untuk login & lupa kata sandi)", type: "email", placeholder: "nama@gmail.com" },
   { key: "password", label: "Kata sandi awal (kosongkan = sandi standar)", type: "text", placeholder: "Sandi standar" },
 ];
 
@@ -37,6 +38,7 @@ export function AccountsPanel() {
   const [copied, setCopied] = useState(false);
   const [deactivating, setDeactivating] = useState<TechnicianAccount | null>(null);
   const [release, setRelease] = useState(true);
+  const [editingEmail, setEditingEmail] = useState<TechnicianAccount | null>(null);
   const refreshAll = () => {
     for (const key of ["operator-accounts", "operator-account-events", "technician-roster", "technician-requests", "technician-calendar", "technician-summary", "technician-request", "technician-route"]) {
       queryClient.invalidateQueries({ queryKey: [key] });
@@ -155,6 +157,7 @@ export function AccountsPanel() {
                 kunjungan
               </label>
               <p className="flex items-center gap-1.5 font-semibold text-slate-700" data-testid={`account-email-${account.technician_id}`}><Mail className="size-3.5" />{account.email ?? "Belum punya login"}</p>
+              {account.email && isPlaceholderEmail(account.email) && <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800" data-testid={`account-email-placeholder-${account.technician_id}`}>Email contoh — ganti dengan email asli agar "Lupa kata sandi" sampai ke teknisi.</p>}
             </div>
             {account.locked_until && new Date(account.locked_until) > new Date() && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2" data-testid={`account-locked-${account.technician_id}`}>
@@ -168,6 +171,9 @@ export function AccountsPanel() {
               <div className="mt-3 flex flex-wrap gap-2">
                 {account.active ? (
                   <>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setEditingEmail(account)} data-testid={`account-edit-email-button-${account.technician_id}`}>
+                      <Mail className="size-3.5" />Ubah email
+                    </Button>
                     <Button type="button" variant="outline" size="sm" onClick={() => setConfirmReset(account)} data-testid={`account-reset-button-${account.technician_id}`}>
                       <KeyRound className="size-3.5" />Reset kata sandi
                     </Button>
@@ -187,6 +193,7 @@ export function AccountsPanel() {
         {list.length === 0 && <p className="text-sm text-slate-400" data-testid="accounts-empty">{accounts.isLoading ? "Memuat akun..." : "Daftar akun belum bisa dimuat."}</p>}
       </div>
 
+      {editingEmail && <EditEmailDialog account={editingEmail} onClose={() => setEditingEmail(null)} />}
       <AccountHistory accounts={list} />
       <BusinessProfileCard />
 

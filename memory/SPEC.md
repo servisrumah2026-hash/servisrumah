@@ -201,3 +201,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ## Lupa kata sandi & lihat kata sandi
 - Login tim: tautan "Lupa kata sandi?" → dialog email → POST /api/auth/forgot-password. Jawaban selalu sama (tidak membocorkan email terdaftar). Untuk akun tim aktif: sandi sementara `SR-xxxxxxxx` dikirim via Emergent Managed Email; sandi baru hanya diganti SETELAH email terkirim; must_change_password=true, sesi lama & kunci login dihapus; jeda 5 menit per akun (429). Gagal kirim → 503 dengan saran minta reset ke operator.
 - Semua kolom kata sandi memakai PasswordInput (ikon mata lihat/sembunyikan).
+
+## Email asli teknisi, notifikasi operator, pengingat berangkat
+- Tab Akun: tombol "Ubah email" (PUT /api/operator/accounts/{user_id}/email, unik → 409, dicatat "Email login diubah"). Email berakhiran @servisrumah.id ditandai "Email contoh". Form tambah teknisi meminta email asli.
+- Operator & super admin juga bisa menyalakan notifikasi HP (kartu yang sama). Push "Pesanan baru butuh teknisi" saat pesanan lunas biaya kunjungan tapi tidak tertugaskan otomatis (lib/auto_assign.py), dan "Perlu teknisi pengganti" saat reassign tidak menemukan pengganti (lib/reassign.py). Tag "needs-tech" agar HP menimpa notifikasi lama.
+- Cron `departure-reminder` "30 0,3,6 * * *" UTC = 07.30/10.30/13.30 WIB → POST /api/cron/departure → lib/push.departure_reminders(): kunjungan hari ini, slot yang mulai ≤45 menit lagi, status assigned → push ke teknisi, ditandai departure_reminded_at (reset saat jadwal diubah).

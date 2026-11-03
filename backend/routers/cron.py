@@ -12,9 +12,8 @@ router = APIRouter(prefix="/cron", tags=["cron"])
 _TASKS: set = set()
 
 
-@router.post("/daily", status_code=202)
-async def daily(request: Request) -> dict:
-    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+async def _claim_run(request: Request, name: str) -> str | None:
+    """Auth + idempotency for platform cron calls. Returns the run id, or None for a duplicate delivery."""
     secret = os.environ.get("WEBHOOK_CRON_SECRET", "")
     header = request.headers.get("authorization", "")
     token = header[7:] if header.lower().startswith("bearer ") else ""
@@ -29,12 +28,36 @@ async def daily(request: Request) -> dict:
     run_id = request.headers.get("x-webhook-id") or (envelope or {}).get("run_id") or f"manual-{utcnow().isoformat()}"
     await db.cron_runs.create_index("run_id", unique=True)
     try:
-        await db.cron_runs.insert_one({"run_id": run_id, "name": "daily", "started_at": utcnow()})
+        await db.cron_runs.insert_one({"run_id": run_id, "name": name, "started_at": utcnow()})
     except DuplicateKeyError:
+        return None
+    return run_id
+
+
+def _background(coro) -> None:
+    task = asyncio.create_task(coro)
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+@router.post("/departure", status_code=202)
+async def departure(request: Request) -> dict:
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    if await _claim_run(request, "departure") is None:
+        return {"status": "duplicate"}
+    from lib.push import departure_reminders
+
+    _background(departure_reminders())
+    return {"status": "accepted"}
+
+
+@router.post("/daily", status_code=202)
+async def daily(request: Request) -> dict:
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    run_id = await _claim_run(request, "daily")
+    if run_id is None:
         return {"status": "duplicate"}
     from lib.daily_jobs import run_daily
 
-    task = asyncio.create_task(run_daily(run_id))
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
+    _background(run_daily(run_id))
     return {"status": "accepted"}

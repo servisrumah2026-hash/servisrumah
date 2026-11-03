@@ -308,6 +308,7 @@ async def customer_reschedule(request_id: str, payload: CustomerReschedule) -> S
         "time_slot": payload.time_slot,
         "customer_rescheduled_at": now,
         "presence_confirmed_at": None,
+        "departure_reminded_at": None,
         "updated_at": now,
     }
     released = False  # capacity is enforced up front, so the technician always stays on the visit

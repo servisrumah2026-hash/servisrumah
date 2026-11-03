@@ -480,7 +480,7 @@ export default function TechnicianDashboard() {
         </div>
 
         {me.data && !isOperator && <LocationSharer />}
-        {me.data && !isOperator && <PushNotificationsCard />}
+        {me.data && <PushNotificationsCard operator={isOperator} />}
         {view === "route" ? (
           <div className="mt-5 space-y-5">{isOperator && <><UnconfirmedVisitsCard onOpen={selectRequest} /><DailyRecap /><TechnicianPerformanceCard /><MonthlyReportCard /></>}<DailyRoute isOperator={isOperator} technicians={technicians.data ?? []} onOpen={selectRequest} /></div>
         ) : view === "finance" && isSuperAdmin ? (

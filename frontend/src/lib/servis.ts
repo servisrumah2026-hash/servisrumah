@@ -737,7 +737,7 @@ export interface QuickComplete {
   signature_skip_reason: string;
 }
 
-export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed" | "unlocked";
+export type AccountAction = "created" | "reset_password" | "deactivated" | "activated" | "password_changed" | "capacity_changed" | "unlocked" | "email_changed";
 
 export interface AccountEvent {
   id: string;
@@ -757,6 +757,7 @@ export const ACCOUNT_ACTION_LABELS: Record<AccountAction, string> = {
   password_changed: "Kata sandi diganti",
   capacity_changed: "Batas kunjungan diubah",
   unlocked: "Kunci login dibuka",
+  email_changed: "Email login diubah",
 };
 
 export const formatKm = (meters: number) => `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
@@ -1136,4 +1137,9 @@ export interface PushTestResult {
 /** Mirrors models/auth.py ForgotPasswordResult */
 export interface ForgotPasswordResult {
   message: string;
+}
+
+/** Mirrors models/auth.py EmailUpdate */
+export interface EmailUpdate {
+  email: string;
 }

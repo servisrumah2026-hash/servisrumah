@@ -315,7 +315,7 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
     if schedule_changed:
         await db.service_requests.update_one(
             {"id": request_id},
-            {"$set": {"preferred_date": payload.preferred_date, "time_slot": payload.time_slot, "presence_confirmed_at": None, "updated_at": utcnow()}},
+            {"$set": {"preferred_date": payload.preferred_date, "time_slot": payload.time_slot, "presence_confirmed_at": None, "departure_reminded_at": None, "updated_at": utcnow()}},
         )
         current = await find_request_or_404(request_id)
         await notify(

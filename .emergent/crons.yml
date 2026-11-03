@@ -7,3 +7,10 @@ crons:
     endpoint: "{{BASE_URL}}/api/cron/daily"
     method: POST
     enabled: true
+  - name: departure-reminder
+    description: "07.30, 10.30, 13.30 WIB: notifikasi HP ke teknisi 30 menit sebelum slot kunjungan dimulai"
+    cron: "30 0,3,6 * * *"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/departure"
+    method: POST
+    enabled: true

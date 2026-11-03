@@ -11,7 +11,7 @@ from lib.auth import hash_password, require_operator
 from lib.db import db
 from lib.staff_alerts import lock_map
 from lib.staff_access import checked_photo_id, get_staff_access, login_url, photo_url
-from models.auth import AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
+from models.auth import EmailUpdate, AccountCreated, PhotoUpdate, CapacityUpdate, AccountCreate, AccountEvent, DeactivateAccount, DeactivateResult, TechnicianAccount, TemporaryPassword
 from models.service import ACTIVE_STATUSES
 
 router = APIRouter(prefix="/operator/accounts", tags=["accounts"], dependencies=[Depends(require_operator)])
@@ -139,6 +139,21 @@ async def reset_password(user_id: str, operator: dict = Depends(require_operator
     await db.sessions.delete_many({"user_id": user_id})  # old password's sessions end immediately
     await log_account_event(user["technician_id"], user["name"], "reset_password", operator, "Kata sandi sementara dibuat")
     return TemporaryPassword(email=user["email"], temporary_password=temporary)
+
+
+@router.put("/{user_id}/email", response_model=TechnicianAccount)
+async def change_email(user_id: str, payload: EmailUpdate, operator: dict = Depends(require_operator)) -> TechnicianAccount:
+    """Replace a placeholder login email with the technician's real inbox so "Lupa kata sandi" reaches them."""
+    user = await _technician_user_or_404(user_id)
+    email = payload.email.strip().lower()
+    if email == user["email"]:
+        raise HTTPException(status_code=400, detail="Email sama dengan yang sekarang")
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(status_code=409, detail="Email sudah dipakai akun lain")
+    await db.users.update_one({"id": user_id}, {"$set": {"email": email}})
+    await db.login_attempts.delete_one({"email": user["email"]})
+    await log_account_event(user["technician_id"], user["name"], "email_changed", operator, f"Email login {user['email']} → {email}")
+    return await _account(user["technician_id"])
 
 
 @router.post("/{user_id}/deactivate", response_model=DeactivateResult)
