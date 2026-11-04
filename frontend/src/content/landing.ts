@@ -2,7 +2,7 @@
 // at build time, pre-rendered into static HTML per URL by vite.config.ts for crawlers.
 
 import { ARTICLES } from "./articles.ts";
-import { BUSINESS } from "./business.ts";
+import { BUSINESS, phoneTel, type PublicBusiness } from "./business.ts";
 
 export const SITE = "https://www.servisrumah.com";
 
@@ -169,7 +169,7 @@ function district(slug: string, name: string, parentSlug: string, places: string
     ...base,
     parentSlug,
     title: `Servis AC & Kulkas Panggilan di ${name}, ${parent?.name ?? "Bandung Raya"} | ServisRumah`,
-    description: `Teknisi servis AC, kulkas, mesin cuci, dan kompor panggilan di ${name} (${parent?.name ?? "Bandung Raya"}). ${BUSINESS.hoursLabel}, harga jelas sebelum dikerjakan, garansi 30 hari.`,
+    description: `Teknisi servis AC, kulkas, mesin cuci, dan kompor panggilan di ${name} (${parent?.name ?? "Bandung Raya"}). ${BUSINESS.hours_label}, harga jelas sebelum dikerjakan, garansi 30 hari.`,
   };
 }
 
@@ -213,7 +213,7 @@ function links() {
   const services = SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}">${esc(page.name)}</a></li>`).join("");
   const areas = ALL_AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("");
   const tips = ARTICLES.map((article) => `<li><a href="/tips/${article.slug}">${esc(article.title)}</a></li>`).join("");
-  return `<nav><h2>Layanan</h2><ul>${services}</ul><h2>Area layanan</h2><ul>${areas}</ul><h2>Tips perawatan</h2><ul>${tips}</ul><p>Telepon/WhatsApp: ${esc(BUSINESS.phoneDisplay)} · ${esc(BUSINESS.hoursLabel)}</p></nav>`;
+  return `<nav><h2>Layanan</h2><ul>${services}</ul><h2>Area layanan</h2><ul>${areas}</ul><h2>Tips perawatan</h2><ul>${tips}</ul><p>Telepon/WhatsApp: ${esc(BUSINESS.phone)} · ${esc(BUSINESS.hours_label)}</p></nav>`;
 }
 
 const wrap = (inner: string) => `<div style="max-width:72rem;margin:0 auto;padding:2rem 1rem;font-family:system-ui,sans-serif;color:#0f172a;line-height:1.6"><p><a href="/">ServisRumah</a></p>${inner}${links()}</div>`;
@@ -267,29 +267,33 @@ export function faqLd(faq: SeoItem[]): string {
 export { esc as escapeHtml };
 
 
-/** LocalBusiness (service-area business) structured data for every page. */
-export function businessLd(): string {
+/** LocalBusiness structured data for every page; `info` = live "Data Usaha" at runtime, defaults at build time. */
+export function businessLd(info: PublicBusiness = BUSINESS): string {
+  const tel = phoneTel(info.phone);
   return JSON.stringify({
     "@context": "https://schema.org",
     "@type": "HomeAndConstructionBusiness",
     "@id": `${SITE}/#business`,
-    name: BUSINESS.name,
+    name: info.name,
     url: `${SITE}/`,
     logo: `${SITE}/logo.png`,
     image: `${SITE}/logo.png`,
-    telephone: BUSINESS.phoneTel,
+    telephone: tel,
     description: "Servis alat rumah tangga panggilan di Bandung Raya: AC, kulkas, mesin cuci, dan kompor. Teknisi datang ke rumah, harga jelas, garansi 30 hari.",
     priceRange: "Rp75.000 - Rp1.000.000",
-    address: { "@type": "PostalAddress", addressLocality: "Bandung", addressRegion: "Jawa Barat", addressCountry: "ID" },
+    address: info.address
+      ? { "@type": "PostalAddress", streetAddress: info.address, addressRegion: "Jawa Barat", addressCountry: "ID" }
+      : { "@type": "PostalAddress", addressLocality: "Bandung", addressRegion: "Jawa Barat", addressCountry: "ID" },
+    ...(info.maps_url ? { hasMap: info.maps_url } : {}),
     areaServed: ALL_AREA_PAGES.map((page) => ({ "@type": "AdministrativeArea", name: page.name })),
     openingHoursSpecification: [{
       "@type": "OpeningHoursSpecification",
       dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-      opens: BUSINESS.opens,
-      closes: BUSINESS.closes,
+      opens: info.opens,
+      closes: info.closes,
     }],
-    contactPoint: [{ "@type": "ContactPoint", telephone: BUSINESS.phoneTel, contactType: "customer service", areaServed: "ID", availableLanguage: ["id"] }],
-    sameAs: [`https://wa.me/${BUSINESS.whatsapp}`],
+    contactPoint: [{ "@type": "ContactPoint", telephone: tel, contactType: "customer service", areaServed: "ID", availableLanguage: ["id"] }],
+    sameAs: [`https://wa.me/${info.whatsapp}`],
     makesOffer: SERVICE_PAGES.map((page) => ({ "@type": "Offer", url: `${SITE}/layanan/${page.slug}`, itemOffered: { "@type": "Service", name: page.name } })),
   });
 }

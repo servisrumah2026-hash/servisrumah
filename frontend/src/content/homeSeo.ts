@@ -3,7 +3,7 @@
 
 import { ALL_AREA_PAGES, SERVICE_PAGES, faqLd, type SeoItem } from "./landing.ts";
 import { ARTICLES } from "./articles.ts";
-import { BUSINESS } from "./business.ts";
+import { BUSINESS, phoneTel } from "./business.ts";
 
 export type { SeoItem };
 
@@ -82,7 +82,7 @@ export function renderHomeSeoHtml(): string {
     `<section><h2>Halaman layanan</h2><ul>${SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}">${esc(page.name)}</a></li>`).join("")}</ul></section>`,
     `<section><h2>Area layanan Bandung Raya</h2><ul>${ALL_AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("")}</ul></section>`,
     `<section><h2>Tips perawatan</h2><ul>${ARTICLES.map((a) => `<li><a href="/tips/${a.slug}">${esc(a.title)}</a></li>`).join("")}</ul></section>`,
-    `<p>Telepon/WhatsApp: <a href="tel:${BUSINESS.phoneTel}">${esc(BUSINESS.phoneDisplay)}</a> · ${esc(BUSINESS.hoursLabel)}</p>`,
+    `<p>Telepon/WhatsApp: <a href="tel:${phoneTel(BUSINESS.phone)}">${esc(BUSINESS.phone)}</a> · ${esc(BUSINESS.hours_label)}</p>`,
     `<p><a href="/daftar-teknisi">Daftar jadi teknisi ServisRumah</a></p>`,
     `</div>`,
   ].join("");

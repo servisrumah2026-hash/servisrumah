@@ -18,7 +18,7 @@ function homeSeoHtml(): Plugin {
     transformIndexHtml(html) {
       return html
         .replace('<div id="root"></div>', `<div id="root"><!--seo-->${renderHomeSeoHtml()}<!--/seo--></div>`)
-        .replace("</head>", `<script type="application/ld+json">${businessLd()}</script><script type="application/ld+json" id="faq-ld">${faqJsonLd()}</script></head>`);
+        .replace("</head>", `<script type="application/ld+json" id="business-ld">${businessLd()}</script><script type="application/ld+json" id="faq-ld">${faqJsonLd()}</script></head>`);
     },
     // Pre-render /layanan/* and /area/* as <path>/index.html with their own title, meta, canonical and text.
     closeBundle() {

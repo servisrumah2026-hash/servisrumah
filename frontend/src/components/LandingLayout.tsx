@@ -4,7 +4,8 @@ import { ArrowRight, BookOpen, ChevronDown, Clock, MapPin, Phone, Wrench } from 
 import { AREA_PAGES, DISTRICT_PAGES, SERVICE_PAGES } from "@/content/landing";
 import type { SeoItem } from "@/content/landing";
 import { ARTICLES } from "@/content/articles";
-import { BUSINESS } from "@/content/business";
+import { phoneTel } from "@/content/business";
+import { BusinessLdSync, useBusiness } from "@/lib/useBusiness";
 import { WhatsAppFloat } from "@/components/WhatsAppFloat";
 
 export function LandingLayout({ children, bookHref, whatsappMessage }: { children: ReactNode; bookHref: string; whatsappMessage: string }) {
@@ -91,13 +92,16 @@ export function LandingLinks() {
 }
 
 function ContactStrip() {
+  const business = useBusiness();
   return (
     <footer className="border-t border-slate-200 bg-[#0B1B3A] text-slate-300" data-testid="landing-contact-strip">
+      <BusinessLdSync />
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 pb-24 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-6 sm:pr-64 lg:pl-8">
-        <p className="font-heading font-bold text-white" data-testid="landing-contact-brand">{BUSINESS.name} · Servis panggilan {BUSINESS.region}</p>
+        <p className="font-heading font-bold text-white" data-testid="landing-contact-brand">{business.name} · Servis panggilan {business.region}</p>
+        {business.address && <p className="text-xs text-slate-400 sm:max-w-sm" data-testid="landing-contact-address">{business.maps_url ? <a href={business.maps_url} target="_blank" rel="noopener noreferrer" className="hover:text-white">{business.address}</a> : business.address}</p>}
         <div className="flex flex-wrap items-center gap-4">
-          <a href={`tel:${BUSINESS.phoneTel}`} className="flex items-center gap-1.5 hover:text-white" data-testid="landing-contact-phone"><Phone className="size-4" />{BUSINESS.phoneDisplay}</a>
-          <span className="flex items-center gap-1.5" data-testid="landing-contact-hours"><Clock className="size-4" />{BUSINESS.hoursLabel}</span>
+          <a href={`tel:${phoneTel(business.phone)}`} className="flex items-center gap-1.5 hover:text-white" data-testid="landing-contact-phone"><Phone className="size-4" />{business.phone}</a>
+          <span className="flex items-center gap-1.5" data-testid="landing-contact-hours"><Clock className="size-4" />{business.hours_label}</span>
         </div>
       </div>
     </footer>

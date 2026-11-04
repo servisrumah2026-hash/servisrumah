@@ -36,6 +36,7 @@ from routers.staff_alerts import router as staff_alerts_router
 from routers.technician import router as technician_router
 from routers.tutorial_video import router as tutorial_video_router
 from routers.ads import router as ads_router
+from routers.business import router as business_router
 
 # Configure logging
 logging.basicConfig(
@@ -83,6 +84,7 @@ api_router.include_router(payments_router)
 api_router.include_router(superadmin_router)
 api_router.include_router(tutorial_video_router)
 api_router.include_router(ads_router)
+api_router.include_router(business_router)
 api_router.include_router(whatsapp_router)
 api_router.include_router(push_router)
 api_router.include_router(applications_router)

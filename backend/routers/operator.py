@@ -9,7 +9,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from lib.auth import require_operator
+from lib.auth import require_superadmin, require_operator
 from lib.business import get_business
 from lib.db import db
 from lib.service_requests import normalise_request
@@ -31,11 +31,10 @@ async def read_business() -> BusinessProfile:
 
 
 @router.put("/business", response_model=BusinessProfile)
-async def update_business(payload: BusinessProfile) -> BusinessProfile:
+async def update_business(payload: BusinessProfile, _: dict = Depends(require_superadmin)) -> BusinessProfile:
     if payload.logo_photo_id and await db.photos.count_documents({"id": payload.logo_photo_id}) == 0:
         raise HTTPException(status_code=400, detail="Logo tidak ditemukan, silakan unggah ulang")
-    clean = {**payload.model_dump(), "name": payload.name.strip(), "address": payload.address.strip(), "phone": payload.phone.strip()}
-    await db.settings.update_one({"key": "business"}, {"$set": {"key": "business", **clean}}, upsert=True)
+    await db.settings.update_one({"key": "business"}, {"$set": {"key": "business", **payload.model_dump()}}, upsert=True)
     return await get_business()
 
 

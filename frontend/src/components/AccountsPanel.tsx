@@ -7,7 +7,6 @@ import { AccountHistory } from "@/components/AccountHistory";
 import { isPlaceholderEmail } from "@/components/EditEmailDialog";
 import { BulkDeleteDialog, DeleteTechnicianDialog, EditTechnicianDialog, isSampleAccount } from "@/components/TechnicianEditDialogs";
 import { UserAvatar, uploadPhoto } from "@/components/UserAvatar";
-import { BusinessProfileCard } from "@/components/OperatorSettings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -266,7 +265,6 @@ export function AccountsPanel() {
       {bulkDeleting && <BulkDeleteDialog accounts={list.filter((a) => selected.has(a.technician_id))} onClose={() => setBulkDeleting(false)} onDone={() => { setBulkDeleting(false); setSelected(new Set()); }} />}
       {deleting && <DeleteTechnicianDialog key={deleting.technician_id} account={deleting} onClose={() => setDeleting(null)} />}
       <AccountHistory accounts={list} />
-      <BusinessProfileCard />
 
       <Dialog open={creating} onOpenChange={(open) => { if (!open) setCreating(false); }}>
         <DialogContent className="sm:max-w-md" data-testid="accounts-create-dialog">

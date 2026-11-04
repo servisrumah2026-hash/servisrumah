@@ -918,6 +918,12 @@ export interface BusinessProfile {
   address: string;
   phone: string;
   logo_photo_id: string | null;
+  whatsapp: string;
+  days_label: string;
+  opens: string;
+  closes: string;
+  region: string;
+  maps_url: string;
 }
 
 export interface SlotLoad {

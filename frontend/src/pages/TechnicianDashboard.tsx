@@ -42,7 +42,7 @@ import { DailyRoute } from "@/components/DailyRoute";
 import { LiveMap } from "@/components/LiveMap";
 import { Leaderboard } from "@/components/Leaderboard";
 import { LeavePanel } from "@/components/LeavePanel";
-import { MonthlyReportCard } from "@/components/OperatorSettings";
+import { BusinessProfileCard, MonthlyReportCard } from "@/components/OperatorSettings";
 import { ProofButtons } from "@/components/ProofButtons";
 import { SlotWarning } from "@/components/SlotWarning";
 import { QuickAssign } from "@/components/QuickAssign";
@@ -499,7 +499,7 @@ function StaffDashboard() {
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5 space-y-5"><FinancePanel /><OwnerReportCard /></div>
         ) : view === "operators" && isSuperAdmin ? (
-          <div className="mt-5 space-y-5"><StaffAccessCard /><TutorialVideoAdminCard /><AdsAdminCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
+          <div className="mt-5 space-y-5"><BusinessProfileCard /><StaffAccessCard /><TutorialVideoAdminCard /><AdsAdminCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (

@@ -280,3 +280,9 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Promo slider video limit is 100 MB (images 8 MB); admin card shows an upload progress bar with percentage (per 8 MB chunk, last 5% = server save).
 - Slider video thumbnails autoplay muted + loop (AutoplayThumb sets the muted attribute + play() for Safari/iOS); clicking opens large with sound/controls. Downloadable static flyers (1080×1350) at /flyer-sr/ (flyer-1-servis-ac.jpg, flyer-2-promo-lebaran.jpg, flyer-3-semua-layanan.jpg, Flyer-ServisRumah.zip).
 - WhatsApp Status / Instagram Story versions (1080×1920, content kept inside the story safe zone) at /flyer-sr/story-1-servis-ac.jpg, story-2-promo-lebaran.jpg, story-3-semua-layanan.jpg, Story-ServisRumah.zip.
+
+## Data Usaha (business profile) — Super Admin → tab Operator (first card)
+- One record `db.settings {key:"business"}`: name, address, phone, logo_photo_id, whatsapp (normalized 62…), days_label, opens, closes, region, maps_url.
+- `GET /api/operator/business` (operator+), `PUT /api/operator/business` (**super admin only**, 422 on invalid WA/time/maps URL). Public `GET /api/business` → PublicBusiness (+ hours_label "Setiap hari 08.00–17.00 WIB").
+- Used by proof/receipt PDF header, public footer (address + maps link, phone, WhatsApp, hours), landing contact strip, WhatsApp float button, and the LocalBusiness JSON-LD (`<script id="business-ld">` pre-rendered with defaults from src/content/business.ts, replaced at runtime by BusinessLdSync).
+- Card moved from Akun tab (operators) to Super Admin. Old template placeholders (Jl. Merdeka… / 0812-3456-7890) are treated as empty/default.

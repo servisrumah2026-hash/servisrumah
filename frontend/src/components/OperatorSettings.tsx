@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, FileSpreadsheet, ImagePlus, Loader2, X } from "lucide-react";
+import { Building2, Clock, FileSpreadsheet, ImagePlus, Loader2, MapPin, MessageCircle, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { MAX_PHOTO_BYTES } from "@/components/PhotoUploader";
@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiErrorMessage, apiGet, apiPut, apiUpload } from "@/lib/api";
 import { photoUrl, type BusinessProfile, type PhotoUpload } from "@/lib/servis";
+import { BUSINESS_QUERY_KEY } from "@/lib/useBusiness";
 
-/** Operator: business name/address/phone/logo printed at the top of every proof PDF. */
+/** Super admin "Data Usaha": one record for proof/receipt PDFs + the public website (footer, WhatsApp, Google data). */
 export function BusinessProfileCard() {
   const queryClient = useQueryClient();
   const profile = useQuery({ queryKey: ["operator-business"], queryFn: () => apiGet<BusinessProfile>("/operator/business") });
@@ -23,8 +24,9 @@ export function BusinessProfileCard() {
     mutationFn: (payload: BusinessProfile) => apiPut<BusinessProfile>("/operator/business", payload),
     onSuccess: (saved) => {
       queryClient.setQueryData(["operator-business"], saved);
+      void queryClient.invalidateQueries({ queryKey: BUSINESS_QUERY_KEY });
       setDraft(null);
-      toast.success("Profil usaha disimpan · tampil di bukti PDF berikutnya");
+      toast.success("Data usaha disimpan · langsung tampil di website dan bukti PDF berikutnya");
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Profil usaha gagal disimpan")),
   });
@@ -48,16 +50,20 @@ export function BusinessProfileCard() {
   };
 
   if (!current) return <p className="text-sm text-slate-400" data-testid="business-profile-loading">{profile.isError ? "Profil usaha belum bisa dimuat." : "Memuat profil usaha..."}</p>;
-  const field = (key: "name" | "address" | "phone", label: string) => (
-    <div className="space-y-1.5">
+  type TextKey = "name" | "address" | "phone" | "whatsapp" | "days_label" | "opens" | "closes" | "region" | "maps_url";
+  const field = (key: TextKey, label: string, options: { placeholder?: string; hint?: string; type?: string; className?: string } = {}) => (
+    <div className={`space-y-1.5 ${options.className ?? ""}`}>
       <Label htmlFor={`business-${key}`}>{label}</Label>
-      <Input id={`business-${key}`} value={current[key]} onChange={(event) => setDraft({ ...current, [key]: event.target.value })} data-testid={`business-${key}-input`} />
+      <Input id={`business-${key}`} type={options.type ?? "text"} value={current[key]} placeholder={options.placeholder} onChange={(event) => setDraft({ ...current, [key]: event.target.value })} data-testid={`business-${key}-input`} />
+      {options.hint && <p className="text-xs text-slate-400">{options.hint}</p>}
     </div>
   );
+  const hours = `${current.days_label} ${current.opens.replace(":", ".")}–${current.closes.replace(":", ".")} WIB`;
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="business-profile">
-      <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Building2 className="size-4 text-slate-400" />Profil usaha di bukti servis</p>
+      <p className="flex items-center gap-2 font-heading text-base font-bold text-slate-900"><Building2 className="size-4 text-[#0F52BA]" />Data Usaha</p>
+      <p className="mt-1 text-sm text-slate-500" data-testid="business-profile-hint">Tampil di footer website, tombol WhatsApp, halaman layanan &amp; area, data bisnis untuk Google, serta kop bukti servis &amp; kuitansi PDF.</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-[112px_minmax(0,1fr)]">
         <div>
           <button type="button" onClick={() => fileRef.current?.click()} className="relative flex size-28 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-xs font-semibold text-slate-500 transition-[border-color] duration-150 hover:border-[#0F52BA]" data-testid="business-logo-button">
@@ -68,10 +74,26 @@ export function BusinessProfileCard() {
         </div>
         <div className="space-y-3">
           {field("name", "Nama usaha")}
-          {field("address", "Alamat")}
-          {field("phone", "Telepon")}
+          <p className="flex items-center gap-1.5 pt-1 text-xs font-bold uppercase tracking-wide text-slate-400"><MapPin className="size-3.5" />Alamat</p>
+          {field("address", "Alamat lengkap", { placeholder: "Jl. …, Kec. …, Kabupaten/Kota …, Jawa Barat, kode pos", hint: "Kosongkan bila tidak ingin alamat tampil di website." })}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {field("region", "Area layanan", { placeholder: "Bandung Raya" })}
+            {field("maps_url", "Tautan Google Maps (opsional)", { placeholder: "https://maps.app.goo.gl/…" })}
+          </div>
+          <p className="flex items-center gap-1.5 pt-1 text-xs font-bold uppercase tracking-wide text-slate-400"><MessageCircle className="size-3.5" />Kontak</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {field("phone", "Telepon", { placeholder: "0812-8052-324" })}
+            {field("whatsapp", "Nomor WhatsApp", { placeholder: "0812-8052-324", hint: "Boleh ditulis 08…, otomatis jadi 62…" })}
+          </div>
+          <p className="flex items-center gap-1.5 pt-1 text-xs font-bold uppercase tracking-wide text-slate-400"><Clock className="size-3.5" />Jam buka</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {field("days_label", "Hari", { placeholder: "Setiap hari / Senin–Sabtu" })}
+            {field("opens", "Buka", { type: "time" })}
+            {field("closes", "Tutup", { type: "time" })}
+          </div>
+          <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500" data-testid="business-hours-preview">Tampil sebagai: <span className="font-semibold text-slate-700">{hours}</span></p>
           <Button type="button" onClick={() => save.mutate(current)} disabled={!draft || save.isPending || uploading} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="business-save-button">
-            {save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan profil
+            {save.isPending && <Loader2 className="size-4 animate-spin" />}Simpan data usaha
           </Button>
         </div>
       </div>
