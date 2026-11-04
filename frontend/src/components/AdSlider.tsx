@@ -26,6 +26,24 @@ function recordView(id: string) {
   }
 }
 
+/**
+ * Silent looping preview. React only sets `muted` as a property (not the HTML attribute), and Safari/iOS
+ * refuse autoplay without the attribute — so set both on the element and call play() ourselves.
+ */
+function AutoplayThumb({ src, testId }: { src: string; testId: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.setAttribute("muted", "");
+    video.setAttribute("playsinline", "");
+    void video.play().catch(() => undefined);
+  }, [src]);
+  return <video ref={ref} src={src} autoPlay muted loop playsInline preload="auto" className="pointer-events-none size-full object-cover" data-testid={testId} />;
+}
+
 /** Small thumbnail strip under the hero image; click opens the flyer/video large. Hidden when empty. */
 export function AdSlider() {
   const { data } = useQuery({ queryKey: ADS_QUERY_KEY, queryFn: () => apiGet<AdItem[]>("/ads"), staleTime: 5 * 60_000 });
@@ -97,8 +115,8 @@ export function AdSlider() {
               <img src={item.url} alt={item.caption} loading="lazy" className="size-full object-cover transition-transform duration-500 group-hover:scale-105" />
             ) : (
               <>
-                <video src={`${item.url}#t=0.5`} muted playsInline preload="metadata" className="pointer-events-none size-full object-cover" />
-                <span className="absolute left-1/2 top-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#0F52BA] shadow-lg transition-transform duration-200 group-hover:scale-110"><Play className="ml-0.5 size-4 fill-current" /></span>
+                <AutoplayThumb src={item.url} testId={`ad-slider-thumb-video-${index}`} />
+                <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-white/90 text-[#0F52BA] shadow-md transition-transform duration-200 group-hover:scale-110" aria-hidden="true"><Play className="ml-0.5 size-3 fill-current" /></span>
               </>
             )}
             {item.caption && <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 pt-6 text-left text-[11px] font-bold text-white">{item.caption}</span>}

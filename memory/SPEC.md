@@ -278,3 +278,4 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Favicon / apple-touch-icon now generated from public/logo.png (ServisRumah logo), cache-busted with ?v=2.
 - Chunked uploads (tutorial video + slider) are stored in MongoDB (`upload_sessions` + `upload_chunks`, 8 MB chunks, TTL 1 day) via backend/lib/chunked_upload.py — production has multiple backend replicas, so local temp files broke multi-chunk uploads ("Sesi unggah tidak ditemukan").
 - Promo slider video limit is 100 MB (images 8 MB); admin card shows an upload progress bar with percentage (per 8 MB chunk, last 5% = server save).
+- Slider video thumbnails autoplay muted + loop (AutoplayThumb sets the muted attribute + play() for Safari/iOS); clicking opens large with sound/controls. Downloadable static flyers (1080×1350) at /flyer-sr/ (flyer-1-servis-ac.jpg, flyer-2-promo-lebaran.jpg, flyer-3-semua-layanan.jpg, Flyer-ServisRumah.zip).
