@@ -35,7 +35,7 @@ export function BusinessProfileCard() {
     event.target.value = "";
     if (!file || !current) return;
     if (!file.type.startsWith("image/")) return void toast.error("Logo harus berupa gambar");
-    if (file.size > MAX_PHOTO_BYTES) return void toast.error("Ukuran logo maksimal 5 MB");
+    if (file.size > MAX_PHOTO_BYTES) return void toast.error("Ukuran logo maksimal 20 MB");
     setUploading(true);
     try {
       const form = new FormData();

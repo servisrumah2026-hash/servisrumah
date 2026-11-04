@@ -42,7 +42,7 @@ export function AfterPhotosManager({ request }: { request: ServiceRequest }) {
           onRemove={(id) => update(idsRef.current.filter((value) => value !== id), "Foto sesudah dihapus")}
           maxPhotos={MAX_AFTER_PHOTOS}
           label="Foto sesudah perbaikan"
-          hint={`(maks. ${MAX_AFTER_PHOTOS} foto, 5 MB per foto)`}
+          hint={`(maks. ${MAX_AFTER_PHOTOS} foto, 20 MB per foto)`}
           testIdPrefix="after-photo"
         />
       ) : (

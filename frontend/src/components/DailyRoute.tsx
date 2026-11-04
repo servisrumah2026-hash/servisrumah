@@ -129,7 +129,7 @@ export function DailyRoute({ isOperator, technicians, onOpen }: { isOperator: bo
     event.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) return void toast.error("File harus berupa gambar");
-    if (file.size > MAX_PHOTO_BYTES) return void toast.error("Ukuran foto maksimal 5 MB");
+    if (file.size > MAX_PHOTO_BYTES) return void toast.error("Ukuran foto maksimal 20 MB");
     setPhotoFile(file);
   };
   const previewUrl = useMemo(() => (photoFile ? URL.createObjectURL(photoFile) : null), [photoFile]);

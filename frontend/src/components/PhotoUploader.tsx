@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { apiErrorMessage, apiUpload } from "@/lib/api";
 import type { PhotoUpload } from "@/lib/servis";
 
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+// Raw upload limit; the server converts HEIC → JPG and shrinks big photos (~1 MB stored).
+export const MAX_PHOTO_BYTES = 20 * 1024 * 1024;
+const isImageFile = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 export const MAX_PHOTOS = 6;
 
 interface PhotoUploaderProps {
@@ -25,7 +27,7 @@ export function PhotoUploader({
   onRemove,
   maxPhotos = MAX_PHOTOS,
   label = "Foto kerusakan",
-  hint = "(opsional, maks. 5 MB per foto)",
+  hint = "(opsional, maks. 20 MB per foto · foto iPhone/HEIC otomatis diubah ke JPG)",
   testIdPrefix = "photo",
 }: PhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,12 +46,12 @@ export function PhotoUploader({
     const room = maxPhotos - photos.length;
     if (files.length > room) toast.warning(`Maksimal ${maxPhotos} foto`);
     for (const file of files.slice(0, Math.max(room, 0))) {
-      if (!file.type.startsWith("image/")) {
+      if (!isImageFile(file)) {
         toast.error(`${file.name} bukan file gambar`);
         continue;
       }
       if (file.size > MAX_PHOTO_BYTES) {
-        toast.error(`${file.name} melebihi batas 5 MB`);
+        toast.error(`${file.name} melebihi batas 20 MB`);
         continue;
       }
       setUploading((count) => count + 1);
@@ -99,7 +101,7 @@ export function PhotoUploader({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.heic,.heif"
         multiple
         className="hidden"
         onChange={handleFiles}
