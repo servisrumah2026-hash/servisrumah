@@ -23,7 +23,7 @@ WIB = "Asia/Jakarta"
 IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 VIDEO_TYPES = {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"}
 MAX_IMAGE = 8 * 1024 * 1024
-MAX_VIDEO = 50 * 1024 * 1024
+MAX_VIDEO = 100 * 1024 * 1024
 
 
 def _status(doc: dict, today: str) -> str:
@@ -91,7 +91,7 @@ async def finish_ad_upload(upload_id: str, content_type: str = Form(...), captio
     size = len(data)
     if size > (MAX_IMAGE if kind == "image" else MAX_VIDEO):
         await chunked_upload.discard(upload_id)
-        raise HTTPException(status_code=413, detail="Gambar maks. 8 MB, video maks. 50 MB")
+        raise HTTPException(status_code=413, detail="Gambar maks. 8 MB, video maks. 100 MB")
     ad_id = uuid4().hex
     ext = (IMAGE_TYPES | VIDEO_TYPES)[content_type]
     try:

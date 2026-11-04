@@ -29,7 +29,7 @@ const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateStri
 export function AdsAdminCard() {
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<{ label: string; percent: number } | null>(null);
   const ads = useQuery({ queryKey: ADMIN_KEY, queryFn: () => apiGet<AdItem[]>("/superadmin/ads") });
   const items = ads.data ?? [];
   const refresh = () => {
@@ -37,18 +37,21 @@ export function AdsAdminCard() {
     void queryClient.invalidateQueries({ queryKey: ADS_QUERY_KEY });
   };
 
-  const uploadOne = async (file: File) => {
+  const uploadOne = async (file: File, label: string) => {
     const type = fileType(file);
     const isImage = IMAGE_TYPES.includes(type);
     if (!isImage && !VIDEO_TYPES.includes(type)) throw new Error(`${file.name}: format harus JPG/PNG/WEBP atau MP4/WEBM/MOV`);
-    if (file.size > (isImage ? 8 : 50) * 1024 * 1024) throw new Error(`${file.name}: gambar maks. 8 MB, video maks. 50 MB`);
+    if (file.size > (isImage ? 8 : 100) * 1024 * 1024) throw new Error(`${file.name}: gambar maks. 8 MB, video maks. 100 MB`);
     const session = await apiPost<UploadSession>("/superadmin/uploads");
     const total = Math.max(1, Math.ceil(file.size / session.chunk_size));
     for (let index = 0; index < total; index += 1) {
       const form = new FormData();
       form.append("file", file.slice(index * session.chunk_size, (index + 1) * session.chunk_size), file.name);
       await apiUpload(`/superadmin/uploads/${session.upload_id}/chunk?index=${index}`, form);
+      // Chunks carry the bytes; keep the last 5% for the server-side save so 100% means "done".
+      setUploading({ label, percent: Math.round(((index + 1) / total) * 95) });
     }
+    setUploading({ label: `${label} · menyimpan…`, percent: 97 });
     const finish = new FormData();
     finish.append("content_type", type);
     finish.append("caption", "");
@@ -58,9 +61,11 @@ export function AdsAdminCard() {
   const uploadFiles = async (files: File[]) => {
     let ok = 0;
     for (const [index, file] of files.entries()) {
-      setUploading(`Mengunggah ${index + 1}/${files.length}: ${file.name}`);
+      const label = `Mengunggah ${files.length > 1 ? `${index + 1}/${files.length}: ` : ""}${file.name}`;
+      setUploading({ label, percent: 0 });
       try {
-        await uploadOne(file);
+        await uploadOne(file, label);
+        setUploading({ label, percent: 100 });
         ok += 1;
       } catch (error) {
         toast.error(error instanceof Error && !("status" in error) ? error.message : apiErrorMessage(error, `Gagal mengunggah ${file.name}`), { duration: 10000 });
@@ -113,14 +118,25 @@ export function AdsAdminCard() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 font-heading text-lg font-bold text-slate-900" data-testid="ads-admin-title"><Images className="size-5 text-[#0F52BA]" />Slider flyer & video promo</h3>
-          <p className="mt-1 text-sm text-slate-500" data-testid="ads-admin-help">Tampil kecil di bawah gambar "Servis panggilan ke rumah" di beranda; diklik jadi besar. Gambar JPG/PNG/WEBP ≤ 8 MB (disarankan potret 4:5, mis. 1080×1350), video MP4 ≤ 50 MB (≤ 60 detik). Maks. 12 konten.</p>
+          <p className="mt-1 text-sm text-slate-500" data-testid="ads-admin-help">Tampil kecil di bawah gambar "Servis panggilan ke rumah" di beranda; diklik jadi besar. Gambar JPG/PNG/WEBP ≤ 8 MB (disarankan potret 4:5, mis. 1080×1350), video MP4/MOV ≤ 100 MB (≤ 60 detik). Maks. 12 konten.</p>
         </div>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600" data-testid="ads-admin-count">{items.filter((item) => item.schedule_status === "live").length} tayang · {items.length} total · dibuka {totalOpens.toLocaleString("id-ID")}×</span>
       </div>
       <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm" className="hidden" onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) void uploadFiles(files); }} data-testid="ads-admin-file-input" />
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button type="button" onClick={() => fileRef.current?.click()} disabled={uploading !== null || items.length >= 12} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="ads-admin-upload-button"><Upload className="size-4" />Unggah flyer / video</Button>
-        {uploading && <span className="text-sm text-slate-500" data-testid="ads-admin-uploading">{uploading}</span>}
+        {uploading && (
+          <div className="min-w-[220px] flex-1" data-testid="ads-admin-uploading">
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="truncate text-slate-600" data-testid="ads-admin-uploading-label">{uploading.label}</span>
+              <span className="font-bold tabular-nums text-[#0F52BA]" data-testid="ads-admin-uploading-percent">{uploading.percent}%</span>
+            </div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-[#0F52BA] transition-[width] duration-300 ease-out" style={{ width: `${uploading.percent}%` }} data-testid="ads-admin-uploading-bar" />
+            </div>
+            <p className="mt-1 text-xs text-slate-400">Jangan tutup halaman sampai selesai.</p>
+          </div>
+        )}
       </div>
       {items.length === 0 ? (
         <p className="mt-4 rounded-lg border-2 border-dashed border-slate-200 bg-[#F8FAFC] p-6 text-center text-sm text-slate-400" data-testid="ads-admin-empty">Belum ada konten. Slider tidak tampil di beranda sampai ada konten aktif.</p>

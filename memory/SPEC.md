@@ -277,3 +277,4 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Homepage strip auto-advances one thumbnail every 4 s, loops, pauses on hover/touch/open viewer and on prefers-reduced-motion.
 - Favicon / apple-touch-icon now generated from public/logo.png (ServisRumah logo), cache-busted with ?v=2.
 - Chunked uploads (tutorial video + slider) are stored in MongoDB (`upload_sessions` + `upload_chunks`, 8 MB chunks, TTL 1 day) via backend/lib/chunked_upload.py — production has multiple backend replicas, so local temp files broke multi-chunk uploads ("Sesi unggah tidak ditemukan").
+- Promo slider video limit is 100 MB (images 8 MB); admin card shows an upload progress bar with percentage (per 8 MB chunk, last 5% = server save).
