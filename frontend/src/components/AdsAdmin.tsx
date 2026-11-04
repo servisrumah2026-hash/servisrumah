@@ -1,16 +1,23 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Images, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarRange, Eye, EyeOff, Images, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost, apiUpload } from "@/lib/api";
-import type { AdItem, AdReorder, AdUpdate, UploadSession } from "@/lib/servis";
+import { apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost, apiPut, apiUpload } from "@/lib/api";
+import type { AdItem, AdReorder, AdSchedule, AdUpdate, UploadSession } from "@/lib/servis";
 import { ADS_QUERY_KEY } from "@/components/AdSlider";
 
 const ADMIN_KEY = ["superadmin-ads"] as const;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+const STATUS: Record<AdItem["schedule_status"], { label: string; className: string }> = {
+  live: { label: "Sedang tayang", className: "bg-emerald-50 text-emerald-700" },
+  scheduled: { label: "Terjadwal", className: "bg-amber-50 text-amber-700" },
+  ended: { label: "Sudah berakhir", className: "bg-slate-100 text-slate-500" },
+  hidden: { label: "Disembunyikan", className: "bg-slate-100 text-slate-500" },
+};
+const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
 
 /** Super admin: flyers & short videos for the homepage slider (under the hero image). */
 export function AdsAdminCard() {
@@ -61,6 +68,20 @@ export function AdsAdminCard() {
     onSuccess: refresh,
     onError: (error) => toast.error(apiErrorMessage(error, "Gagal menyimpan")),
   });
+  const schedule = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: AdSchedule }) => apiPut<AdItem>(`/superadmin/ads/${id}/schedule`, payload),
+    onSuccess: () => { refresh(); toast.success("Jadwal tayang disimpan"); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal menyimpan jadwal")),
+  });
+  const setDate = (item: AdItem, field: keyof AdSchedule, value: string) => {
+    const payload: AdSchedule = { starts_on: item.starts_on, ends_on: item.ends_on, [field]: value || null };
+    if (payload.starts_on && payload.ends_on && payload.ends_on < payload.starts_on) {
+      toast.error("Tanggal berakhir harus sama atau setelah tanggal mulai");
+      return;
+    }
+    schedule.mutate({ id: item.id, payload });
+  };
+  const totalOpens = items.reduce((sum, item) => sum + item.opens, 0);
   const reorder = useMutation({
     mutationFn: (payload: AdReorder) => apiPost<AdItem[]>("/superadmin/ads/reorder", payload),
     onSuccess: refresh,
@@ -85,7 +106,7 @@ export function AdsAdminCard() {
           <h3 className="flex items-center gap-2 font-heading text-lg font-bold text-slate-900" data-testid="ads-admin-title"><Images className="size-5 text-[#0F52BA]" />Slider flyer & video promo</h3>
           <p className="mt-1 text-sm text-slate-500" data-testid="ads-admin-help">Tampil kecil di bawah gambar "Servis panggilan ke rumah" di beranda; diklik jadi besar. Gambar JPG/PNG/WEBP ≤ 8 MB (disarankan potret 4:5, mis. 1080×1350), video MP4 ≤ 50 MB (≤ 60 detik). Maks. 12 konten.</p>
         </div>
-        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600" data-testid="ads-admin-count">{items.filter((item) => item.active).length} tayang · {items.length} total</span>
+        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600" data-testid="ads-admin-count">{items.filter((item) => item.schedule_status === "live").length} tayang · {items.length} total · dibuka {totalOpens.toLocaleString("id-ID")}×</span>
       </div>
       <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" className="hidden" onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) void uploadFiles(files); }} data-testid="ads-admin-file-input" />
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -104,6 +125,19 @@ export function AdsAdminCard() {
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{item.kind === "image" ? "Flyer" : "Video"} · {item.size >= 1024 * 1024 ? `${(item.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(item.size / 1024))} KB`}</p>
                 <Input defaultValue={item.caption} maxLength={140} placeholder="Keterangan singkat (opsional)" onBlur={(event) => { if (event.target.value !== item.caption) update.mutate({ id: item.id, payload: { caption: event.target.value } }); }} className="mt-1 h-9" data-testid={`ads-admin-caption-input-${index}`} />
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className={`rounded-full px-2 py-0.5 font-bold ${STATUS[item.schedule_status].className}`} data-testid={`ads-admin-status-${index}`}>{STATUS[item.schedule_status].label}</span>
+                  <span className="flex items-center gap-1 font-semibold text-slate-600" data-testid={`ads-admin-stats-${index}`}><BarChart3 className="size-3.5 text-[#0F52BA]" />Dibuka {item.opens.toLocaleString("id-ID")}× · {item.unique_viewers.toLocaleString("id-ID")} pengunjung</span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <CalendarRange className="size-3.5" />
+                  <label className="flex items-center gap-1">Mulai<input type="date" value={item.starts_on ?? ""} max={item.ends_on ?? undefined} onChange={(event) => setDate(item, "starts_on", event.target.value)} className="h-8 rounded-md border border-slate-200 px-2 text-slate-700" data-testid={`ads-admin-start-input-${index}`} /></label>
+                  <label className="flex items-center gap-1">Berakhir<input type="date" value={item.ends_on ?? ""} min={item.starts_on ?? undefined} onChange={(event) => setDate(item, "ends_on", event.target.value)} className="h-8 rounded-md border border-slate-200 px-2 text-slate-700" data-testid={`ads-admin-end-input-${index}`} /></label>
+                  {(item.starts_on || item.ends_on) ? (
+                    <button type="button" onClick={() => schedule.mutate({ id: item.id, payload: { starts_on: null, ends_on: null } })} className="font-semibold text-[#0F52BA] hover:underline" data-testid={`ads-admin-clear-schedule-${index}`}>Hapus jadwal</button>
+                  ) : <span data-testid={`ads-admin-schedule-note-${index}`}>Tanpa jadwal = tayang terus</span>}
+                  {item.ends_on && <span className="sr-only">Berakhir {formatDate(item.ends_on)}</span>}
+                </div>
               </div>
               <div className="flex items-center gap-1">
                 <Button type="button" variant="ghost" size="icon" onClick={() => move(index, -1)} disabled={index === 0 || reorder.isPending} aria-label="Naikkan" data-testid={`ads-admin-up-${index}`}><ArrowUp className="size-4" /></Button>

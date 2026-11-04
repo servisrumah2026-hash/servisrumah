@@ -270,3 +270,9 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Super Admin → tab Operator → AdsAdminCard: unggah banyak file (JPG/PNG/WEBP ≤8 MB, MP4/WEBM/MOV ≤50 MB, maks. 12), keterangan, naik/turun urutan, sembunyikan/tampilkan, hapus.
 - Backend routers/ads.py (db.ad_items, Emergent Object Storage): GET /api/ads (aktif), GET /api/ads/file/{id} (Range, cache /tmp), GET/PATCH/DELETE /api/superadmin/ads[/{id}], POST /api/superadmin/ads/reorder, POST /api/superadmin/ads/{upload_id}/finish. Unggah per potongan lewat POST /api/superadmin/uploads + /{id}/chunk (alias generik dari endpoint video tutorial).
 - Beranda: AdSlider di bawah kartu gambar hero "Servis panggilan ke rumah" — thumbnail kecil 4:5 (3 di HP, 4 di laptop, geser + panah), klik → dialog besar (gambar/video autoplay) dengan panah sebelumnya/berikutnya & penghitung, tanpa tombol aksi. Tersembunyi jika kosong.
+
+## Slider promo — jadwal tayang, geser otomatis, statistik
+- Each ad has optional `starts_on` / `ends_on` (YYYY-MM-DD, WIB, inclusive). Public `GET /api/ads` returns only active items inside their window; admin list shows `schedule_status` (live/scheduled/ended/hidden). `PUT /api/superadmin/ads/{id}/schedule` (400 if end < start; nulls = always on).
+- `POST /api/ads/{id}/view {session_id}` (public, 204) when a visitor opens an item large: `opens` += 1, unique viewers via `ad_views` (ad_id+session_id from browser localStorage). Admin card shows "Dibuka N× · M pengunjung" per item + total.
+- Homepage strip auto-advances one thumbnail every 4 s, loops, pauses on hover/touch/open viewer and on prefers-reduced-motion.
+- Favicon / apple-touch-icon now generated from public/logo.png (ServisRumah logo), cache-busted with ?v=2.

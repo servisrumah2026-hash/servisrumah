@@ -64,6 +64,20 @@ export interface AdItem {
   content_type: string;
   size: number;
   created_at: string;
+  starts_on: string | null;
+  ends_on: string | null;
+  schedule_status: "live" | "scheduled" | "ended" | "hidden";
+  opens: number;
+  unique_viewers: number;
+}
+
+export interface AdSchedule {
+  starts_on: string | null;
+  ends_on: string | null;
+}
+
+export interface AdView {
+  session_id: string;
 }
 
 export interface AdUpdate {

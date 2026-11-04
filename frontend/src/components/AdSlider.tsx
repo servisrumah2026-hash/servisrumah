@@ -2,10 +2,29 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { apiGet } from "@/lib/api";
-import type { AdItem } from "@/lib/servis";
+import { apiGet, apiPost } from "@/lib/api";
+import type { AdItem, AdView } from "@/lib/servis";
 
 export const ADS_QUERY_KEY = ["ads"] as const;
+const AUTOPLAY_MS = 4000;
+
+function viewerSession(): string {
+  const key = "sr_ad_session";
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+function recordView(id: string) {
+  try {
+    void apiPost<null>(`/ads/${id}/view`, { session_id: viewerSession() } satisfies AdView).catch(() => undefined);
+  } catch {
+    /* tracking must never break viewing */
+  }
+}
 
 /** Small thumbnail strip under the hero image; click opens the flyer/video large. Hidden when empty. */
 export function AdSlider() {
@@ -14,6 +33,7 @@ export function AdSlider() {
   const stripRef = useRef<HTMLDivElement>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  const [paused, setPaused] = useState(false);
 
   const updateArrows = () => {
     const el = stripRef.current;
@@ -26,19 +46,49 @@ export function AdSlider() {
     return () => window.removeEventListener("resize", updateArrows);
   }, [items.length]);
 
+  // Auto-advance one thumbnail every few seconds; loops back to the start. Pauses on hover/touch/open viewer.
+  useEffect(() => {
+    if (paused || openIndex !== null || items.length < 2) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => {
+      const el = stripRef.current;
+      if (!el || el.scrollWidth <= el.clientWidth + 4) return;
+      const thumb = el.firstElementChild as HTMLElement | null;
+      const stepPx = (thumb?.offsetWidth ?? el.clientWidth / 3) + 12;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+      el.scrollTo({ left: atEnd ? 0 : el.scrollLeft + stepPx, behavior: "smooth" });
+    }, AUTOPLAY_MS);
+    return () => window.clearInterval(timer);
+  }, [paused, openIndex, items.length]);
+
   if (items.length === 0) return null;
   const scrollBy = (direction: 1 | -1) => stripRef.current?.scrollBy({ left: direction * stripRef.current.clientWidth * 0.8, behavior: "smooth" });
   const current = openIndex !== null ? items[openIndex] : null;
-  const step = (direction: 1 | -1) => setOpenIndex((index) => (index === null ? null : (index + direction + items.length) % items.length));
+  const open = (index: number) => {
+    setOpenIndex(index);
+    recordView(items[index].id);
+  };
+  const step = (direction: 1 | -1) => {
+    if (openIndex === null) return;
+    open((openIndex + direction + items.length) % items.length);
+  };
 
   return (
-    <div className="relative" data-testid="ad-slider">
+    <div
+      className="relative"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onTouchStart={() => setPaused(true)}
+      onTouchEnd={() => window.setTimeout(() => setPaused(false), AUTOPLAY_MS)}
+      data-testid="ad-slider"
+      data-autoplay={paused ? "paused" : "running"}
+    >
       <div ref={stripRef} onScroll={updateArrows} className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="ad-slider-strip">
         {items.map((item, index) => (
           <button
             key={item.id}
             type="button"
-            onClick={() => setOpenIndex(index)}
+            onClick={() => open(index)}
             className="group relative aspect-[4/5] w-[calc((100%-1.5rem)/3)] shrink-0 snap-start overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#0F52BA]/40 hover:shadow-md sm:w-[calc((100%-2.25rem)/4)]"
             aria-label={item.caption || (item.kind === "video" ? "Putar video promo" : "Lihat flyer promo")}
             data-testid={`ad-slider-thumb-${index}`}
