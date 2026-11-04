@@ -601,3 +601,13 @@ class UnconfirmedVisits(BaseModel):
     date: str
     total_visits: int  # not-started visits that day
     visits: list[UnconfirmedVisit]  # of those, customer hasn't confirmed presence
+
+
+class RequestBulkDelete(BaseModel):
+    """Super admin: permanently remove sample/simulation orders (and their notifications + photos)."""
+    ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class RequestBulkDeleteResult(BaseModel):
+    deleted: int
+    photos_deleted: int

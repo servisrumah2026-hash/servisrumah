@@ -1435,3 +1435,13 @@ export interface ApplicationSubmitted {
 export interface ApplicationDecision {
   note: string;
 }
+
+/** Super admin bulk removal of sample orders (mirror of RequestBulkDelete / RequestBulkDeleteResult). */
+export interface RequestBulkDelete {
+  ids: string[];
+}
+
+export interface RequestBulkDeleteResult {
+  deleted: number;
+  photos_deleted: number;
+}

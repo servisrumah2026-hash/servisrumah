@@ -18,7 +18,7 @@ from lib.staff_alerts import lock_map
 from lib.staff_access import RESERVED_PATHS, get_staff_access, login_url, photo_url
 from models.service import OwnerReportSettings, OwnerReportView, ReplyTemplateSet
 from models.auth import StaffAccess, StaffAccessView, TemporaryPassword
-from models.service import ServiceRequest
+from models.service import RequestBulkDelete, RequestBulkDeleteResult, ServiceRequest
 import asyncio
 
 import httpx
@@ -503,3 +503,20 @@ async def set_operator_active(user_id: str, payload: ActiveUpdate) -> OperatorAc
     if not payload.active:
         await db.sessions.delete_many({"user_id": user_id})
     return _operator(await _operator_or_404(user_id))
+
+
+@router.post("/service-requests/bulk-delete", response_model=RequestBulkDeleteResult)
+async def bulk_delete_requests(payload: RequestBulkDelete) -> RequestBulkDeleteResult:
+    ids = list(dict.fromkeys(payload.ids))
+    documents = await db.service_requests.find({"id": {"$in": ids}}, {"photo_ids": 1, "before_photo_ids": 1, "after_photo_ids": 1, "signature_photo_id": 1}).to_list(len(ids))
+    photo_ids: set[str] = set()
+    for document in documents:
+        for key in ("photo_ids", "before_photo_ids", "after_photo_ids"):
+            photo_ids.update(document.get(key) or [])
+        if document.get("signature_photo_id"):
+            photo_ids.add(document["signature_photo_id"])
+    found = [document["_id"] for document in documents]
+    result = await db.service_requests.delete_many({"_id": {"$in": found}})
+    await db.notifications.delete_many({"request_id": {"$in": ids}})
+    photos = await db.photos.delete_many({"id": {"$in": list(photo_ids)}}) if photo_ids else None
+    return RequestBulkDeleteResult(deleted=result.deleted_count, photos_deleted=photos.deleted_count if photos else 0)
