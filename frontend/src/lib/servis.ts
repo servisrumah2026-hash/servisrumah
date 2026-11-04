@@ -54,6 +54,27 @@ export interface TutorialPoster {
   photo_id: string | null;
 }
 
+export interface AdItem {
+  id: string;
+  kind: "image" | "video";
+  url: string;
+  caption: string;
+  active: boolean;
+  order: number;
+  content_type: string;
+  size: number;
+  created_at: string;
+}
+
+export interface AdUpdate {
+  caption?: string;
+  active?: boolean;
+}
+
+export interface AdReorder {
+  ids: string[];
+}
+
 export interface TutorialVideoDetails {
   title: string;
   steps: string[];

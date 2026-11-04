@@ -4,6 +4,7 @@ import { PromoBanner } from "@/components/PromoBanner";
 import { HomeAbout } from "@/components/HomeAbout";
 import { FeaturedReviews } from "@/components/FeaturedReviews";
 import { TutorialVideoButton, trackTutorialBooking } from "@/components/TutorialVideo";
+import { AdSlider } from "@/components/AdSlider";
 import { LandingLinks } from "@/components/LandingLayout";
 import { HOME_META, usePageMeta } from "@/lib/usePageMeta";
 import { BUSINESS, whatsappUrl } from "@/content/business";
@@ -189,10 +190,13 @@ export default function Home() {
             <div className="mt-8 flex flex-wrap items-center gap-4"><Button type="button" onClick={() => scrollTo("request-section")} className="h-11 bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="hero-book-button">Jadwalkan servis <ArrowRight className="size-4" /></Button><button type="button" onClick={() => scrollTo("tracking-section")} className="flex items-center gap-2 text-sm font-bold text-slate-600 transition-colors hover:text-[#0F52BA]" data-testid="hero-track-button"><Search className="size-4" />Lacak permintaan</button><TutorialVideoButton onBook={() => scrollTo("request-section")} /></div>
             <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3 text-xs font-semibold text-slate-500" data-testid="hero-proof-row"><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Estimasi transparan</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Garansi servis</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-emerald-600" />Notifikasi progres</span></div>
           </div>
+          <div className="flex min-w-0 flex-col gap-4">
           <div className="relative min-h-[330px] overflow-hidden rounded-3xl bg-[#0F52BA] shadow-[0_28px_70px_-30px_rgba(15,82,186,0.7)]" data-testid="hero-image-card">
             <img src="https://images.unsplash.com/photo-1792799888905-8696bd32a11a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwyfHxhcHBsaWFuY2UlMjByZXBhaXIlMjB0ZWNobmljaWFuJTIwZml4aW5nJTIwYWlyJTIwY29uZGl0aW9uZXIlMjByZWZyaWdlcmF0b3IlMjB3YXNoaW5nJTIwbWFjaGluZXxlbnwwfHx8fDE3OTM1ODExMzh8MA&ixlib=rb-4.1.0&q=85" alt="Teknisi memperbaiki alat rumah tangga" className="absolute inset-0 size-full object-cover opacity-80" data-testid="hero-technician-image" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#062e70] via-transparent to-blue-900/10" />
             <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between gap-4 text-white"><div><p className="text-sm font-semibold text-blue-100" data-testid="hero-image-eyebrow">Servis panggilan ke rumah</p><p className="mt-1 font-heading text-xl font-bold" data-testid="hero-image-title">Satu pesan, teknisi meluncur.</p></div><div className="flex size-12 shrink-0 animate-soft-float items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md"><ShieldCheck className="size-6" /></div></div>
+          </div>
+            <AdSlider />
           </div>
         </div>
       </section>

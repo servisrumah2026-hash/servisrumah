@@ -175,3 +175,8 @@ async def tutorial_stats(days: int = Query(default=30, ge=1, le=365), _: dict = 
         booking_rate=round(counts["booked"] / played * 100, 1) if played else 0.0,
         by_page=by_page,
     )
+
+
+# Same chunked-upload session endpoints under a generic path (used by the ad slider uploads too).
+router.add_api_route("/superadmin/uploads", start_upload, methods=["POST"], response_model=UploadSession)
+router.add_api_route("/superadmin/uploads/{upload_id}/chunk", upload_chunk, methods=["POST"])

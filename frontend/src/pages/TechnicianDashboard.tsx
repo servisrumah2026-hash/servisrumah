@@ -52,6 +52,7 @@ import { BulkAssignBar } from "@/components/BulkAssignBar";
 import { RouteToCustomerButton, StaffPaymentCard } from "@/components/StaffPaymentCard";
 import { FinancePanel, OperatorsPanel } from "@/components/SuperAdminPanels";
 import { TutorialVideoAdminCard } from "@/components/TutorialVideoAdmin";
+import { AdsAdminCard } from "@/components/AdsAdmin";
 import { WarrantyClaimAdmin } from "@/components/WarrantyClaimAdmin";
 import { LocationSharer } from "@/components/LocationSharer";
 import { EMPTY_SIGNATURE, SignaturePad, resolveSignature, signatureReady, type SignatureValue } from "@/components/SignaturePad";
@@ -498,7 +499,7 @@ function StaffDashboard() {
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5 space-y-5"><FinancePanel /><OwnerReportCard /></div>
         ) : view === "operators" && isSuperAdmin ? (
-          <div className="mt-5 space-y-5"><StaffAccessCard /><TutorialVideoAdminCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
+          <div className="mt-5 space-y-5"><StaffAccessCard /><TutorialVideoAdminCard /><AdsAdminCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (

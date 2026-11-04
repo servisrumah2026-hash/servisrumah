@@ -265,3 +265,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Sampul: PUT /api/superadmin/tutorial-video/poster {photo_id|null} (gambar via /api/photos) → poster_url dipakai <video poster> & kartu sampul.
 - Video juga tampil di semua halaman /layanan/* dan /area/* (TutorialVideoSection: kartu sampul + 4 langkah → dialog sama; "Pesan sekarang" → /?pesan=<kategori>).
 - Statistik: POST /api/tutorial-video/events {event: open|play|complete|booked, session_id (localStorage sr_tutorial_session), page} — unik per sesi+event di db.tutorial_events; "booked" dikirim saat pesanan dibuat ≤7 hari setelah play (sr_tutorial_watched_at). GET /api/superadmin/tutorial-video/stats?days= → TutorialStats, tampil di kartu admin (7/30/90 hari).
+
+## Slider flyer & video promo (beranda)
+- Super Admin → tab Operator → AdsAdminCard: unggah banyak file (JPG/PNG/WEBP ≤8 MB, MP4/WEBM/MOV ≤50 MB, maks. 12), keterangan, naik/turun urutan, sembunyikan/tampilkan, hapus.
+- Backend routers/ads.py (db.ad_items, Emergent Object Storage): GET /api/ads (aktif), GET /api/ads/file/{id} (Range, cache /tmp), GET/PATCH/DELETE /api/superadmin/ads[/{id}], POST /api/superadmin/ads/reorder, POST /api/superadmin/ads/{upload_id}/finish. Unggah per potongan lewat POST /api/superadmin/uploads + /{id}/chunk (alias generik dari endpoint video tutorial).
+- Beranda: AdSlider di bawah kartu gambar hero "Servis panggilan ke rumah" — thumbnail kecil 4:5 (3 di HP, 4 di laptop, geser + panah), klik → dialog besar (gambar/video autoplay) dengan panah sebelumnya/berikutnya & penghitung, tanpa tombol aksi. Tersembunyi jika kosong.

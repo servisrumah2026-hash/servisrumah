@@ -1,0 +1,120 @@
+import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Images, Trash2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost, apiUpload } from "@/lib/api";
+import type { AdItem, AdReorder, AdUpdate, UploadSession } from "@/lib/servis";
+import { ADS_QUERY_KEY } from "@/components/AdSlider";
+
+const ADMIN_KEY = ["superadmin-ads"] as const;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+
+/** Super admin: flyers & short videos for the homepage slider (under the hero image). */
+export function AdsAdminCard() {
+  const queryClient = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const ads = useQuery({ queryKey: ADMIN_KEY, queryFn: () => apiGet<AdItem[]>("/superadmin/ads") });
+  const items = ads.data ?? [];
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ADMIN_KEY });
+    void queryClient.invalidateQueries({ queryKey: ADS_QUERY_KEY });
+  };
+
+  const uploadOne = async (file: File) => {
+    const isImage = IMAGE_TYPES.includes(file.type);
+    if (!isImage && !VIDEO_TYPES.includes(file.type)) throw new Error(`${file.name}: format harus JPG/PNG/WEBP atau MP4/WEBM/MOV`);
+    if (file.size > (isImage ? 8 : 50) * 1024 * 1024) throw new Error(`${file.name}: gambar maks. 8 MB, video maks. 50 MB`);
+    const session = await apiPost<UploadSession>("/superadmin/uploads");
+    const total = Math.max(1, Math.ceil(file.size / session.chunk_size));
+    for (let index = 0; index < total; index += 1) {
+      const form = new FormData();
+      form.append("file", file.slice(index * session.chunk_size, (index + 1) * session.chunk_size), file.name);
+      await apiUpload(`/superadmin/uploads/${session.upload_id}/chunk?index=${index}`, form);
+    }
+    const finish = new FormData();
+    finish.append("content_type", file.type);
+    finish.append("caption", "");
+    await apiUpload<AdItem>(`/superadmin/ads/${session.upload_id}/finish`, finish);
+  };
+
+  const uploadFiles = async (files: File[]) => {
+    for (const [index, file] of files.entries()) {
+      setUploading(`Mengunggah ${index + 1}/${files.length}: ${file.name}`);
+      try {
+        await uploadOne(file);
+      } catch (error) {
+        toast.error(error instanceof Error && !("status" in error) ? error.message : apiErrorMessage(error, `Gagal mengunggah ${file.name}`));
+      }
+    }
+    setUploading(null);
+    if (fileRef.current) fileRef.current.value = "";
+    refresh();
+    toast.success("Slider diperbarui");
+  };
+
+  const update = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: AdUpdate }) => apiPatch<AdItem>(`/superadmin/ads/${id}`, payload),
+    onSuccess: refresh,
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal menyimpan")),
+  });
+  const reorder = useMutation({
+    mutationFn: (payload: AdReorder) => apiPost<AdItem[]>("/superadmin/ads/reorder", payload),
+    onSuccess: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiDelete(`/superadmin/ads/${id}`),
+    onSuccess: () => { refresh(); toast.success("Konten dihapus"); },
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal menghapus")),
+  });
+  const move = (index: number, direction: -1 | 1) => {
+    const ids = items.map((item) => item.id);
+    const target = index + direction;
+    if (target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    reorder.mutate({ ids });
+  };
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" data-testid="ads-admin-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 font-heading text-lg font-bold text-slate-900" data-testid="ads-admin-title"><Images className="size-5 text-[#0F52BA]" />Slider flyer & video promo</h3>
+          <p className="mt-1 text-sm text-slate-500" data-testid="ads-admin-help">Tampil kecil di bawah gambar "Servis panggilan ke rumah" di beranda; diklik jadi besar. Gambar JPG/PNG/WEBP ≤ 8 MB (disarankan potret 4:5, mis. 1080×1350), video MP4 ≤ 50 MB (≤ 60 detik). Maks. 12 konten.</p>
+        </div>
+        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600" data-testid="ads-admin-count">{items.filter((item) => item.active).length} tayang · {items.length} total</span>
+      </div>
+      <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" className="hidden" onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) void uploadFiles(files); }} data-testid="ads-admin-file-input" />
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={() => fileRef.current?.click()} disabled={uploading !== null || items.length >= 12} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="ads-admin-upload-button"><Upload className="size-4" />Unggah flyer / video</Button>
+        {uploading && <span className="text-sm text-slate-500" data-testid="ads-admin-uploading">{uploading}</span>}
+      </div>
+      {items.length === 0 ? (
+        <p className="mt-4 rounded-lg border-2 border-dashed border-slate-200 bg-[#F8FAFC] p-6 text-center text-sm text-slate-400" data-testid="ads-admin-empty">Belum ada konten. Slider tidak tampil di beranda sampai ada konten aktif.</p>
+      ) : (
+        <ul className="mt-4 space-y-3" data-testid="ads-admin-list">
+          {items.map((item, index) => (
+            <li key={item.id} className={`flex flex-wrap items-center gap-3 rounded-xl border p-3 transition-opacity duration-150 ${item.active ? "border-slate-200" : "border-dashed border-slate-300 opacity-60"}`} data-testid={`ads-admin-item-${index}`}>
+              <div className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                {item.kind === "image" ? <img src={item.url} alt="" className="size-full object-cover" /> : <video src={`${item.url}#t=0.5`} muted preload="metadata" className="size-full object-cover" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{item.kind === "image" ? "Flyer" : "Video"} · {item.size >= 1024 * 1024 ? `${(item.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(item.size / 1024))} KB`}</p>
+                <Input defaultValue={item.caption} maxLength={140} placeholder="Keterangan singkat (opsional)" onBlur={(event) => { if (event.target.value !== item.caption) update.mutate({ id: item.id, payload: { caption: event.target.value } }); }} className="mt-1 h-9" data-testid={`ads-admin-caption-input-${index}`} />
+              </div>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="ghost" size="icon" onClick={() => move(index, -1)} disabled={index === 0 || reorder.isPending} aria-label="Naikkan" data-testid={`ads-admin-up-${index}`}><ArrowUp className="size-4" /></Button>
+                <Button type="button" variant="ghost" size="icon" onClick={() => move(index, 1)} disabled={index === items.length - 1 || reorder.isPending} aria-label="Turunkan" data-testid={`ads-admin-down-${index}`}><ArrowDown className="size-4" /></Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => update.mutate({ id: item.id, payload: { active: !item.active } })} data-testid={`ads-admin-toggle-${index}`}>{item.active ? <><EyeOff className="size-4" />Sembunyikan</> : <><Eye className="size-4" />Tampilkan</>}</Button>
+                <Button type="button" variant="ghost" size="icon" onClick={() => { if (window.confirm("Hapus konten ini dari slider?")) remove.mutate(item.id); }} className="text-red-600 hover:text-red-700" aria-label="Hapus" data-testid={`ads-admin-delete-${index}`}><Trash2 className="size-4" /></Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
