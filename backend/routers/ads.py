@@ -12,6 +12,7 @@ from lib.storage import APP_NAME, download_object_to, put_object
 from lib.dates import today_iso
 from models.ad import AdItem, AdReorder, AdSchedule, AdUpdate, AdView
 from models.service import utcnow
+from lib import chunked_upload
 from routers.tutorial_video import UPLOAD_ID, WORK_DIR
 
 logger = logging.getLogger(__name__)
@@ -84,23 +85,21 @@ async def finish_ad_upload(upload_id: str, content_type: str = Form(...), captio
     kind = "image" if content_type in IMAGE_TYPES else "video" if content_type in VIDEO_TYPES else None
     if kind is None:
         raise HTTPException(status_code=400, detail="Format harus JPG/PNG/WEBP atau MP4/WEBM/MOV")
-    part = os.path.join(WORK_DIR, f"upload-{upload_id}")
-    if not os.path.exists(part) or os.path.getsize(part) == 0:
-        raise HTTPException(status_code=400, detail="File kosong")
-    size = os.path.getsize(part)
+    data = await chunked_upload.assemble(upload_id)
+    if not data:
+        raise HTTPException(status_code=400, detail="File kosong atau sesi unggah kedaluwarsa, ulangi unggah")
+    size = len(data)
     if size > (MAX_IMAGE if kind == "image" else MAX_VIDEO):
-        os.remove(part)
+        await chunked_upload.discard(upload_id)
         raise HTTPException(status_code=413, detail="Gambar maks. 8 MB, video maks. 50 MB")
     ad_id = uuid4().hex
     ext = (IMAGE_TYPES | VIDEO_TYPES)[content_type]
-    with open(part, "rb") as handle:
-        data = handle.read()
     try:
         result = await put_object(f"{APP_NAME}/ads/{ad_id}.{ext}", data, content_type)
     except Exception as exc:  # noqa: BLE001
         logger.error("ad upload failed: %s", exc)
         raise HTTPException(status_code=502, detail="Penyimpanan sedang bermasalah, coba lagi") from exc
-    os.replace(part, os.path.join(WORK_DIR, f"ad-{ad_id}.{ext}"))
+    await chunked_upload.discard(upload_id)
     last = await db.ad_items.find_one(sort=[("order", -1)])
     doc = {"id": ad_id, "kind": kind, "storage_path": result["path"], "ext": ext, "content_type": content_type, "size": size,
            "caption": caption.strip(), "active": True, "order": (last or {}).get("order", -1) + 1, "created_at": utcnow()}

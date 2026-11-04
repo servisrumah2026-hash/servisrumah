@@ -11,6 +11,12 @@ import { ADS_QUERY_KEY } from "@/components/AdSlider";
 const ADMIN_KEY = ["superadmin-ads"] as const;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+const EXT_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
+/** Browsers (Safari/macOS) sometimes report an empty or non-standard type (e.g. video/x-m4v) — fall back to the extension. */
+const fileType = (file: File) => {
+  if (IMAGE_TYPES.includes(file.type) || VIDEO_TYPES.includes(file.type)) return file.type;
+  return EXT_TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? file.type;
+};
 const STATUS: Record<AdItem["schedule_status"], { label: string; className: string }> = {
   live: { label: "Sedang tayang", className: "bg-emerald-50 text-emerald-700" },
   scheduled: { label: "Terjadwal", className: "bg-amber-50 text-amber-700" },
@@ -32,8 +38,9 @@ export function AdsAdminCard() {
   };
 
   const uploadOne = async (file: File) => {
-    const isImage = IMAGE_TYPES.includes(file.type);
-    if (!isImage && !VIDEO_TYPES.includes(file.type)) throw new Error(`${file.name}: format harus JPG/PNG/WEBP atau MP4/WEBM/MOV`);
+    const type = fileType(file);
+    const isImage = IMAGE_TYPES.includes(type);
+    if (!isImage && !VIDEO_TYPES.includes(type)) throw new Error(`${file.name}: format harus JPG/PNG/WEBP atau MP4/WEBM/MOV`);
     if (file.size > (isImage ? 8 : 50) * 1024 * 1024) throw new Error(`${file.name}: gambar maks. 8 MB, video maks. 50 MB`);
     const session = await apiPost<UploadSession>("/superadmin/uploads");
     const total = Math.max(1, Math.ceil(file.size / session.chunk_size));
@@ -43,24 +50,26 @@ export function AdsAdminCard() {
       await apiUpload(`/superadmin/uploads/${session.upload_id}/chunk?index=${index}`, form);
     }
     const finish = new FormData();
-    finish.append("content_type", file.type);
+    finish.append("content_type", type);
     finish.append("caption", "");
     await apiUpload<AdItem>(`/superadmin/ads/${session.upload_id}/finish`, finish);
   };
 
   const uploadFiles = async (files: File[]) => {
+    let ok = 0;
     for (const [index, file] of files.entries()) {
       setUploading(`Mengunggah ${index + 1}/${files.length}: ${file.name}`);
       try {
         await uploadOne(file);
+        ok += 1;
       } catch (error) {
-        toast.error(error instanceof Error && !("status" in error) ? error.message : apiErrorMessage(error, `Gagal mengunggah ${file.name}`));
+        toast.error(error instanceof Error && !("status" in error) ? error.message : apiErrorMessage(error, `Gagal mengunggah ${file.name}`), { duration: 10000 });
       }
     }
     setUploading(null);
     if (fileRef.current) fileRef.current.value = "";
     refresh();
-    toast.success("Slider diperbarui");
+    if (ok > 0) toast.success(`${ok} konten ditambahkan ke slider`);
   };
 
   const update = useMutation({
@@ -108,7 +117,7 @@ export function AdsAdminCard() {
         </div>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600" data-testid="ads-admin-count">{items.filter((item) => item.schedule_status === "live").length} tayang · {items.length} total · dibuka {totalOpens.toLocaleString("id-ID")}×</span>
       </div>
-      <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" className="hidden" onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) void uploadFiles(files); }} data-testid="ads-admin-file-input" />
+      <input ref={fileRef} type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm" className="hidden" onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) void uploadFiles(files); }} data-testid="ads-admin-file-input" />
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button type="button" onClick={() => fileRef.current?.click()} disabled={uploading !== null || items.length >= 12} className="bg-[#0F52BA] hover:bg-[#0B3C88]" data-testid="ads-admin-upload-button"><Upload className="size-4" />Unggah flyer / video</Button>
         {uploading && <span className="text-sm text-slate-500" data-testid="ads-admin-uploading">{uploading}</span>}

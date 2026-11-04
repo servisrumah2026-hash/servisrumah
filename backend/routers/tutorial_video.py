@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import FileResponse
 
 from lib.auth import require_superadmin
+from lib import chunked_upload
 from lib.db import db
 from lib.storage import APP_NAME, download_object_to, put_object
 from models.service import utcnow
@@ -20,7 +21,7 @@ router = APIRouter(tags=["tutorial-video"])
 
 SETTINGS_ID = "tutorial_video"
 MAX_VIDEO_BYTES = 200 * 1024 * 1024
-CHUNK_SIZE = 8 * 1024 * 1024
+CHUNK_SIZE = chunked_upload.CHUNK_SIZE
 VIDEO_TYPES = {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"}
 WORK_DIR = "/tmp/servisrumah-video"
 UPLOAD_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -68,9 +69,7 @@ async def stream_tutorial_video(version: str) -> FileResponse:
 
 @router.post("/superadmin/tutorial-video/uploads", response_model=UploadSession)
 async def start_upload(_: dict = Depends(require_superadmin)) -> UploadSession:
-    os.makedirs(WORK_DIR, exist_ok=True)
-    upload_id = uuid4().hex
-    open(os.path.join(WORK_DIR, f"upload-{upload_id}"), "wb").close()
+    upload_id = await chunked_upload.start()
     return UploadSession(upload_id=upload_id, chunk_size=CHUNK_SIZE)
 
 
@@ -78,20 +77,9 @@ async def start_upload(_: dict = Depends(require_superadmin)) -> UploadSession:
 async def upload_chunk(upload_id: str, index: int = Query(ge=0), file: UploadFile = File(...), _: dict = Depends(require_superadmin)) -> dict:
     if not UPLOAD_ID.match(upload_id):
         raise HTTPException(status_code=400, detail="Sesi unggah tidak valid")
-    part = os.path.join(WORK_DIR, f"upload-{upload_id}")
-    if not os.path.exists(part):
-        raise HTTPException(status_code=404, detail="Sesi unggah tidak ditemukan, ulangi unggah")
     data = await file.read(CHUNK_SIZE + 1)
-    if len(data) > CHUNK_SIZE:
-        raise HTTPException(status_code=413, detail="Potongan file terlalu besar")
-    if index * CHUNK_SIZE != os.path.getsize(part):
-        raise HTTPException(status_code=409, detail="Urutan potongan file tidak sesuai, ulangi unggah")
-    if os.path.getsize(part) + len(data) > MAX_VIDEO_BYTES:
-        os.remove(part)
-        raise HTTPException(status_code=413, detail="Ukuran video maksimal 200 MB")
-    with open(part, "ab") as handle:
-        handle.write(data)
-    return {"received": os.path.getsize(part)}
+    received = await chunked_upload.add_chunk(upload_id, index, data, MAX_VIDEO_BYTES, "Ukuran video maksimal 200 MB")
+    return {"received": received}
 
 
 @router.post("/superadmin/tutorial-video/uploads/{upload_id}/finish", response_model=TutorialVideo)
@@ -101,20 +89,18 @@ async def finish_upload(upload_id: str, content_type: str = Form(...), filename:
     content_type = content_type.lower()
     if content_type not in VIDEO_TYPES:
         raise HTTPException(status_code=400, detail="Format video harus MP4, WEBM, atau MOV")
-    part = os.path.join(WORK_DIR, f"upload-{upload_id}")
-    if not os.path.exists(part) or os.path.getsize(part) == 0:
-        raise HTTPException(status_code=400, detail="File video kosong")
-    size = os.path.getsize(part)
+    data = await chunked_upload.assemble(upload_id)
+    if not data:
+        raise HTTPException(status_code=400, detail="File video kosong atau sesi unggah kedaluwarsa, ulangi unggah")
+    size = len(data)
     version = uuid4().hex
     ext = VIDEO_TYPES[content_type]
-    with open(part, "rb") as handle:
-        data = handle.read()
     try:
         result = await put_object(f"{APP_NAME}/tutorial/{version}.{ext}", data, content_type)
     except Exception as exc:  # noqa: BLE001 — surface storage outages as a clear message
         logger.error("tutorial video upload failed: %s", exc)
         raise HTTPException(status_code=502, detail="Penyimpanan video sedang bermasalah, coba lagi") from exc
-    os.replace(part, os.path.join(WORK_DIR, f"{version}.{ext}"))  # warm the playback cache
+    await chunked_upload.discard(upload_id)
     await db.site_settings.update_one(
         {"_id": SETTINGS_ID},
         {"$set": {"storage_path": result["path"], "version": version, "content_type": content_type, "size": size,
