@@ -187,9 +187,14 @@ async def get_requests(
     status: str | None = Query(default=None),
     q: str = Query(default="", max_length=100),
     rating: str | None = Query(default=None, pattern="^(low|unreplied)$"),
+    payment: str | None = Query(default=None, pattern="^unpaid$"),
     user: dict = Depends(get_current_user),
 ) -> list[ServiceRequest]:
     query: dict = scope_filter(user)
+    if payment == "unpaid":
+        # "Belum lunas": estimate approved, a remaining balance exists, and it has not been paid yet.
+        query["payment.balance_due"] = {"$gt": 0}
+        query["payment.balance.status"] = {"$ne": "paid"}
     if rating == "low":
         query["rating.stars"] = {"$lte": 2}
     elif rating == "unreplied":
@@ -207,6 +212,8 @@ async def get_requests(
         if status not in STATUS_LABELS:
             raise HTTPException(status_code=400, detail="Status tidak dikenal")
         query["status"] = status
+    elif payment == "unpaid":
+        query["status"] = {"$nin": ["awaiting_payment", "cancelled"]}
     else:
         query["status"] = {"$ne": "awaiting_payment"}
     documents = await db.service_requests.find(query).sort("created_at", -1).to_list(200)

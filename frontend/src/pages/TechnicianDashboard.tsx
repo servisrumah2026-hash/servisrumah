@@ -90,6 +90,7 @@ import {
   type StatusUpdate,
   type Technician,
   type TechnicianUser,
+  formatRupiah,
 } from "@/lib/servis";
 
 type QueueFilter = "all" | RequestStatus;
@@ -376,11 +377,12 @@ function StaffDashboard() {
   const [term, setTerm] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [unrepliedOnly, setUnrepliedOnly] = useState(false);
+  const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [sort, setSort] = useState<QueueSort>("action");
   const [compact, setCompact] = useState(true);
   const [bulkIds, setBulkIds] = useState<string[]>([]);
   const toggleBulk = (id: string) => setBulkIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-  const queueKey = `${filter}|${term}|${lowOnly}|${unrepliedOnly}|${sort}`;
+  const queueKey = `${filter}|${term}|${lowOnly}|${unrepliedOnly}|${unpaidOnly}|${sort}`;
   const [visibleState, setVisible] = useState({ key: queueKey, count: PAGE_SIZE });
   const visibleCount = visibleState.key === queueKey ? visibleState.count : PAGE_SIZE;
   useEffect(() => {
@@ -397,13 +399,14 @@ function StaffDashboard() {
   const mustChangePassword = Boolean(me.data?.must_change_password);
 
   const requests = useQuery({
-    queryKey: ["technician-requests", filter, term, lowOnly, unrepliedOnly],
+    queryKey: ["technician-requests", filter, term, lowOnly, unrepliedOnly, unpaidOnly],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("status", filter);
       if (term) params.set("q", term);
       if (lowOnly) params.set("rating", "low");
       else if (unrepliedOnly) params.set("rating", "unreplied");
+      if (unpaidOnly) params.set("payment", "unpaid");
       const qs = params.toString();
       return apiGet<ServiceRequest[]>(`/technician/requests${qs ? `?${qs}` : ""}`);
     },
@@ -537,6 +540,9 @@ function StaffDashboard() {
               {item.label}
             </button>
           ))}
+          {isOperator && <button type="button" onClick={() => { setUnpaidOnly((value) => !value); setFilter("all"); }} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", unpaidOnly ? "border-[#B45309] bg-[#B45309] text-white" : "border-amber-300 bg-white text-[#B45309] hover:bg-amber-50")} aria-pressed={unpaidOnly} data-testid="technician-filter-unpaid-button">
+            Belum lunas
+          </button>}
           {isOperator && <button type="button" onClick={() => (setUnrepliedOnly(false), setLowOnly((value) => !value))} className={cn("shrink-0 rounded-lg border px-3 py-2 text-xs font-bold transition-[background-color,color,border-color] duration-150", lowOnly ? "border-[#991B1B] bg-[#991B1B] text-white" : "border-[#FCA5A5] bg-white text-[#991B1B] hover:bg-[#FEE2E2]")} data-testid="technician-filter-low-rating-button">
             Rating 1–2★
           </button>}
@@ -547,7 +553,7 @@ function StaffDashboard() {
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
-            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : unrepliedOnly ? " · ulasan belum dibalas" : ""}`}
+            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : unrepliedOnly ? " · ulasan belum dibalas" : ""}${unpaidOnly ? ` · belum lunas, total ${formatRupiah(queue.reduce((sum, item) => sum + (item.payment?.balance_due ?? 0), 0))}` : ""}`}
             <span className="ml-2 hidden font-normal text-slate-400 lg:inline">· tombol ↑ ↓ untuk berpindah</span>
           </p>
           <div className="flex items-center gap-2">
@@ -634,7 +640,7 @@ function StaffDashboard() {
             {queue.length === 0 && (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center" data-testid="technician-queue-empty">
                 <ClipboardList className="mx-auto size-8 text-slate-300" />
-                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : lowOnly ? "Tidak ada ulasan rating rendah" : unrepliedOnly ? "Semua ulasan sudah dibalas" : "Tidak ada permintaan di status ini"}</p>
+                <p className="mt-3 font-heading font-bold text-slate-800">{requests.isLoading ? "Memuat antrean..." : requests.isError ? "Antrean belum bisa dimuat" : term ? "Tidak ada hasil pencarian" : unpaidOnly ? "Semua tagihan sudah lunas" : lowOnly ? "Tidak ada ulasan rating rendah" : unrepliedOnly ? "Semua ulasan sudah dibalas" : "Tidak ada permintaan di status ini"}</p>
                 {term && !requests.isLoading && <Button type="button" variant="outline" onClick={() => setSearch("")} className="mt-4" data-testid="technician-queue-empty-clear-button">Hapus pencarian</Button>}
               </div>
             )}
