@@ -33,7 +33,17 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
   }
 
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  return parseJson<T>(await res.text());
+}
+
+// Mongo hands back naive UTC datetimes, which Pydantic serialises without a zone ("2026-11-04T06:22:10").
+// JS would read those as *local* time (06.22 instead of 13.22 WIB), so mark every zone-less timestamp as UTC.
+const NAIVE_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+function parseJson<T>(text: string): T {
+  if (!text) return undefined as T;
+  return JSON.parse(text, (_key, value: unknown) =>
+    typeof value === "string" && NAIVE_DATETIME.test(value) ? `${value}Z` : value,
+  ) as T;
 }
 
 // The response type is yours to declare: nothing infers across the Python boundary, so a
@@ -52,7 +62,7 @@ export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
     const errBody = await res.json().catch(() => null);
     throw new ApiError(res.status, errBody);
   }
-  return (await res.json()) as T;
+  return parseJson<T>(await res.text());
 }
 
 // FastAPI errors carry {detail: string} (HTTPException) or {detail: [...]} (422 validation).

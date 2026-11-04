@@ -454,7 +454,7 @@ export function OperatorsPanel() {
               <p className="text-xs text-slate-500">{account.email}{account.must_change_password ? " · wajib ganti sandi" : ""}</p>
               {account.locked_until && new Date(account.locked_until) > new Date() && (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-800" data-testid={`operator-locked-${account.id}`}>
-                  <Lock className="size-3.5" />Terkunci sampai {new Date(account.locked_until).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                  <Lock className="size-3.5" />Terkunci sampai {new Date(account.locked_until).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })}
                   <Button type="button" size="sm" disabled={unlock.isPending} onClick={() => unlock.mutate(account.id)} className="h-6 bg-amber-600 px-2 text-white hover:bg-amber-700" data-testid={`operator-unlock-${account.id}`}><LockOpen className="size-3" />Buka kunci</Button>
                 </p>
               )}

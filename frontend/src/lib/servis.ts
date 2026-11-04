@@ -1063,12 +1063,16 @@ export function formatDate(value: string) {
   );
 }
 
+/** The business runs in Bandung: always show clock times in WIB, whatever the viewer's device zone. */
+export const APP_TIME_ZONE = "Asia/Jakarta";
+
 export function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: APP_TIME_ZONE,
   }).format(new Date(value));
 }
 
