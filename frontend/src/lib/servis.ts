@@ -185,6 +185,23 @@ export interface TechnicianSuggestion {
 
 export type LocationSource = "" | "gps" | "pin" | "link" | "occupant";
 
+// ---- Customer cancellation (mirrors backend/models/service.py CustomerCancel) ----
+export type CancelReason = "fixed_myself" | "schedule" | "price" | "other_service" | "wrong_order" | "other";
+export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
+  fixed_myself: "Alat sudah normal / beres sendiri",
+  schedule: "Jadwal tidak cocok",
+  price: "Biaya terlalu mahal",
+  other_service: "Sudah pakai jasa lain",
+  wrong_order: "Salah pesan / data keliru",
+  other: "Alasan lain",
+};
+export const CUSTOMER_CANCELLABLE = ["awaiting_payment", "pending", "accepted", "assigned"];
+
+export interface CustomerCancel {
+  reason: CancelReason;
+  note: string;
+}
+
 export interface GeoPoint {
   lat: number;
   lng: number;
@@ -656,6 +673,8 @@ export interface ServiceRequest extends ServiceRequestCreate {
   warranty_until: string | null;
   warranty_claim: WarrantyClaimInfo | null;
   customer_rescheduled_at: string | null;
+  cancelled_by: "" | "customer" | "staff";
+  cancel_reason: string;
   signature_photo_id: string | null;
   signature_skip_reason: string;
   return_visit: ReturnVisitInfo | null;

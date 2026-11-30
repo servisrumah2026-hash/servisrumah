@@ -5,6 +5,8 @@ import { CalendarDays, MapPin, NotebookPen, UserRound } from "lucide-react";
 import { BeforeAfterPhotos } from "@/components/BeforeAfterPhotos";
 import { EtaCard } from "@/components/EtaCard";
 import { CustomerRescheduleButton, canCustomerReschedule } from "@/components/CustomerReschedule";
+import { CustomerCancelButton } from "@/components/CustomerCancel";
+import { CUSTOMER_CANCELLABLE } from "@/lib/servis";
 import { CustomerPaymentPanel } from "@/components/PaymentPanel";
 import { PresenceButton } from "@/components/PresenceButton";
 import { ProofButtons } from "@/components/ProofButtons";
@@ -65,12 +67,16 @@ export function RequestDetailDialog({ requestId, onClose }: { requestId: string 
                 </div>
               </div>
             )}
+            {request.status === "cancelled" && request.cancel_reason && (
+              <p className="rounded-xl border border-rose-100 bg-rose-50/60 p-3 text-sm text-rose-800" data-testid="request-detail-cancel-reason">Dibatalkan{request.cancelled_by === "customer" ? " oleh Anda" : ""}: {request.cancel_reason}</p>
+            )}
             <div className="grid gap-2.5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
               <p className="flex items-center gap-2" data-testid="request-detail-schedule"><CalendarDays className="size-4 text-slate-400" />{formatDate(request.preferred_date)} · {TIME_SLOT_LABELS[request.time_slot]}</p>
               <p className="flex items-start gap-2" data-testid="request-detail-address"><MapPin className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.address}</p>
               <p className="flex items-center gap-2" data-testid="request-detail-technician"><UserRound className="size-4 text-slate-400" />{request.technician_name ?? "Teknisi belum ditetapkan"}</p>
               {request.notes && <p className="flex items-start gap-2" data-testid="request-detail-notes"><NotebookPen className="mt-0.5 size-4 shrink-0 text-slate-400" />{request.notes}</p>}
             </div>
+            {CUSTOMER_CANCELLABLE.includes(request.status) && <CustomerCancelButton request={request} />}
             {request.status === "completed" && (
               request.rating ? (
                 <div>

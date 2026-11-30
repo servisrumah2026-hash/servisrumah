@@ -315,3 +315,9 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 
 ### Fix: WhatsApp on new booking without email (30 Nov 2026)
 - `lib/email.send_wa_for_document()` sends the WA twin of a customer document; `create_service_request` calls it even when email is blank (previously the welcome/order_received WA only fired when an email was given).
+
+### Customer cancellation (30 Nov 2026)
+- `POST /api/service-requests/{id}/cancel {reason: fixed_myself|schedule|price|other_service|wrong_order|other, note}` — allowed while status ∈ awaiting_payment, pending, accepted, assigned (409 once on_the_way or closed). Stores `cancelled_by="customer"`, `cancel_reason` (label + note).
+- Paid visit fee keeps `fee_outcome="held"` → appears as refundable in Super Admin › Keuangan (existing refund flow); customer gets in-app "Pengembalian dana diproses" (2×24 jam kerja).
+- WA templates (editable): `cancelled` (customer, placeholders {alasan} {dana}) and `tech_job_cancelled` (technician); push to assigned technician.
+- UI: "Batalkan pesanan" in customer RequestDetailDialog → `CustomerCancel.tsx` dialog (reason required; note required for "Alasan lain").

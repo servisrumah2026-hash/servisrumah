@@ -27,6 +27,9 @@ from models.service import (
     TIME_SLOT_LABELS,
     DEFAULT_MAX_PER_SLOT,
     CustomerReschedule,
+    CustomerCancel,
+    CANCEL_REASON_LABELS,
+    CUSTOMER_CANCELLABLE,
     SlotAvailability,
     WarrantyClaimCreate,
     WarrantyClaimInfo,
@@ -292,6 +295,33 @@ def _human_date(iso: str) -> str:
     months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
     year, month, day = iso.split("-")
     return f"{int(day)} {months[int(month) - 1]} {year}"
+
+
+@requests_router.post("/{request_id}/cancel", response_model=ServiceRequest)
+async def customer_cancel(request_id: str, payload: CustomerCancel) -> ServiceRequest:
+    """Customer cancels their own order up to the moment the technician departs. A paid visit fee stays 'held',
+    which puts it on the super admin's refund list."""
+    from lib.service_requests import apply_status
+    from lib.wa_notify import spawn_customer, spawn_technician
+
+    current = await find_request_or_404(request_id)
+    if current.status not in CUSTOMER_CANCELLABLE:
+        raise HTTPException(status_code=409, detail="Pesanan tidak bisa dibatalkan karena teknisi sudah berangkat atau pesanan sudah ditutup. Hubungi kami lewat WhatsApp.")
+    note = payload.note.strip()
+    reason = CANCEL_REASON_LABELS[payload.reason] + (f" — {note}" if note else "")
+    payment = current.payment
+    paid = bool(payment and payment.visit and payment.visit.status == "paid" and payment.fee_outcome == "held")
+    await apply_status(current, "cancelled", note=f"Dibatalkan pelanggan: {reason}",
+                       extra={"cancelled_by": "customer", "cancel_reason": reason})
+    refund = f"Biaya kunjungan {'Rp ' + f'{payment.visit.amount:,}'.replace(',', '.')} akan kami kembalikan maksimal 2×24 jam kerja." if paid else ""
+    if refund:
+        await notify(current, "Pengembalian dana diproses", refund, kind="info")
+    from lib.push import push_technician
+
+    push_technician(current.technician_id, f"Pesanan dibatalkan {current.request_code}", f"Pelanggan membatalkan: {reason}", f"job-{current.id}")
+    spawn_customer(current.id, "cancelled", {"alasan": reason, "dana": refund})
+    spawn_technician(current.technician_id, "tech_job_cancelled", current.id, {"alasan": reason})
+    return public_view(await find_request_or_404(request_id))
 
 
 @requests_router.post("/{request_id}/reschedule", response_model=ServiceRequest)

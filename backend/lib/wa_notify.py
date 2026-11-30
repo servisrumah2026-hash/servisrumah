@@ -41,18 +41,23 @@ EVENTS: dict[str, tuple[str, str, str, str]] = {
     "completed": ("Servis selesai + minta ulasan", "customer", "Teknisi menyelesaikan servis",
                   "Servis {layanan} pesanan *{kode}* telah selesai 🎉\n\nBukti servis & masa garansi (simpan untuk klaim):\n{bukti}\n\n"
                   "Bagaimana pelayanan {teknisi}? Beri bintang dalam 1 menit: {ulasan}"),
+    "cancelled": ("Pesanan dibatalkan pelanggan", "customer", "Pelanggan membatalkan pesanan dari aplikasi",
+                  "Pesanan *{kode}* ({layanan}) sudah dibatalkan sesuai permintaan Anda.\nAlasan: {alasan}\n\n{dana}\n"
+                  "Butuh servis lagi kapan saja? Pesan di sini: {lacak}"),
     "tech_new_job": ("Teknisi: pekerjaan baru", "technician", "Teknisi ditugaskan ke pesanan",
                      "Halo {nama}, ada pekerjaan baru 🔧\n*{kode}* · {layanan} — {keluhan}\nJadwal: {jadwal}\nPelanggan: {nama_pelanggan}, {alamat}\n\nBuka panel: {panel}"),
     "tech_schedule_changed": ("Teknisi: jadwal berubah", "technician", "Jadwal pekerjaan dipindah",
                               "Halo {nama}, jadwal pekerjaan *{kode}* ({nama_pelanggan}) berubah menjadi *{jadwal}*.\nCek detail: {panel}"),
+    "tech_job_cancelled": ("Teknisi: pesanan dibatalkan", "technician", "Pelanggan membatalkan pesanan yang ditugaskan",
+                           "Halo {nama}, pesanan *{kode}* ({nama_pelanggan}, {jadwal}) DIBATALKAN pelanggan ❌\nAlasan: {alasan}\n\nTidak perlu berangkat. Cek panel: {panel}"),
     "tech_depart_reminder": ("Teknisi: waktunya berangkat", "technician", "30 menit sebelum slot kunjungan",
                              "Waktunya berangkat ⏰ Kunjungan *{kode}* ({jadwal}) ke {nama_pelanggan}, {alamat}.\nKetuk *Berangkat* di panel: {panel}"),
 }
 
 PLACEHOLDERS = {
     "customer": ["nama", "kode", "layanan", "keluhan", "jadwal", "alamat", "teknisi", "lacak", "hadir", "nominal", "kuitansi",
-                 "total", "sisa", "bukti", "ulasan", "usaha"],
-    "technician": ["nama", "nama_pelanggan", "kode", "layanan", "keluhan", "jadwal", "alamat", "panel", "usaha"],
+                 "total", "sisa", "bukti", "ulasan", "usaha", "alasan", "dana"],
+    "technician": ["nama", "nama_pelanggan", "kode", "layanan", "keluhan", "jadwal", "alamat", "panel", "usaha", "alasan"],
 }
 
 
@@ -156,7 +161,7 @@ async def notify_customer(request_id: str, event: str, extra: dict[str, str] | N
         return False
 
 
-async def notify_technician(technician_id: str | None, event: str, request_id: str) -> bool:
+async def notify_technician(technician_id: str | None, event: str, request_id: str, extra: dict[str, str] | None = None) -> bool:
     from lib.service_requests import find_request_or_404
     from lib.staff_access import login_url
 
@@ -168,7 +173,7 @@ async def notify_technician(technician_id: str | None, event: str, request_id: s
         if not template["enabled"] or not technician or not technician.get("phone"):
             return False
         request = await find_request_or_404(request_id)
-        values = {**await _request_values(request), "nama": technician["name"].split(" ")[0], "panel": await login_url()}
+        values = {**await _request_values(request), "nama": technician["name"].split(" ")[0], "panel": await login_url(), **(extra or {})}
         ok, detail = await wa_gateway.send(technician["phone"], render(template["text"], values))
         await _log(event, technician["phone"], ok, detail, request)
         return ok
@@ -177,21 +182,21 @@ async def notify_technician(technician_id: str | None, event: str, request_id: s
         return False
 
 
-def spawn_customer(request_id: str, event: str) -> None:
+def spawn_customer(request_id: str, event: str, extra: dict[str, str] | None = None) -> None:
     from lib.whatsapp import spawn
 
     async def run() -> None:
         if await gateway_ready():
-            await notify_customer(request_id, event)
+            await notify_customer(request_id, event, extra)
     spawn(run())
 
 
-def spawn_technician(technician_id: str | None, event: str, request_id: str) -> None:
+def spawn_technician(technician_id: str | None, event: str, request_id: str, extra: dict[str, str] | None = None) -> None:
     from lib.whatsapp import spawn
 
     async def run() -> None:
         if await gateway_ready():
-            await notify_technician(technician_id, event, request_id)
+            await notify_technician(technician_id, event, request_id, extra)
     spawn(run())
 
 

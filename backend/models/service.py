@@ -184,6 +184,23 @@ class WarrantyClaimCreate(BaseModel):
     time_slot: TimeSlot
 
 
+CancelReason = Literal["fixed_myself", "schedule", "price", "other_service", "wrong_order", "other"]
+CANCEL_REASON_LABELS: dict[str, str] = {
+    "fixed_myself": "Alat sudah normal / beres sendiri",
+    "schedule": "Jadwal tidak cocok",
+    "price": "Biaya terlalu mahal",
+    "other_service": "Sudah pakai jasa lain",
+    "wrong_order": "Salah pesan / data keliru",
+    "other": "Alasan lain",
+}
+CUSTOMER_CANCELLABLE = {"awaiting_payment", "pending", "accepted", "assigned"}  # until the technician departs
+
+
+class CustomerCancel(BaseModel):
+    reason: CancelReason
+    note: str = Field(default="", max_length=300)
+
+
 class CustomerReschedule(BaseModel):
     preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     time_slot: TimeSlot
@@ -237,6 +254,8 @@ class ServiceRequest(ServiceRequestCreate):
     warranty_until: datetime | None = None  # derived: completion time + 30 days (not stored)
     warranty_claim: WarrantyClaimInfo | None = None
     customer_rescheduled_at: datetime | None = None
+    cancelled_by: Literal["", "customer", "staff"] = ""
+    cancel_reason: str = ""  # human label (+ customer note) when the customer cancelled
     signature_photo_id: str | None = None
     signature_skip_reason: str = ""
     return_visit: ReturnVisitInfo | None = None
