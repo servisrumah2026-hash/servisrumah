@@ -300,3 +300,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Manual WhatsApp from order detail ("Kirim WhatsApp" button, components/ManualWhatsApp.tsx): `POST /api/technician/requests/{id}/whatsapp {text}` (operators, super admin, assigned technician; 400 when gateway not ready) → gateway send, logged as wa_log kind "manual" ("oleh <nama>") + wa_outbox. 5 preset texts; "Buka di WhatsApp" wa.me fallback.
 - Editable quick messages for the "Kirim WhatsApp" dialog: `db.settings {key:"wa_quick_messages"}` (max 12 {label,text}, placeholders {nama} {kode} {layanan} {jadwal} {teknisi} filled client-side). GET /api/technician/wa-quick-messages (staff), GET/PUT/DELETE(reset) /api/superadmin/whatsapp/quick-messages. Editor = "Pesan siap pakai" in the WhatsApp otomatis card.
 - Provider in use: BiZETO (bizeto.samkarsa.com). Gateway config (set on production 30 Nov 2026): send_url https://bizeto.samkarsa.com/api/v1/gateway/send/text, header X-API-Key (no scheme), JSON fields phone (62…) + message; status endpoint GET /api/v1/gateway/status. Test send OK; "enabled" left OFF for the owner to switch on.
+
+### WhatsApp gateway — BiZETO preset (30 Nov 2026)
+- Koneksi penyedia card has an "Isi otomatis: BiZETO" button (testid `wa-gateway-preset-bizeto`) filling send URL `https://bizeto.samkarsa.com/api/v1/gateway/send/text`, header `X-API-Key` (no prefix), fields `phone`/`message`, JSON, 62 format.
+- Provider HTTP 404/405 now returns readable "Alamat API salah (HTTP …)" instead of raw nginx HTML.

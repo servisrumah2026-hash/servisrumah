@@ -1,0 +1,54 @@
+{
+  "passed": 4,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [
+    {
+      "item": "environment_drift_unrelated_to_this_task",
+      "severity": "low",
+      "detail": "8 pre-existing backend tests (test_tscheck_daily_recap.py, test_tscheck_location_eta.py, test_tscheck_work_note_required.py, test_tscheck_service_categories.py, test_tscheck_service_requests.py) fail with 403 'Akun ini sudah dinonaktifkan' because the demo accounts they log in as (teknisi@servisrumah.id, andi@servisrumah.id) were deactivated in preview per /app/memory/test_credentials.md (retire_demo_accounts / preview Akun-tab deactivations). Confirmed failing in isolation with -n 0 (not an xdist/parallel artifact). Unrelated to the WA gateway criteria in this iteration — not fixed here per scope (no application code changes); flagging for main agent to refresh those fixtures/accounts."
+    }
+  ],
+  "retest_needed": true,
+  "checks": [
+    {
+      "criterion": "Reported bug: wrong BiZETO dashboard URL (conversations/whatsapp) + Authorization/Bearer on Kirim uji must show a readable 'Alamat API salah (HTTP 405)' toast, not raw HTML",
+      "name": "wa-gateway-405-error-toast",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Logged in as super admin (parno86@gmail.com) on public preview URL, Operator tab > WhatsApp otomatis > Koneksi penyedia. Confirmed saved send_url still contains 'conversations/whatsapp' (the seeded wrong value). Entered 628112291110, clicked Kirim uji (enabled since no unsaved edits). Toast appeared with text 'Alamat API salah (HTTP 405) — gunakan alamat endpoint kirim pesan dari dokumentasi API...'; asserted toast text does NOT contain '<html' or 'nginx'. Backend source (lib/wa_gateway.py:85-87) returns this exact readable message on HTTP 404/405 from the provider."
+    },
+    {
+      "criterion": "Reported bug (API): test-send against wrong gateway URL returns readable 405 detail, not raw HTML",
+      "name": "test_tscheck_wa_gateway_405.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/superadmin/whatsapp/test as superadmin with gateway temporarily set to the wrong https://bizeto.samkarsa.com/conversations/whatsapp URL -> 200 {ok: false, detail: 'Alamat API salah (HTTP 405) — ...'}; asserted detail lacks '<html' and 'nginx'. Fixture snapshots and restores the original (correct BiZETO) gateway config in a finalizer; verified DB state is the BiZETO preset after the suite runs."
+    },
+    {
+      "criterion": "One-click BiZETO preset fixes the settings and persists after save + reload",
+      "name": "wa-gateway-bizeto-preset-persists",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Clicked data-testid wa-gateway-preset-bizeto; asserted inputs became send_url=https://bizeto.samkarsa.com/api/v1/gateway/send/text, auth_header=X-API-Key, auth_scheme='', phone_field=phone, message_field=message. Clicked Simpan koneksi, saw a 'Tersimpan/disimpan' toast, reloaded the page, reopened Operator > Koneksi penyedia, and the same values were still present (DB-backed persistence confirmed)."
+    },
+    {
+      "criterion": "Test send works with the BiZETO preset (success toast + outbox row)",
+      "name": "wa-gateway-test-send-success",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "With the saved BiZETO preset active, entered 628112291110 in 'Kirim pesan uji ke' and clicked Kirim uji. Toast 'Diterima penyedia — cek HP tujuan' appeared. 'Riwayat kiriman terakhir' (wa-outbox) showed a new row 0 containing 'Pesan uji' and status 'terkirim'. Only sent to the owner's own number 628112291110, 1 real successful send in this iteration (the earlier 405-reproduction send to the same number did not actually reach the device, since the URL was wrong) — within the 'at most 2 times' limit."
+    }
+  ],
+  "backend_suite": {
+    "status": "flaky_unrelated",
+    "evidence": "cd /app/backend && python -m pytest -q -p no:cacheprovider -> 8 failed, 6 passed. The 1 new file added this iteration (test_tscheck_wa_gateway_405.py) passed both standalone and inside the full run. All 8 failures are pre-existing files unrelated to this iteration's criteria, caused by preview demo accounts (teknisi@servisrumah.id, andi@servisrumah.id) being deactivated per test_credentials.md — reproduced identically with -n 0 (serial), ruling out xdist flakiness. See action_items."
+  },
+  "notes": [
+    "All 3 acceptance_matrix criteria covered (one of them split into a browser + backend artifact since it's API-bearing) = 4 checks total, within the 8-criterion cap.",
+    "customer_case (the owner's reported 405 toast) reproduced first against the seeded wrong values exactly as described, before any fix was applied — confirms the bug report matches current preview state and that the already-shipped readable-error-message code (lib/wa_gateway.py) resolves it.",
+    "Ran wa-gateway-405-error-toast and wa-gateway-bizeto-preset-persists against the public preview ingress URL (https://fixit-home-14--6bbu8jx7.preview.emergentagent.com) per instructions; wa-gateway-test-send-success reused the same session on the same URL.",
+    "Did not touch any seeded rows; only mutated the single wa_gateway settings document (which the briefing says is intentionally pre-seeded wrong for repro) and restored it to the correct preset by the end of the iteration. No new users/customers created.",
+    "firecrawl crawl_tool was unavailable (402 insufficient credits) — used run_browser_script exclusively for UI exploration and verification, no functional impact."
+  ]
+}

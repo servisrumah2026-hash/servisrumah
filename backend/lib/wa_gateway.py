@@ -82,8 +82,11 @@ async def send(phone: str, text: str, config: WaGatewayConfig | None = None) -> 
         payload = response.json()
     except ValueError:
         payload = response.text[:200]
+    if response.status_code in (404, 405):
+        return False, (f"Alamat API salah (HTTP {response.status_code}) — gunakan alamat endpoint kirim pesan dari dokumentasi API, "
+                       "bukan alamat halaman dashboard. Untuk BiZETO klik tombol Isi otomatis BiZETO.")
     if response.status_code >= 400:
-        reason = _looks_failed(payload) or (payload if isinstance(payload, str) else "")
+        reason = _looks_failed(payload) or (re.sub(r"<[^>]+>|\s+", " ", payload).strip()[:120] if isinstance(payload, str) else "")
         return False, f"{config.provider_name} menolak (HTTP {response.status_code}){': ' + reason if reason else ''}"[:200]
     failed = _looks_failed(payload)
     return (False, failed) if failed else (True, "")

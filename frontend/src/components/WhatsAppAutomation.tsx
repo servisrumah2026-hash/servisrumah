@@ -25,6 +25,11 @@ import {
 } from "@/lib/servis";
 
 const GATEWAY_KEY = ["wa-gateway"] as const;
+
+/** Verified provider settings (BiZETO: checked against its live API on 30 Nov 2026). */
+const GATEWAY_PRESETS: (Partial<WaGatewayConfig> & { provider_name: string })[] = [
+  { provider_name: "BiZETO", send_url: "https://bizeto.samkarsa.com/api/v1/gateway/send/text", auth_header: "X-API-Key", auth_scheme: "", phone_field: "phone", message_field: "message", phone_format: "62", body_format: "json", extra_fields: "" },
+];
 const TEMPLATES_KEY = ["wa-templates"] as const;
 const OUTBOX_KEY = ["wa-outbox"] as const;
 
@@ -91,6 +96,14 @@ function GatewaySettings({ status }: { status: WaGatewayStatus }) {
           <p className="rounded-lg bg-white px-3 py-2 text-xs leading-relaxed text-slate-500" data-testid="wa-gateway-help">
             Salin isian di bawah dari <b>dokumentasi API</b> penyedia Anda (menu API / Developer di dashboard {current.provider_name || "penyedia"}). <b>Token/API key tidak diisi di sini</b>: token disimpan aman lewat kartu kunci <code>WA_GATEWAY_TOKEN</code>{status.token_set ? " (sudah terisi ✓)" : " (belum terisi)"}.
           </p>
+          <div className="flex flex-wrap items-center gap-2" data-testid="wa-gateway-presets">
+            <span className="text-xs font-semibold text-slate-500">Isi otomatis:</span>
+            {GATEWAY_PRESETS.map((preset) => (
+              <Button key={preset.provider_name} type="button" size="sm" variant="outline" onClick={() => set(preset)} data-testid={`wa-gateway-preset-${preset.provider_name.toLowerCase()}`}>
+                {preset.provider_name}
+              </Button>
+            ))}
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {field("provider_name", "Nama penyedia", "Bizeto")}
             {field("send_url", "Alamat API kirim pesan", "https://…/send-message", "Endpoint untuk mengirim pesan teks")}
