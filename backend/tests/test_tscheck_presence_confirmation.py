@@ -22,6 +22,7 @@ def today_request(client):
         "preferred_date": _today_wib(),
         "time_slot": "pagi",
         "notes": "presence fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     created = client.post("/service-requests", json=payload)
     assert created.status_code == 200

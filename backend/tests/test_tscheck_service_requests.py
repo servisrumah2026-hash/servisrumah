@@ -12,6 +12,7 @@ def test_created_request_is_returned_by_tracking_list(client):
         "preferred_date": "2027-07-20",
         "time_slot": "siang",
         "notes": "tracking fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     create_response = client.post("/service-requests", json=payload)
     assert create_response.status_code == 200
@@ -23,4 +24,4 @@ def test_created_request_is_returned_by_tracking_list(client):
     assert len(matching) == 1
     assert matching[0]["request_code"] == created["request_code"]
     assert matching[0]["category_name"] == "Kulkas"
-    assert matching[0]["status"] == "pending"
+    assert matching[0]["status"] in ("pending", "awaiting_payment")

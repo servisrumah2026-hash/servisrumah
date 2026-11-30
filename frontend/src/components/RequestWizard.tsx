@@ -25,6 +25,7 @@ import {
   type ServiceCategory,
   type ServiceRequest,
   type ServiceRequestCreate,
+  LOCATION_SOURCE_LABELS,
   type TimeSlot,
 } from "@/lib/servis";
 
@@ -116,6 +117,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
         return toast.warning("Lengkapi nama, nomor telepon (min. 8 digit), dan alamat (min. 10 karakter)");
       }
       if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) return toast.warning("Format email belum benar, atau kosongkan saja");
+      if (!location) return toast.warning("Tentukan titik lokasi alat di peta agar teknisi tidak salah alamat");
     }
     if (step === 3 && (!form.preferred_date || !form.time_slot)) return toast.warning("Pilih tanggal dan slot waktu kunjungan");
     setStep((current) => Math.min(current + 1, 4));
@@ -194,7 +196,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-phone">Nomor WhatsApp / telepon<Input id="customer-phone" type="tel" value={form.phone} onChange={(event) => updateField("phone", event.target.value)} placeholder="08xx xxxx xxxx" className="mt-2 h-11" data-testid="service-customer-phone-input" /></label>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-email">Email <span className="font-normal text-slate-400">(opsional)</span><Input id="customer-email" type="email" autoComplete="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} placeholder="nama@email.com" className="mt-2 h-11" data-testid="service-customer-email-input" /></label>
               <label className="block text-sm font-semibold text-slate-700" htmlFor="customer-address">Alamat lengkap & patokan<Textarea id="customer-address" value={form.address} onChange={(event) => updateField("address", event.target.value)} placeholder="Jalan, nomor rumah, kecamatan, dan patokan" className="mt-2 min-h-24" data-testid="service-address-input" /></label>
-              <LocationShare value={location} onChange={setLocation} />
+              <LocationShare value={location} onChange={setLocation} address={form.address} />
             </div>
           )}
           {step === 3 && (
@@ -216,7 +218,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
                   ["pelanggan", "Pelanggan", `${form.customer_name} · ${form.phone}${form.email.trim() ? ` · ${form.email.trim()}` : ""}`],
                   ["kunjungan", "Kunjungan", form.preferred_date && form.time_slot ? `${formatDate(form.preferred_date)} · ${TIME_SLOT_LABELS[form.time_slot]}` : "-"],
                   ["alamat", "Alamat", form.address],
-                  ["lokasi", "Lokasi peta", location ? "Titik GPS dibagikan" : "Tidak dibagikan"],
+                  ["lokasi", "Lokasi peta", location ? LOCATION_SOURCE_LABELS[location.source ?? ""] : "Belum diisi"],
                   ["foto", "Foto", photos.length > 0 ? `${photos.length} foto terlampir` : "Tanpa foto"],
                 ].map(([key, label, value]) => <div className="flex gap-4 px-4 py-3 text-sm" key={key}><span className="w-24 shrink-0 text-slate-500" data-testid={`summary-label-${key}`}>{label}</span><span className="font-semibold text-slate-800" data-testid={`summary-value-${key}`}>{value}</span></div>)}
               </div>

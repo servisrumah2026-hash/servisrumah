@@ -304,3 +304,11 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ### WhatsApp gateway — BiZETO preset (30 Nov 2026)
 - Koneksi penyedia card has an "Isi otomatis: BiZETO" button (testid `wa-gateway-preset-bizeto`) filling send URL `https://bizeto.samkarsa.com/api/v1/gateway/send/text`, header `X-API-Key` (no prefix), fields `phone`/`message`, JSON, 62 format.
 - Provider HTTP 404/405 now returns readable "Alamat API salah (HTTP …)" instead of raw nginx HTML.
+
+### Booking location is REQUIRED (30 Nov 2026)
+- Step 2 of the wizard blocks "Lanjut" until a point is set; backend `POST /api/service-requests` returns 422 if `customer_location` is null.
+- `GeoPoint.source`: "" | gps | pin | link | occupant. Four ways (tabs in `LocationShare`):
+  - **Saya di lokasi** – browser GPS.
+  - **Geser pin** – `PinPicker` (Leaflet/OSM, lazy) + `GET /api/location/search?q=` (Nominatim proxy, Indonesia only); tap map / drag pin.
+  - **Link Maps** – `POST /api/location/resolve-link {url}`; accepts raw "lat, lng", long Google Maps URLs, and maps.app.goo.gl short links (redirects followed manually, Google hosts only).
+  - **Minta penghuni** – `POST /api/location-requests {address}` → token (48h TTL, collection `location_requests`); booker sends `/bagikan-lokasi/:token` via WhatsApp/copy; occupant page `PUT /api/location-requests/{token}` with GPS; booking form polls `GET /api/location-requests/{token}` every 4s and auto-fills.

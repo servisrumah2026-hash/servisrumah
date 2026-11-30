@@ -28,6 +28,7 @@ def _create_and_assign_to_andi(client) -> str:
         "preferred_date": _today_wib(),
         "time_slot": "siang",
         "notes": "worknote fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     created = client.post("/service-requests", json=payload)
     assert created.status_code == 200

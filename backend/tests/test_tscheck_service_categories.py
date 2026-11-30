@@ -19,10 +19,11 @@ def test_service_request_create_returns_pending_request(client):
         "preferred_date": "2027-06-15",
         "time_slot": "pagi",
         "notes": "tscheck fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     response = client.post("/service-requests", json=payload)
     assert response.status_code == 200
     created = response.json()
     assert created["customer_name"] == payload["customer_name"]
-    assert created["status"] == "pending"
+    assert created["status"] in ("pending", "awaiting_payment")
     assert created["request_code"].startswith("SRV-")

@@ -119,6 +119,8 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
     category = CATEGORY_BY_ID.get(payload.category_id)
     if category is None:
         raise HTTPException(status_code=400, detail="Kategori layanan tidak ditemukan")
+    if payload.customer_location is None:
+        raise HTTPException(status_code=422, detail="Titik lokasi wajib diisi agar teknisi tidak salah alamat")
 
     photo_ids = list(dict.fromkeys(payload.photo_ids))
     if photo_ids:

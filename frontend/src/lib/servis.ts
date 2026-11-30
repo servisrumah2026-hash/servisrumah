@@ -183,10 +183,38 @@ export interface TechnicianSuggestion {
   reasons: string[];
 }
 
+export type LocationSource = "" | "gps" | "pin" | "link" | "occupant";
+
 export interface GeoPoint {
   lat: number;
   lng: number;
   accuracy: number | null;
+  source?: LocationSource;
+}
+
+export const LOCATION_SOURCE_LABELS: Record<LocationSource, string> = {
+  "": "Titik GPS dibagikan",
+  gps: "GPS HP pemesan",
+  pin: "Pin di peta",
+  link: "Link Google Maps",
+  occupant: "Dibagikan penghuni rumah",
+};
+
+// ---- Booking location helpers (mirrors backend/models/location.py) ----
+export interface PlaceResult {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+export interface LocationRequestCreated {
+  token: string;
+}
+
+export interface LocationRequestInfo {
+  status: "waiting" | "shared" | "expired";
+  address: string;
+  location: GeoPoint | null;
 }
 
 // ---- Payments (mirrors backend/models/payment.py) ----

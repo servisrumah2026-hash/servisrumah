@@ -92,6 +92,8 @@ class GeoPoint(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
     accuracy: float | None = Field(default=None, ge=0)
+    # How the point was set: gps (own phone), pin (map), link (Google Maps link), occupant (person at the house).
+    source: Literal["", "gps", "pin", "link", "occupant"] = ""
 
 
 class ServiceRequestCreate(BaseModel):

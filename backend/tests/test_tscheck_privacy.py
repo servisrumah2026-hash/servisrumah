@@ -13,6 +13,7 @@ def test_service_requests_without_ids_returns_empty_list(client):
         "preferred_date": "2027-07-21",
         "time_slot": "pagi",
         "notes": "privacy fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     create_response = client.post("/service-requests", json=payload)
     assert create_response.status_code == 200

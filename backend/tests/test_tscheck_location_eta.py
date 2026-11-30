@@ -26,6 +26,7 @@ def _create_assigned_and_on_the_way(client) -> str:
         "preferred_date": _today_wib(),
         "time_slot": "sore",
         "notes": "eta fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     created = client.post("/service-requests", json=payload)
     assert created.status_code == 200
@@ -72,6 +73,7 @@ def test_location_rejected_when_not_on_the_way(client):
         "preferred_date": _today_wib(),
         "time_slot": "sore",
         "notes": "eta reject fixture",
+        "customer_location": {"lat": -6.2, "lng": 106.816, "accuracy": 10, "source": "gps"},
     }
     created = client.post("/service-requests", json=payload)
     assert created.status_code == 200
