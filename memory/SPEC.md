@@ -312,3 +312,6 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
   - **Geser pin** – `PinPicker` (Leaflet/OSM, lazy) + `GET /api/location/search?q=` (Nominatim proxy, Indonesia only); tap map / drag pin.
   - **Link Maps** – `POST /api/location/resolve-link {url}`; accepts raw "lat, lng", long Google Maps URLs, and maps.app.goo.gl short links (redirects followed manually, Google hosts only).
   - **Minta penghuni** – `POST /api/location-requests {address}` → token (48h TTL, collection `location_requests`); booker sends `/bagikan-lokasi/:token` via WhatsApp/copy; occupant page `PUT /api/location-requests/{token}` with GPS; booking form polls `GET /api/location-requests/{token}` every 4s and auto-fills.
+
+### Fix: WhatsApp on new booking without email (30 Nov 2026)
+- `lib/email.send_wa_for_document()` sends the WA twin of a customer document; `create_service_request` calls it even when email is blank (previously the welcome/order_received WA only fired when an email was given).

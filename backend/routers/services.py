@@ -154,10 +154,12 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
 
         await auto_assign(request.id)
         request = await find_request_or_404(request.id)
-    if request.email:
-        from lib.email import send_in_background
+    from lib.email import send_in_background, send_wa_for_document
 
+    if request.email:
         send_in_background(request.id, "order_confirmation")
+    else:
+        send_wa_for_document(request.id, "order_confirmation")
     return request
 
 

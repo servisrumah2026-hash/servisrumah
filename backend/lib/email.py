@@ -255,6 +255,11 @@ def send_in_background(request_id: str, kind: str) -> None:
     task = asyncio.create_task(send_customer_document(request_id, kind))
     _BACKGROUND.add(task)
     task.add_done_callback(_BACKGROUND.discard)
+    send_wa_for_document(request_id, kind)
+
+
+def send_wa_for_document(request_id: str, kind: str) -> None:
+    """The WhatsApp twin of a customer email — sent whether or not the customer gave an email."""
     wa_event = {"order_confirmation": "welcome", "receipt_visit": "payment_visit", "receipt_balance": "payment_balance"}.get(kind)
     if wa_event:
         from lib.wa_notify import spawn_customer
