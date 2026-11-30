@@ -10,7 +10,7 @@ from lib.dates import today_iso
 from lib.eta import drive_estimate, needs_recompute
 from lib.geocode import DISABLED_MESSAGE, geocode
 from lib.db import db
-from models.wa import ManualWaMessage, ManualWaResult
+from models.wa import ManualWaMessage, ManualWaResult, WaQuickMessageSet
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify, verify_signature
 from models.service import (
     EmailLogEntry,
@@ -594,3 +594,10 @@ async def send_manual_whatsapp(request_id: str, payload: ManualWaMessage, user: 
     await db.wa_outbox.insert_one({"event": "manual", "to": wa_gateway.mask(current.phone), "status": "sent" if ok else "failed",
                                    "detail": note, "request_code": current.request_code, "at": now})
     return ManualWaResult(ok=ok, detail="Pesan terkirim ke pelanggan" if ok else (detail or "Gagal mengirim"))
+
+
+@router.get("/wa-quick-messages", response_model=WaQuickMessageSet)
+async def staff_quick_messages(_: dict = Depends(get_current_user)) -> WaQuickMessageSet:
+    from lib.wa_notify import quick_messages
+
+    return WaQuickMessageSet(items=await quick_messages())

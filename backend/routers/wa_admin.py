@@ -7,7 +7,7 @@ from lib import wa_gateway, wa_notify
 from lib.auth import require_superadmin
 from lib.db import db
 from lib.whatsapp import whatsapp_configured
-from models.wa import WaGatewayConfig, WaGatewayStatus, WaOutboxEntry, WaTemplate, WaTemplateUpdate, WaTest, WaTestResult
+from models.wa import WaQuickMessageSet, WaGatewayConfig, WaGatewayStatus, WaOutboxEntry, WaTemplate, WaTemplateUpdate, WaTest, WaTestResult
 
 router = APIRouter(prefix="/superadmin/whatsapp", tags=["superadmin"], dependencies=[Depends(require_superadmin)])
 
@@ -67,3 +67,21 @@ async def outbox() -> list[WaOutboxEntry]:
     labels = {event: spec[0] for event, spec in wa_notify.EVENTS.items()} | {"test": "Pesan uji", "manual": "Pesan manual"}
     rows = await db.wa_outbox.find({}, {"_id": 0}).sort("at", -1).to_list(30)
     return [WaOutboxEntry(**row, label=labels.get(row["event"], row["event"])) for row in rows]
+
+
+@router.get("/quick-messages", response_model=WaQuickMessageSet)
+async def get_quick_messages() -> WaQuickMessageSet:
+    return WaQuickMessageSet(items=await wa_notify.quick_messages())
+
+
+@router.put("/quick-messages", response_model=WaQuickMessageSet)
+async def update_quick_messages(payload: WaQuickMessageSet) -> WaQuickMessageSet:
+    items = [item.model_dump() for item in payload.items]
+    await db.settings.update_one({"key": "wa_quick_messages"}, {"$set": {"key": "wa_quick_messages", "items": items}}, upsert=True)
+    return WaQuickMessageSet(items=items)
+
+
+@router.delete("/quick-messages", response_model=WaQuickMessageSet)
+async def reset_quick_messages() -> WaQuickMessageSet:
+    await db.settings.delete_one({"key": "wa_quick_messages"})
+    return WaQuickMessageSet(items=wa_notify.DEFAULT_QUICK_MESSAGES)

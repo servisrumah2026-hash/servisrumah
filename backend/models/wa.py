@@ -98,3 +98,13 @@ class ManualWaMessage(BaseModel):
 class ManualWaResult(BaseModel):
     ok: bool
     detail: str
+
+
+class WaQuickMessage(BaseModel):
+    """Preset for the order-detail "Kirim WhatsApp" dialog. Placeholders: {nama} {kode} {layanan} {jadwal} {teknisi}."""
+    label: str = Field(min_length=2, max_length=30)
+    text: str = Field(min_length=5, max_length=1000)
+
+
+class WaQuickMessageSet(BaseModel):
+    items: list[WaQuickMessage] = Field(max_length=12)

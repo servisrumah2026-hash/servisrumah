@@ -1501,6 +1501,13 @@ export interface WaOutboxEntry {
   at: string;
 }
 
+export interface WaQuickMessage {
+  label: string;
+  text: string;
+}
+export interface WaQuickMessageSet {
+  items: WaQuickMessage[];
+}
 export interface ManualWaMessage {
   text: string;
 }

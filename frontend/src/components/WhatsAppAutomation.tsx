@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Loader2, MessageCircle, RotateCcw, Send, Settings2, Wrench, User } from "lucide-react";
+import { CheckCircle2, ChevronDown, Loader2, MessageCircle, MessageSquareText, Plus, RotateCcw, Send, Settings2, Trash2, Wrench, User } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
+import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
+import { QUICK_MESSAGES_KEY } from "@/components/ManualWhatsApp";
 import { cn } from "@/lib/utils";
 import {
   formatDateTime,
@@ -19,6 +20,8 @@ import {
   type WaTemplateUpdate,
   type WaTest,
   type WaTestResult,
+  type WaQuickMessage,
+  type WaQuickMessageSet,
 } from "@/lib/servis";
 
 const GATEWAY_KEY = ["wa-gateway"] as const;
@@ -45,6 +48,7 @@ export function WhatsAppAutomationCard() {
       {gateway.isLoading && <p className="mt-4 text-sm text-slate-500">Memuat…</p>}
       {status && <GatewaySettings status={status} />}
       <TemplatesEditor />
+      <QuickMessagesEditor />
       <Outbox />
     </section>
   );
@@ -229,6 +233,57 @@ function Outbox() {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** Presets shown as chips in the order-detail "Kirim WhatsApp" dialog. */
+function QuickMessagesEditor() {
+  const queryClient = useQueryClient();
+  const query = useQuery({ queryKey: QUICK_MESSAGES_KEY, queryFn: () => apiGet<WaQuickMessageSet>("/superadmin/whatsapp/quick-messages") });
+  const [draft, setDraft] = useState<WaQuickMessage[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const items = draft ?? query.data?.items ?? [];
+  const onSaved = (saved: WaQuickMessageSet, message: string) => { queryClient.setQueryData(QUICK_MESSAGES_KEY, saved); setDraft(null); toast.success(message); };
+  const save = useMutation({
+    mutationFn: (payload: WaQuickMessageSet) => apiPut<WaQuickMessageSet>("/superadmin/whatsapp/quick-messages", payload),
+    onSuccess: (saved) => onSaved(saved, "Pesan siap pakai disimpan"),
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal menyimpan. Label minimal 2 huruf, pesan minimal 5 huruf")),
+  });
+  const reset = useMutation({
+    mutationFn: () => apiDelete<WaQuickMessageSet>("/superadmin/whatsapp/quick-messages"),
+    onSuccess: (saved) => onSaved(saved, "Dikembalikan ke pesan awal"),
+    onError: (error) => toast.error(apiErrorMessage(error, "Gagal mengembalikan")),
+  });
+  const update = (index: number, patch: Partial<WaQuickMessage>) => setDraft(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  return (
+    <div className="mt-5 rounded-xl border border-slate-200" data-testid="wa-quick-messages">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left" aria-expanded={open} data-testid="wa-quick-messages-toggle">
+        <span>
+          <span className="flex items-center gap-2 text-sm font-bold text-slate-700"><MessageSquareText className="size-4 text-[#128C4A]" />Pesan siap pakai ({items.length})</span>
+          <span className="block text-xs text-slate-400">Pilihan cepat di tombol "Kirim WhatsApp" pada detail pesanan</span>
+        </span>
+        <ChevronDown className={cn("size-4 text-slate-400 transition-transform duration-200", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="space-y-3 border-t border-slate-200 px-4 py-4">
+          <p className="text-xs text-slate-500">Isian otomatis: <code>{"{nama}"}</code> <code>{"{kode}"}</code> <code>{"{layanan}"}</code> <code>{"{jadwal}"}</code> <code>{"{teknisi}"}</code>. Maksimal 12 pesan.</p>
+          {items.map((item, index) => (
+            <div key={index} className="space-y-2 rounded-lg bg-slate-50 p-3" data-testid={`wa-quick-message-${index}`}>
+              <div className="flex items-center gap-2">
+                <Input value={item.label} maxLength={30} onChange={(event) => update(index, { label: event.target.value })} placeholder="Label tombol" className="h-8 max-w-[220px] bg-white text-sm font-semibold" data-testid={`wa-quick-message-${index}-label`} />
+                <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(items.filter((_, i) => i !== index))} className="ml-auto text-red-600 hover:bg-red-50 hover:text-red-700" aria-label={`Hapus ${item.label}`} data-testid={`wa-quick-message-${index}-delete`}><Trash2 className="size-4" /></Button>
+              </div>
+              <Textarea rows={3} value={item.text} maxLength={1000} onChange={(event) => update(index, { text: event.target.value })} className="bg-white text-sm" data-testid={`wa-quick-message-${index}-text`} />
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setDraft([...items, { label: "Pesan baru", text: "Halo {nama}, " }])} disabled={items.length >= 12} data-testid="wa-quick-messages-add"><Plus className="size-4" />Tambah pesan</Button>
+            <Button type="button" size="sm" onClick={() => save.mutate({ items })} disabled={save.isPending || draft === null} className="bg-[#0F52BA] hover:bg-[#0B3F91]" data-testid="wa-quick-messages-save">{save.isPending && <Loader2 className="size-3.5 animate-spin" />}Simpan</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => reset.mutate()} disabled={reset.isPending} className="ml-auto" data-testid="wa-quick-messages-reset"><RotateCcw className="size-3.5" />Pesan awal</Button>
+          </div>
+        </div>
       )}
     </div>
   );

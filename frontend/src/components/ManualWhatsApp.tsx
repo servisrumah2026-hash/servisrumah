@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ExternalLink, Loader2, MessageCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 
@@ -7,19 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { whatsappUrl } from "@/content/business";
-import { ApiError, apiErrorMessage, apiPost } from "@/lib/api";
-import { formatDate, TIME_SLOT_LABELS, type ManualWaMessage, type ManualWaResult, type ServiceRequest } from "@/lib/servis";
+import { ApiError, apiErrorMessage, apiGet, apiPost } from "@/lib/api";
+import { formatDate, TIME_SLOT_LABELS, type ManualWaMessage, type ManualWaResult, type ServiceRequest, type WaQuickMessageSet } from "@/lib/servis";
 
-function presets(request: ServiceRequest): { label: string; text: string }[] {
-  const name = request.customer_name.split(" ")[0] || "Bapak/Ibu";
-  const when = `${formatDate(request.preferred_date)}, ${TIME_SLOT_LABELS[request.time_slot] ?? request.time_slot}`;
-  return [
-    { label: "Sedikit terlambat", text: `Halo ${name}, mohon maaf teknisi kami sedikit terlambat sekitar 15–20 menit untuk pesanan ${request.request_code}. Terima kasih atas kesabarannya 🙏` },
-    { label: "Konfirmasi jadwal", text: `Halo ${name}, kami ingin mengonfirmasi jadwal servis ${request.category_name} (${request.request_code}) pada ${when}. Apakah Bapak/Ibu ada di rumah? Mohon balas Ya/Tidak.` },
-    { label: "Minta lokasi/foto", text: `Halo ${name}, agar teknisi mudah menemukan rumah, boleh kirim lokasi (share location) dan foto depan rumah? Terima kasih.` },
-    { label: "Suku cadang dipesan", text: `Halo ${name}, suku cadang untuk pesanan ${request.request_code} sedang kami pesan. Kami kabari lagi begitu tersedia beserta jadwal pemasangannya.` },
-    { label: "Terima kasih", text: `Halo ${name}, terima kasih sudah menggunakan ServisRumah untuk pesanan ${request.request_code}. Bila ada kendala setelah servis, langsung hubungi kami di nomor ini ya 🙏` },
-  ];
+export const QUICK_MESSAGES_KEY = ["wa-quick-messages"] as const;
+
+/** Fill {nama} {kode} {layanan} {jadwal} {teknisi} in a preset for this order. */
+function fill(text: string, request: ServiceRequest): string {
+  const values: Record<string, string> = {
+    nama: request.customer_name.split(" ")[0] || "Bapak/Ibu",
+    kode: request.request_code,
+    layanan: request.category_name,
+    jadwal: `${formatDate(request.preferred_date)}, ${TIME_SLOT_LABELS[request.time_slot] ?? request.time_slot}`,
+    teknisi: request.technician_name ?? "teknisi kami",
+  };
+  return text.replace(/\{(nama|kode|layanan|jadwal|teknisi)\}/g, (_, key: string) => values[key]);
 }
 
 /** Order detail → quick custom WhatsApp to the customer (provider gateway), with a wa.me fallback. */
@@ -27,6 +29,7 @@ export function ManualWhatsAppButton({ request, onSent }: { request: ServiceRequ
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [gatewayOff, setGatewayOff] = useState(false);
+  const presets = useQuery({ queryKey: QUICK_MESSAGES_KEY, queryFn: () => apiGet<WaQuickMessageSet>("/technician/wa-quick-messages"), enabled: open, staleTime: 60_000 });
   const send = useMutation({
     mutationFn: (payload: ManualWaMessage) => apiPost<ManualWaResult>(`/technician/requests/${request.id}/whatsapp`, payload),
     onSuccess: (result) => {
@@ -58,8 +61,8 @@ export function ManualWhatsAppButton({ request, onSent }: { request: ServiceRequ
           </DialogHeader>
           {!request.whatsapp_opt_in && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="manual-wa-optout-note">Pelanggan tidak memilih kabar WhatsApp otomatis. Kirim hanya bila memang perlu untuk pesanan ini.</p>}
           <div className="flex flex-wrap gap-1.5" data-testid="manual-wa-presets">
-            {presets(request).map((preset, index) => (
-              <button key={preset.label} type="button" onClick={() => setText(preset.text)} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 transition-colors duration-150 hover:border-[#25D366] hover:text-[#128C4A]" data-testid={`manual-wa-preset-${index}`}>{preset.label}</button>
+            {(presets.data?.items ?? []).map((preset, index) => (
+              <button key={`${preset.label}-${index}`} type="button" onClick={() => setText(fill(preset.text, request))} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 transition-colors duration-150 hover:border-[#25D366] hover:text-[#128C4A]" data-testid={`manual-wa-preset-${index}`}>{preset.label}</button>
             ))}
           </div>
           <Textarea rows={6} value={text} maxLength={1000} onChange={(event) => setText(event.target.value)} placeholder="Tulis pesan untuk pelanggan…" data-testid="manual-wa-text" />

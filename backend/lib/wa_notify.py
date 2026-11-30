@@ -193,3 +193,17 @@ def spawn_technician(technician_id: str | None, event: str, request_id: str) -> 
         if await gateway_ready():
             await notify_technician(technician_id, event, request_id)
     spawn(run())
+
+
+DEFAULT_QUICK_MESSAGES = [
+    {"label": "Sedikit terlambat", "text": "Halo {nama}, mohon maaf teknisi kami sedikit terlambat sekitar 15–20 menit untuk pesanan {kode}. Terima kasih atas kesabarannya 🙏"},
+    {"label": "Konfirmasi jadwal", "text": "Halo {nama}, kami ingin mengonfirmasi jadwal servis {layanan} ({kode}) pada {jadwal}. Apakah Bapak/Ibu ada di rumah? Mohon balas Ya/Tidak."},
+    {"label": "Minta lokasi/foto", "text": "Halo {nama}, agar teknisi mudah menemukan rumah, boleh kirim lokasi (share location) dan foto depan rumah? Terima kasih."},
+    {"label": "Suku cadang dipesan", "text": "Halo {nama}, suku cadang untuk pesanan {kode} sedang kami pesan. Kami kabari lagi begitu tersedia beserta jadwal pemasangannya."},
+    {"label": "Terima kasih", "text": "Halo {nama}, terima kasih sudah menggunakan ServisRumah untuk pesanan {kode}. Bila ada kendala setelah servis, langsung hubungi kami di nomor ini ya 🙏"},
+]
+
+
+async def quick_messages() -> list[dict]:
+    document = await db.settings.find_one({"key": "wa_quick_messages"}, {"_id": 0})
+    return document["items"] if document and "items" in document else DEFAULT_QUICK_MESSAGES
