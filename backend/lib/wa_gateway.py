@@ -17,9 +17,28 @@ from models.wa import WaGatewayConfig
 logger = logging.getLogger(__name__)
 
 
+# Verified BiZETO contract (checked against its live API, 30 Nov 2026). Used as the fallback when the token is set
+# but the database (preview and production have separate copies) holds no usable send URL.
+BIZETO_DEFAULTS = {
+    "enabled": True, "provider_name": "BiZETO", "send_url": "https://bizeto.samkarsa.com/api/v1/gateway/send/text",
+    "auth_header": "X-API-Key", "auth_scheme": "", "phone_field": "phone", "message_field": "message",
+    "phone_format": "62", "body_format": "json", "extra_fields": "",
+}
+BIZETO_SEND_PATH = "/api/v1/gateway/send/text"
+
+
 async def get_config() -> WaGatewayConfig:
     document = await db.settings.find_one({"key": "wa_gateway"}, {"_id": 0, "key": 0}) or {}
-    return WaGatewayConfig.model_construct(**{**WaGatewayConfig().model_dump(), **{k: v for k, v in document.items() if k in WaGatewayConfig.model_fields}})
+    saved = {k: v for k, v in document.items() if k in WaGatewayConfig.model_fields}
+    url = str(saved.get("send_url") or "")
+    if token().startswith("bzt_"):
+        if not url:
+            # No usable send URL on this environment (never completed): run on the verified BiZETO settings.
+            saved = dict(BIZETO_DEFAULTS)
+        elif "bizeto." in url and BIZETO_SEND_PATH not in url:
+            # A BiZETO dashboard page was pasted instead of the API endpoint: correct it.
+            saved = {**saved, **{k: v for k, v in BIZETO_DEFAULTS.items() if k != "enabled"}}
+    return WaGatewayConfig.model_construct(**{**WaGatewayConfig().model_dump(), **saved})
 
 
 def token() -> str:

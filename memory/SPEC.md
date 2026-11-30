@@ -321,3 +321,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Paid visit fee keeps `fee_outcome="held"` → appears as refundable in Super Admin › Keuangan (existing refund flow); customer gets in-app "Pengembalian dana diproses" (2×24 jam kerja).
 - WA templates (editable): `cancelled` (customer, placeholders {alasan} {dana}) and `tech_job_cancelled` (technician); push to assigned technician.
 - UI: "Batalkan pesanan" in customer RequestDetailDialog → `CustomerCancel.tsx` dialog (reason required; note required for "Alasan lain").
+
+### WA gateway fallback (30 Nov 2026)
+- Preview and production have SEPARATE databases; gateway settings saved in preview do not reach production.
+- `lib/wa_gateway.get_config()`: when WA_GATEWAY_TOKEN is a BiZETO key (`bzt_…`) and the saved send URL is blank → uses verified BiZETO defaults with enabled=true; when a BiZETO dashboard URL was pasted → corrects URL/header/fields (keeps saved enabled). A valid saved URL with enabled=false is respected.

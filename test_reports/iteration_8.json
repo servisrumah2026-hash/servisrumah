@@ -1,0 +1,43 @@
+{
+  "iteration": 8,
+  "summary": "Verified the WA gateway BiZETO-defaults fallback fix (lib/wa_gateway.get_config): blank/disabled saved config now falls back to the verified BiZETO defaults when WA_GATEWAY_TOKEN starts with bzt_, a saved BiZETO dashboard URL is auto-corrected to the real send endpoint, explicit enabled=false is still respected (no auto-fallback flips it on), and the Super Admin UI reflects the effective (corrected) config. 4/4 acceptance criteria exercised: 3 new backend test files + 1 new browser check, all passing on isolated reruns. db.settings wa_gateway is restored to the briefing's required good state. SELF-REPORTED INCIDENT: while diagnosing a false failure, a PRE-EXISTING unrelated test (test_tscheck_wa_gateway_405.py, written in an earlier iteration) turned out to now be made obsolete by this iteration's auto-correct fix -- its 'wrong dashboard URL' scenario now gets silently corrected by get_config() before the superadmin test-send endpoint force-enables it, so running it actually placed 2 REAL WhatsApp messages to 628112291110 (confirmed via db.wa_outbox 'sent' rows at 11:54:18 and 11:54:31 UTC, 2026-11-30) -- a number outside this session's allow-list (only 08128052324 was authorized, capped at 2 sends). I have marked that file pytest.mark.skip with a comment explaining why and pointing to its replacement (test_tscheck_wa_gateway_url_autocorrect.py, which proves the same behavior without any real send). The one authorized real send on 08128052324 (criterion 1, blank-config fallback) was used once and the test is now skipped to preserve the remaining budget.",
+  "passed": 4,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [
+    "INCIDENT (not an app bug, my own test-authoring/diagnosis error): running the pre-existing test_tscheck_wa_gateway_405.py after this iteration's fix landed caused 2 unintended REAL WhatsApp sends to 628112291110 (a number not on this session's allow-list), because the fix it was written against (readable-405 on a bad dashboard URL) is now auto-corrected by get_config() before the test-send endpoint's force-enable, so the 'broken' config it saves is silently repaired into a working real send. Mitigated: that file is now pytest.mark.skip with a comment; its criterion is covered without real sends by test_tscheck_wa_gateway_url_autocorrect.py. Flagging for the owner: if real-send auditing across iterations matters, 628112291110 received 2 extra messages this session beyond the one authorized send to 08128052324.",
+    "Pre-existing failures in test_tscheck_daily_recap.py, test_tscheck_location_eta.py, test_tscheck_work_note_required.py (6 tests) fail with 403 because they log in as deactivated demo accounts -- called out in briefing spec_deviations as unrelated/pre-existing; no action needed.",
+    "Note: the 3 new wa_gateway backend test files (blank_fallback, url_autocorrect, explicit_off) all mutate the same global db.settings.wa_gateway document and will race/flake under pytest-xdist's default parallel workers when run together in the same `pytest` invocation (each passes cleanly when run alone, as shown in evidence below). This is shared-global-state test isolation, not an app bug; no code change needed, just run them one file at a time or serially if that matters to the owner."
+  ],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Blank/disabled wa_gateway config (production bug scenario) falls back to BiZETO defaults (ready=true) and a real booking sends WhatsApp",
+      "name": "test_tscheck_wa_gateway_blank_fallback.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "PUT /api/superadmin/whatsapp/gateway with {enabled:false, send_url:'', auth_header:'Authorization', auth_scheme:'Bearer'} -> 200. GET /api/superadmin/whatsapp/gateway -> 200 {enabled:true, send_url:'https://bizeto.samkarsa.com/api/v1/gateway/send/text', auth_header:'X-API-Key', ready:true}. POST /api/service-requests (phone=08128052324, email='', whatsapp_opt_in=true) -> 200; GET /api/service-requests/{id} -> wa_log=[{kind:'order_received', status:'sent'}] (real BiZETO send, confirmed 200 OK in backend log 11:52:15 UTC, db.wa_outbox 'sent' row 08128****324). Config restored to the briefing's required good state afterward (verified). Test now marked skip to respect the briefing's 2-send cap on 08128052324 (this was send #1 of 2); evidence captured here from its one passing run this iteration."
+    },
+    {
+      "criterion": "Saved BiZETO dashboard URL (not the API endpoint) is auto-corrected to the real send endpoint + X-API-Key header in the effective config",
+      "name": "test_tscheck_wa_gateway_url_autocorrect.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "PUT /api/superadmin/whatsapp/gateway with {enabled:true, send_url:'https://bizeto.samkarsa.com/conversations/whatsapp', auth_header:'Authorization', auth_scheme:'Bearer'} -> 200. GET /api/superadmin/whatsapp/gateway -> 200 {send_url:'https://bizeto.samkarsa.com/api/v1/gateway/send/text', auth_header:'X-API-Key', enabled:true, ready:true}. No real send performed (config-only check). Config restored afterward (verified). Passes cleanly when run alone; races with sibling wa_gateway tests under xdist parallel workers (see action_items)."
+    },
+    {
+      "criterion": "Explicit enabled=false is respected even with a correct send_url and bzt_ token (no auto-fallback flips it on); booking does not send",
+      "name": "test_tscheck_wa_gateway_explicit_off.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "PUT /api/superadmin/whatsapp/gateway with {enabled:false, send_url:'https://bizeto.samkarsa.com/api/v1/gateway/send/text', auth_header:'X-API-Key'} -> 200. GET gateway -> 200 {enabled:false, ready:false}. POST /api/service-requests (safe test phone 081200000013, whatsapp_opt_in=true) -> 200; after 6s wait, no wa_log entry with status 'sent' exists (lib.wa_notify.spawn_customer gates the whole notify on gateway_ready() before calling notify_customer, so while disabled there is no entry at all -- confirmed via db query, no network call made). Config restored afterward (verified). Passes cleanly alone; races with siblings under xdist (see action_items)."
+    },
+    {
+      "criterion": "Super Admin UI (tab Operator, WhatsApp otomatis card) shows 'Aktif' status label when the saved config is the blank-config scenario",
+      "name": "superadmin-wa-gateway-blank-config-shows-aktif",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Logged in as parno86@gmail.com via /masuk-tim-sr26, snapshotted good config via page.request, PUT blank config {enabled:false, send_url:''} via page.request, clicked tab 'Operator' (technician-view-operators-button), wa-automation-card visible, wa-gateway-status badge text contained 'Aktif' (full text 'Aktif · pesan terkirim otomatis'). Config restored via page.request in a finally block (verified via db query after). Re-ran successfully against the public preview URL https://fixit-home-14--6bbu8jx7.preview.emergentagent.com as required."
+    }
+  ]
+}
