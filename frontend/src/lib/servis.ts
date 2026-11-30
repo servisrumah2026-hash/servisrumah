@@ -1501,7 +1501,16 @@ export interface WaOutboxEntry {
   at: string;
 }
 
+export interface ManualWaMessage {
+  text: string;
+}
+export interface ManualWaResult {
+  ok: boolean;
+  detail: string;
+}
+
 export const WA_EVENT_LABELS: Record<string, string> = {
+  manual: "Pesan manual",
   on_the_way: "Teknisi berangkat", completed: "Servis selesai", estimate: "Rincian biaya", reply: "Balasan pelanggan",
   visit_reminder: "Pengingat H-1", presence: "Balasan HADIR", welcome: "Selamat datang", order_received: "Pesanan diterima",
   payment_visit: "Bayar kunjungan sukses", payment_balance: "Pelunasan sukses", technician_assigned: "Teknisi ditugaskan",

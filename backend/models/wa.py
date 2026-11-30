@@ -88,3 +88,13 @@ class WaOutboxEntry(BaseModel):
     detail: str = ""
     request_code: str = ""
     at: datetime
+
+
+class ManualWaMessage(BaseModel):
+    """Staff → customer one-off WhatsApp from the order detail."""
+    text: str = Field(min_length=2, max_length=1000)
+
+
+class ManualWaResult(BaseModel):
+    ok: bool
+    detail: str

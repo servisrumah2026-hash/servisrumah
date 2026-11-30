@@ -297,3 +297,4 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Customer sends respect `whatsapp_opt_in`; logged on order wa_log (kind = event) + global `wa_outbox` (masked numbers). When gateway not ready → existing Meta Cloud API template path (lib/whatsapp.py) or skipped.
 - Endpoints (super admin): GET/PUT /api/superadmin/whatsapp/gateway, POST /test {phone}, GET /templates, PUT /templates/{event}, GET /outbox. Staff welcome + interview reminder also go via the gateway when ready.
 - Incoming replies (SETUJU/TOLAK/HADIR) only work through the Meta webhook; not wired for the gateway.
+- Manual WhatsApp from order detail ("Kirim WhatsApp" button, components/ManualWhatsApp.tsx): `POST /api/technician/requests/{id}/whatsapp {text}` (operators, super admin, assigned technician; 400 when gateway not ready) → gateway send, logged as wa_log kind "manual" ("oleh <nama>") + wa_outbox. 5 preset texts; "Buka di WhatsApp" wa.me fallback.

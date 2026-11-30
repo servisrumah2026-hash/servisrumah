@@ -10,6 +10,7 @@ from lib.dates import today_iso
 from lib.eta import drive_estimate, needs_recompute
 from lib.geocode import DISABLED_MESSAGE, geocode
 from lib.db import db
+from models.wa import ManualWaMessage, ManualWaResult
 from lib.service_requests import apply_status, find_request_or_404, normalise_request, notify, verify_signature
 from models.service import (
     EmailLogEntry,
@@ -571,3 +572,25 @@ async def map_stops(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2
         missing = sum(stop.lat is None for stop in stops)
         enabled, message = True, (f"{missing} alamat belum ditemukan di peta." if missing else "")
     return MapStops(date=day, geocoding_enabled=enabled, geocoding_message=message, stops=stops)
+
+
+@router.post("/requests/{request_id}/whatsapp", response_model=ManualWaResult)
+async def send_manual_whatsapp(request_id: str, payload: ManualWaMessage, user: dict = Depends(get_current_user)) -> ManualWaResult:
+    """Quick custom WhatsApp to the customer through the provider gateway (operators, super admin, assigned technician)."""
+    from datetime import datetime, timezone
+
+    from lib import wa_gateway
+
+    current = await find_scoped_or_404(request_id, user)
+    config = await wa_gateway.get_config()
+    if not wa_gateway.is_ready(config):
+        raise HTTPException(status_code=400, detail="WhatsApp otomatis belum aktif. Super admin perlu menghubungkan penyedia di tab Operator, atau pakai tombol Buka di WhatsApp.")
+    ok, detail = await wa_gateway.send(current.phone, payload.text.strip(), config)
+    sender = (user.get("name") or user.get("email") or "staf").split(" ")[0]
+    note = f"oleh {sender}" + (f" — {detail}" if detail else "")
+    now = datetime.now(timezone.utc)
+    await db.service_requests.update_one({"id": current.id}, {"$push": {"wa_log": {"$each": [
+        {"kind": "manual", "status": "sent" if ok else "failed", "detail": note, "message_id": None, "at": now}], "$slice": -30}}})
+    await db.wa_outbox.insert_one({"event": "manual", "to": wa_gateway.mask(current.phone), "status": "sent" if ok else "failed",
+                                   "detail": note, "request_code": current.request_code, "at": now})
+    return ManualWaResult(ok=ok, detail="Pesan terkirim ke pelanggan" if ok else (detail or "Gagal mengirim"))

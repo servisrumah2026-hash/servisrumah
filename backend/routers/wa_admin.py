@@ -64,6 +64,6 @@ async def update_template(event: str, payload: WaTemplateUpdate) -> WaTemplate:
 
 @router.get("/outbox", response_model=list[WaOutboxEntry])
 async def outbox() -> list[WaOutboxEntry]:
-    labels = {event: spec[0] for event, spec in wa_notify.EVENTS.items()} | {"test": "Pesan uji"}
+    labels = {event: spec[0] for event, spec in wa_notify.EVENTS.items()} | {"test": "Pesan uji", "manual": "Pesan manual"}
     rows = await db.wa_outbox.find({}, {"_id": 0}).sort("at", -1).to_list(30)
     return [WaOutboxEntry(**row, label=labels.get(row["event"], row["event"])) for row in rows]

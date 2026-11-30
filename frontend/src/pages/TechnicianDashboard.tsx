@@ -44,6 +44,7 @@ import { Leaderboard } from "@/components/Leaderboard";
 import { LeavePanel } from "@/components/LeavePanel";
 import { BusinessProfileCard, MonthlyReportCard } from "@/components/OperatorSettings";
 import { WhatsAppAutomationCard } from "@/components/WhatsAppAutomation";
+import { ManualWhatsAppButton } from "@/components/ManualWhatsApp";
 import { ProofButtons } from "@/components/ProofButtons";
 import { SlotWarning } from "@/components/SlotWarning";
 import { QuickAssign } from "@/components/QuickAssign";
@@ -264,6 +265,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
         </div>
 
         {!closed && <div className="flex flex-wrap items-center gap-2" data-testid="technician-detail-route"><RouteToCustomerButton request={request} testId="technician-route-to-customer-button" />{request.customer_location ? <span className="text-xs text-slate-500">Pelanggan membagikan lokasi GPS (±{request.customer_location.accuracy ?? "?"} m)</span> : <span className="text-xs text-slate-500">Lokasi GPS tidak dibagikan — rute memakai alamat.</span>}</div>}
+        <div className="flex flex-wrap items-center gap-2" data-testid="technician-detail-wa-actions"><ManualWhatsAppButton request={request} onSent={invalidate} /></div>
         {request.wa_log.length > 0 && (
           <div className="rounded-xl border border-slate-200 px-4 py-3 text-xs" data-testid="technician-detail-wa-log">
             <p className="mb-1 font-bold uppercase tracking-[0.16em] text-slate-500">Kabar WhatsApp</p>
