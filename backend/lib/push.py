@@ -130,5 +130,9 @@ async def departure_reminders(now=None) -> int:
         await _to_technician(doc["technician_id"], f"Waktunya berangkat · {doc['request_code']}",
                              f"Kunjungan {TIME_SLOT_LABELS[slot]} ke {doc['customer_name']}, {doc['address'][:60]}. Ketuk \"Berangkat\" saat jalan.",
                              f"depart-{doc['id']}")
+        from lib import wa_notify
+
+        if await wa_notify.gateway_ready():
+            await wa_notify.notify_technician(doc["technician_id"], "tech_depart_reminder", doc["id"])
         sent += 1
     return sent

@@ -43,6 +43,7 @@ import { LiveMap } from "@/components/LiveMap";
 import { Leaderboard } from "@/components/Leaderboard";
 import { LeavePanel } from "@/components/LeavePanel";
 import { BusinessProfileCard, MonthlyReportCard } from "@/components/OperatorSettings";
+import { WhatsAppAutomationCard } from "@/components/WhatsAppAutomation";
 import { ProofButtons } from "@/components/ProofButtons";
 import { SlotWarning } from "@/components/SlotWarning";
 import { QuickAssign } from "@/components/QuickAssign";
@@ -91,6 +92,7 @@ import {
   type Technician,
   type TechnicianUser,
   formatRupiah,
+  WA_EVENT_LABELS,
 } from "@/lib/servis";
 
 type QueueFilter = "all" | RequestStatus;
@@ -267,7 +269,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
             <p className="mb-1 font-bold uppercase tracking-[0.16em] text-slate-500">Kabar WhatsApp</p>
             {request.wa_log.map((entry, index) => (
               <p key={index} className={entry.status === "sent" ? "text-emerald-700" : entry.status === "failed" ? "text-red-700" : "text-slate-500"} data-testid={`technician-wa-log-${index}`}>
-                {{ on_the_way: "Teknisi berangkat", completed: "Servis selesai", estimate: "Rincian biaya", reply: "Balasan pelanggan", visit_reminder: "Pengingat H-1", presence: "Balasan HADIR" }[entry.kind]} · {{ sent: "terkirim", failed: "gagal", skipped: "tidak dikirim", received: "diterima" }[entry.status]}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
+                {WA_EVENT_LABELS[entry.kind] ?? entry.kind} · {{ sent: "terkirim", failed: "gagal", skipped: "tidak dikirim", received: "diterima" }[entry.status]}{entry.detail ? ` (${entry.detail})` : ""} · {formatDateTime(entry.at)}
               </p>
             ))}
             {!request.whatsapp_opt_in && <p className="text-slate-500">Pelanggan tidak memilih kabar WhatsApp.</p>}
@@ -502,7 +504,7 @@ function StaffDashboard() {
         ) : view === "finance" && isSuperAdmin ? (
           <div className="mt-5 space-y-5"><FinancePanel /><OwnerReportCard /></div>
         ) : view === "operators" && isSuperAdmin ? (
-          <div className="mt-5 space-y-5"><BusinessProfileCard /><StaffAccessCard /><TutorialVideoAdminCard /><AdsAdminCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
+          <div className="mt-5 space-y-5"><BusinessProfileCard /><WhatsAppAutomationCard /><StaffAccessCard /><TutorialVideoAdminCard /><AdsAdminCard /><ReplyTemplatesEditor /><OperatorsPanel /></div>
         ) : view === "map" && isOperator ? (
           <div className="mt-5"><LiveMap /></div>
         ) : view === "accounts" && isOperator ? (

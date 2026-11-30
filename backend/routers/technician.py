@@ -335,6 +335,9 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
 
             push_technician(current.technician_id, f"Jadwal diubah {current.request_code}",
                             f"Kunjungan dipindah ke {_human_date(payload.preferred_date)}, {TIME_SLOT_LABELS[payload.time_slot]}.", f"job-{current.id}")
+            from lib.wa_notify import spawn_technician
+
+            spawn_technician(current.technician_id, "tech_schedule_changed", current.id)
     if tech_changed and technician is not None:
         extra = {"technician_id": technician["id"], "technician_name": technician["name"]}
         if current.status in {"pending", "accepted"}:
@@ -346,6 +349,10 @@ async def reschedule_request(request_id: str, payload: RescheduleRequest) -> Ser
 
         push_technician(technician["id"], f"Pekerjaan baru {current.request_code}",
                         f"{current.category_name} · {_human_date(current.preferred_date)}, {TIME_SLOT_LABELS[current.time_slot]}.", f"job-{current.id}")
+        from lib.wa_notify import spawn_customer, spawn_technician
+
+        spawn_customer(current.id, "technician_assigned")
+        spawn_technician(technician["id"], "tech_new_job", current.id)
     current = await find_request_or_404(request_id)
     if schedule_changed and current.technician_id:
         from lib.leaves import leave_on

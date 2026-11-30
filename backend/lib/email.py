@@ -255,6 +255,11 @@ def send_in_background(request_id: str, kind: str) -> None:
     task = asyncio.create_task(send_customer_document(request_id, kind))
     _BACKGROUND.add(task)
     task.add_done_callback(_BACKGROUND.discard)
+    wa_event = {"order_confirmation": "welcome", "receipt_visit": "payment_visit", "receipt_balance": "payment_balance"}.get(kind)
+    if wa_event:
+        from lib.wa_notify import spawn_customer
+
+        spawn_customer(request_id, wa_event)
 
 
 async def send_temporary_password(to: str, name: str, temporary: str, login_link: str) -> None:

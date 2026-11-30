@@ -135,7 +135,7 @@ export interface ServiceRequestCreate {
 }
 
 export interface WaLogEntry {
-  kind: "on_the_way" | "completed" | "estimate" | "reply" | "visit_reminder" | "presence";
+  kind: string; // Meta kinds + automatic-message events (see WA_EVENT_LABELS)
   status: "sent" | "failed" | "skipped" | "received";
   detail: string;
   message_id: string | null;
@@ -1449,3 +1449,62 @@ export interface RequestBulkDeleteResult {
   deleted: number;
   photos_deleted: number;
 }
+
+/** WhatsApp automation (mirror of backend models/wa.py). */
+export type WaPhoneFormat = "62" | "+62" | "0";
+export interface WaGatewayConfig {
+  enabled: boolean;
+  provider_name: string;
+  send_url: string;
+  auth_header: string;
+  auth_scheme: string;
+  phone_field: string;
+  message_field: string;
+  phone_format: WaPhoneFormat;
+  body_format: "json" | "form";
+  extra_fields: string;
+}
+export interface WaGatewayStatus extends WaGatewayConfig {
+  token_set: boolean;
+  ready: boolean;
+  meta_fallback: boolean;
+}
+export interface WaTest {
+  phone: string;
+  text: string;
+}
+export interface WaTestResult {
+  ok: boolean;
+  detail: string;
+}
+export interface WaTemplate {
+  event: string;
+  label: string;
+  audience: "customer" | "technician" | "staff";
+  when: string;
+  enabled: boolean;
+  text: string;
+  default_text: string;
+  placeholders: string[];
+}
+export interface WaTemplateUpdate {
+  enabled: boolean;
+  text: string;
+}
+export interface WaOutboxEntry {
+  event: string;
+  label: string;
+  to: string;
+  status: "sent" | "failed" | "skipped";
+  detail: string;
+  request_code: string;
+  at: string;
+}
+
+export const WA_EVENT_LABELS: Record<string, string> = {
+  on_the_way: "Teknisi berangkat", completed: "Servis selesai", estimate: "Rincian biaya", reply: "Balasan pelanggan",
+  visit_reminder: "Pengingat H-1", presence: "Balasan HADIR", welcome: "Selamat datang", order_received: "Pesanan diterima",
+  payment_visit: "Bayar kunjungan sukses", payment_balance: "Pelunasan sukses", technician_assigned: "Teknisi ditugaskan",
+  balance_reminder: "Pengingat tagihan", tech_new_job: "Teknisi: pekerjaan baru", tech_schedule_changed: "Teknisi: jadwal berubah",
+  tech_depart_reminder: "Teknisi: waktunya berangkat",
+};

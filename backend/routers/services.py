@@ -329,6 +329,9 @@ async def customer_reschedule(request_id: str, payload: CustomerReschedule) -> S
     from lib.push import push_technician
 
     push_technician(updated.technician_id, f"Jadwal diubah pelanggan {updated.request_code}", f"Kunjungan dipindah ke {when}.", f"job-{updated.id}")
+    from lib.wa_notify import spawn_technician
+
+    spawn_technician(updated.technician_id, "tech_schedule_changed", updated.id)
     return public_view(updated)
 
 

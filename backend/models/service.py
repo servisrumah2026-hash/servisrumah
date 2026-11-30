@@ -47,7 +47,7 @@ class StatusEvent(BaseModel):
 
 
 class WaLogEntry(BaseModel):
-    kind: Literal["on_the_way", "completed", "estimate", "reply", "visit_reminder", "presence"]
+    kind: str  # Meta kinds (on_the_way, completed, estimate, reply, visit_reminder, presence) + lib/wa_notify EVENTS keys
     status: Literal["sent", "failed", "skipped", "received"]
     detail: str = ""
     message_id: str | None = None

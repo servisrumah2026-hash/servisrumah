@@ -139,6 +139,10 @@ async def apply_status(
 
         push_technician(fields["technician_id"], f"Pekerjaan baru {current.request_code}",
                         f"{current.category_name} · {current.preferred_date}, {TIME_SLOT_LABELS[current.time_slot]} · {current.address[:60]}", f"job-{current.id}")
+        from lib.wa_notify import spawn_customer, spawn_technician
+
+        spawn_customer(current.id, "technician_assigned")
+        spawn_technician(fields["technician_id"], "tech_new_job", current.id)
     if status == "completed":
         from lib.email import send_in_background
 

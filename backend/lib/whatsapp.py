@@ -114,6 +114,11 @@ async def send_status_update(request_id: str, kind: str) -> None:
     from lib.service_requests import find_request_or_404
     from models.service import WaLogEntry
 
+    from lib import wa_notify
+
+    if await wa_notify.gateway_ready():  # provider gateway (Bizeto, …) takes over with the editable texts
+        await wa_notify.notify_customer(request_id, kind)
+        return
     try:
         request = await find_request_or_404(request_id)
         if not request.whatsapp_opt_in:
@@ -147,6 +152,13 @@ async def send_status_update(request_id: str, kind: str) -> None:
 
 async def send_staff_welcome(phone: str, name: str, url: str, email: str, password: str) -> str:
     """Template {{1}} nama, {{2}} tautan login, {{3}} email, {{4}} kata sandi awal. Returns "sent", "skipped" or the failure reason."""
+    from lib import wa_gateway
+
+    config = await wa_gateway.get_config()
+    if wa_gateway.is_ready(config):
+        ok, detail = await wa_gateway.send(phone, f"Halo {name.split(' ')[0]}, selamat bergabung di tim ServisRumah! 🎉\n\nMasuk ke panel tim: {url}\nEmail: {email}\n"
+                                                  f"Kata sandi awal: {password}\n\nSegera ganti kata sandi setelah masuk pertama kali.", config)
+        return "sent" if ok else (detail or "failed")
     if not whatsapp_configured():
         return "skipped"
     template = os.environ.get("WHATSAPP_TEMPLATE_STAFF_WELCOME", "").strip() or "staff_welcome"
@@ -157,6 +169,13 @@ async def send_staff_welcome(phone: str, name: str, url: str, email: str, passwo
 
 async def send_interview_reminder(phone: str, name: str, kind_label: str, when: str, location: str) -> str:
     """Template {{1}} nama, {{2}} jenis (wawancara/uji praktik), {{3}} tanggal & jam, {{4}} tempat."""
+    from lib import wa_gateway
+
+    config = await wa_gateway.get_config()
+    if wa_gateway.is_ready(config):
+        ok, detail = await wa_gateway.send(phone, f"Halo {name.split(' ')[0]}, pengingat {kind_label.lower()} ServisRumah besok ⏰\nWaktu: {when}\nTempat: {location}\n\n"
+                                                  "Mohon datang 10 menit lebih awal dan bawa KTP. Sampai jumpa!", config)
+        return "sent" if ok else (detail or "failed")
     if not whatsapp_configured():
         return "skipped"
     template = os.environ.get("WHATSAPP_TEMPLATE_INTERVIEW_REMINDER", "").strip() or "interview_reminder"

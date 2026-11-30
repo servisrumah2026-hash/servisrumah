@@ -39,6 +39,12 @@ async def send_balance_reminders(now: datetime | None = None) -> int:
         done = [e.at for e in request.status_history if e.status == "completed"]
         if not done:
             continue
+        wa_already = sum(1 for e in request.wa_log if e.kind == "balance_reminder" and e.status == "sent")
+        if wa_already < len(REMINDER_DAYS) and now - _aware(done[-1]) >= timedelta(days=REMINDER_DAYS[wa_already]) - timedelta(hours=2):
+            from lib import wa_notify
+
+            if await wa_notify.gateway_ready():
+                await wa_notify.notify_customer(request.id, "balance_reminder")
         already = sum(1 for e in request.email_log if e.kind == "balance_reminder" and e.status == "sent")
         if already >= len(REMINDER_DAYS):
             continue

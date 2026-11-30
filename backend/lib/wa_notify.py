@@ -1,0 +1,195 @@
+"""Automatic WhatsApp notifications (best-practice set) sent through the provider gateway.
+
+Each event has an editable text (Super Admin → WhatsApp otomatis) with {placeholders}. Customer messages respect the
+order's whatsapp_opt_in; every send is logged on the order (wa_log) and in the global `wa_outbox`. When the gateway is
+not ready, callers fall back to the Meta Cloud API path (lib/whatsapp.py) or skip. Never raises.
+"""
+import logging
+from datetime import datetime, timezone
+
+from lib import wa_gateway
+from lib.db import db
+
+logger = logging.getLogger(__name__)
+
+# event → (label, audience, when it fires, default text)
+EVENTS: dict[str, tuple[str, str, str, str]] = {
+    "welcome": ("Selamat datang pelanggan baru", "customer", "Pesanan pertama dari nomor HP ini",
+                "Halo {nama}, selamat datang di {usaha}! 👋\n\nPesanan servis *{layanan}* Anda sudah kami terima dengan kode *{kode}*.\n"
+                "Jadwal kunjungan: {jadwal}\n\nPantau status dan teknisi Anda di sini:\n{lacak}\n\n"
+                "Simpan nomor ini agar kabar servis selalu masuk. Terima kasih sudah mempercayakan alat rumah Anda kepada kami 🙏"),
+    "order_received": ("Pesanan diterima (pelanggan lama)", "customer", "Pesanan berikutnya dari pelanggan yang sama",
+                       "Halo {nama}, terima kasih sudah memesan lagi di {usaha} 🙏\n\nPesanan *{kode}* ({layanan}) kami terima untuk {jadwal}.\nLacak pesanan: {lacak}"),
+    "payment_visit": ("Pembayaran biaya kunjungan sukses", "customer", "Biaya kunjungan terverifikasi lunas",
+                      "Pembayaran biaya kunjungan *{nominal}* untuk pesanan *{kode}* sudah terverifikasi ✅\n\nUnduh kuitansi resmi:\n{kuitansi}\n\n"
+                      "Kami segera menugaskan teknisi terbaik untuk Anda."),
+    "technician_assigned": ("Teknisi ditugaskan", "customer", "Operator menetapkan teknisi",
+                            "Teknisi untuk pesanan *{kode}* sudah ditetapkan: *{teknisi}* 👨‍🔧\nJadwal kunjungan: {jadwal}\n\nLihat profil & rating teknisi: {lacak}"),
+    "on_the_way": ("Teknisi dalam perjalanan", "customer", "Teknisi menekan Berangkat",
+                   "{teknisi} sedang menuju alamat Anda untuk pesanan *{kode}* 🚗\n\nPantau perkiraan tiba: {lacak}"),
+    "estimate": ("Rincian biaya siap disetujui", "customer", "Teknisi mengirim rincian biaya",
+                 "Rincian biaya pesanan *{kode}* sudah siap 📋\nTotal: *{total}*\nSisa bayar (setelah dipotong biaya kunjungan): *{sisa}*\n\n"
+                 "Mohon setujui atau tolak di sini: {lacak}"),
+    "visit_reminder": ("Pengingat jadwal H-1", "customer", "Pukul 07.00 WIB sehari sebelum kunjungan",
+                       "Pengingat ⏰ Besok teknisi kami datang untuk pesanan *{kode}*.\nJadwal: {jadwal}\nAlamat: {alamat}\n\n"
+                       "Konfirmasi Anda ada di rumah: {hadir}\nPerlu ganti jadwal? {lacak}"),
+    "payment_balance": ("Pelunasan sukses", "customer", "Sisa tagihan terverifikasi lunas",
+                        "Pelunasan *{nominal}* untuk pesanan *{kode}* sudah kami terima ✅ Terima kasih!\n\nUnduh kuitansi resmi:\n{kuitansi}"),
+    "balance_reminder": ("Pengingat sisa tagihan", "customer", "1, 3 dan 7 hari setelah servis selesai bila belum lunas",
+                         "Halo {nama}, servis {layanan} pesanan *{kode}* sudah selesai, namun sisa tagihan *{sisa}* belum kami terima.\n\n"
+                         "Bayar lewat QRIS, e-wallet atau transfer: {lacak}\nAbaikan pesan ini bila Anda sudah membayar 🙏"),
+    "completed": ("Servis selesai + minta ulasan", "customer", "Teknisi menyelesaikan servis",
+                  "Servis {layanan} pesanan *{kode}* telah selesai 🎉\n\nBukti servis & masa garansi (simpan untuk klaim):\n{bukti}\n\n"
+                  "Bagaimana pelayanan {teknisi}? Beri bintang dalam 1 menit: {ulasan}"),
+    "tech_new_job": ("Teknisi: pekerjaan baru", "technician", "Teknisi ditugaskan ke pesanan",
+                     "Halo {nama}, ada pekerjaan baru 🔧\n*{kode}* · {layanan} — {keluhan}\nJadwal: {jadwal}\nPelanggan: {nama_pelanggan}, {alamat}\n\nBuka panel: {panel}"),
+    "tech_schedule_changed": ("Teknisi: jadwal berubah", "technician", "Jadwal pekerjaan dipindah",
+                              "Halo {nama}, jadwal pekerjaan *{kode}* ({nama_pelanggan}) berubah menjadi *{jadwal}*.\nCek detail: {panel}"),
+    "tech_depart_reminder": ("Teknisi: waktunya berangkat", "technician", "30 menit sebelum slot kunjungan",
+                             "Waktunya berangkat ⏰ Kunjungan *{kode}* ({jadwal}) ke {nama_pelanggan}, {alamat}.\nKetuk *Berangkat* di panel: {panel}"),
+}
+
+PLACEHOLDERS = {
+    "customer": ["nama", "kode", "layanan", "keluhan", "jadwal", "alamat", "teknisi", "lacak", "hadir", "nominal", "kuitansi",
+                 "total", "sisa", "bukti", "ulasan", "usaha"],
+    "technician": ["nama", "nama_pelanggan", "kode", "layanan", "keluhan", "jadwal", "alamat", "panel", "usaha"],
+}
+
+
+async def templates() -> dict[str, dict]:
+    stored = (await db.settings.find_one({"key": "wa_templates"}, {"_id": 0}) or {}).get("events", {})
+    return {event: {"enabled": stored.get(event, {}).get("enabled", True), "text": stored.get(event, {}).get("text") or default}
+            for event, (_, _, _, default) in EVENTS.items()}
+
+
+def render(text: str, values: dict[str, str]) -> str:
+    class Safe(dict):
+        def __missing__(self, key: str) -> str:
+            return "{" + key + "}"
+    try:
+        return text.format_map(Safe(values))
+    except (ValueError, IndexError):  # stray braces in an edited text
+        out = text
+        for key, value in values.items():
+            out = out.replace("{" + key + "}", value)
+        return out
+
+
+def _rupiah(amount: int) -> str:
+    return "Rp " + f"{amount:,}".replace(",", ".")
+
+
+async def _request_values(request) -> dict[str, str]:
+    from lib.business import get_business
+    from lib.email import _slot_text
+    from lib.site import public_site_url
+
+    site = public_site_url()
+    payment = request.payment
+    estimate = payment.estimate if payment else None
+    remaining = payment.balance_due if payment and payment.balance_due else (
+        max(estimate.total - estimate.discount - estimate.promo_discount - payment.visit_fee, 0) if estimate else 0)
+    return {
+        "nama": request.customer_name.split(" ")[0] if request.customer_name.strip() else "Pelanggan",
+        "nama_pelanggan": request.customer_name,
+        "kode": request.request_code,
+        "layanan": request.category_name,
+        "keluhan": request.issue,
+        "jadwal": _slot_text(request),
+        "alamat": request.address,
+        "teknisi": request.technician_name or "teknisi kami",
+        "lacak": f"{site}/?lacak={request.id}",
+        "hadir": f"{site}/?hadir={request.id}",
+        "ulasan": f"{site}/?lacak={request.id}",
+        "bukti": f"{site}/api/service-requests/{request.id}/proof.pdf",
+        "total": _rupiah(estimate.total) if estimate else "-",
+        "sisa": _rupiah(remaining),
+        "usaha": (await get_business()).name,
+    }
+
+
+async def _log(event: str, phone: str, ok: bool | None, detail: str, request=None) -> None:
+    status = "skipped" if ok is None else ("sent" if ok else "failed")
+    now = datetime.now(timezone.utc)
+    await db.wa_outbox.insert_one({"event": event, "to": wa_gateway.mask(phone), "status": status, "detail": detail,
+                                   "request_code": request.request_code if request else "", "at": now})
+    if request is not None and EVENTS[event][1] == "customer":
+        await db.service_requests.update_one({"id": request.id}, {"$push": {"wa_log": {"$each": [
+            {"kind": event, "status": status, "detail": detail, "message_id": None, "at": now}], "$slice": -30}}})
+
+
+async def gateway_ready() -> bool:
+    return wa_gateway.is_ready(await wa_gateway.get_config())
+
+
+async def notify_customer(request_id: str, event: str, extra: dict[str, str] | None = None) -> bool:
+    """Send one customer event. Returns True when the gateway accepted it."""
+    from lib.service_requests import find_request_or_404
+
+    try:
+        request = await find_request_or_404(request_id)
+        if not request.whatsapp_opt_in:
+            await _log(event, request.phone, None, "Pelanggan tidak memilih kabar WhatsApp", request)
+            return False
+        template = (await templates())[event]
+        if not template["enabled"]:
+            return False
+        if event == "welcome":
+            earlier = await db.service_requests.count_documents({"phone": request.phone, "id": {"$ne": request.id}})
+            if earlier:
+                event, template = "order_received", (await templates())["order_received"]
+                if not template["enabled"]:
+                    return False
+        values = {**await _request_values(request), **(extra or {})}
+        if event in ("payment_visit", "payment_balance") and request.payment:
+            from lib.site import public_site_url
+
+            kind = "visit" if event == "payment_visit" else "balance"
+            invoice = getattr(request.payment, kind)
+            values["nominal"] = _rupiah(invoice.amount if invoice else 0)
+            values["kuitansi"] = f"{public_site_url()}/api/service-requests/{request.id}/receipt/{kind}.pdf"
+        ok, detail = await wa_gateway.send(request.phone, render(template["text"], values))
+        await _log(event, request.phone, ok, detail, request)
+        return ok
+    except Exception as exc:  # background work: never break the caller
+        logger.exception("wa notify customer %s failed: %s", event, exc)
+        return False
+
+
+async def notify_technician(technician_id: str | None, event: str, request_id: str) -> bool:
+    from lib.service_requests import find_request_or_404
+    from lib.staff_access import login_url
+
+    if not technician_id:
+        return False
+    try:
+        template = (await templates())[event]
+        technician = await db.technicians.find_one({"id": technician_id}, {"_id": 0, "name": 1, "phone": 1})
+        if not template["enabled"] or not technician or not technician.get("phone"):
+            return False
+        request = await find_request_or_404(request_id)
+        values = {**await _request_values(request), "nama": technician["name"].split(" ")[0], "panel": await login_url()}
+        ok, detail = await wa_gateway.send(technician["phone"], render(template["text"], values))
+        await _log(event, technician["phone"], ok, detail, request)
+        return ok
+    except Exception as exc:
+        logger.exception("wa notify technician %s failed: %s", event, exc)
+        return False
+
+
+def spawn_customer(request_id: str, event: str) -> None:
+    from lib.whatsapp import spawn
+
+    async def run() -> None:
+        if await gateway_ready():
+            await notify_customer(request_id, event)
+    spawn(run())
+
+
+def spawn_technician(technician_id: str | None, event: str, request_id: str) -> None:
+    from lib.whatsapp import spawn
+
+    async def run() -> None:
+        if await gateway_ready():
+            await notify_technician(technician_id, event, request_id)
+    spawn(run())
