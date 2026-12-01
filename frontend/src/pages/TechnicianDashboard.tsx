@@ -123,7 +123,9 @@ const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: s
   in_progress: { status: "completed", label: "Selesaikan servis" },
 };
 
-type QueueSort = "action" | "schedule" | "newest";
+type QueueSort = "action" | "schedule" | "newest" | "oldest";
+const QUEUE_SORT_KEY = "servisrumah.queue-sort";
+const QUEUE_SORTS: QueueSort[] = ["action", "schedule", "newest", "oldest"];
 const BULK_STATUSES: RequestStatus[] = ["pending", "accepted", "assigned"];
 const PAGE_SIZE = 20;
 // Lower = needs the operator first: new/unassigned work, then today's field work, then closed.
@@ -135,6 +137,7 @@ function sortQueue(list: ServiceRequest[], sort: QueueSort): ServiceRequest[] {
   const bySchedule = (a: ServiceRequest, b: ServiceRequest) => a.preferred_date.localeCompare(b.preferred_date) || SLOT_RANK[a.time_slot] - SLOT_RANK[b.time_slot];
   const copy = [...list];
   if (sort === "newest") return copy.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (sort === "oldest") return copy.sort((a, b) => a.created_at.localeCompare(b.created_at));
   if (sort === "schedule") return copy.sort(bySchedule);
   const complaint = (r: ServiceRequest) => (r.rating && r.rating.stars <= 2 && !r.complaint_followup ? -1 : 0);
   return copy.sort((a, b) => complaint(a) - complaint(b) || (ATTENTION_RANK[a.status] ?? 4) - (ATTENTION_RANK[b.status] ?? 4) || bySchedule(a, b));
@@ -384,7 +387,12 @@ function StaffDashboard() {
   const [lowOnly, setLowOnly] = useState(false);
   const [unrepliedOnly, setUnrepliedOnly] = useState(false);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
-  const [sort, setSort] = useState<QueueSort>("action");
+  const [sort, setSortState] = useState<QueueSort>(() => {
+    const saved = window.localStorage.getItem(QUEUE_SORT_KEY) as QueueSort | null;
+    return saved && QUEUE_SORTS.includes(saved) ? saved : "action";
+  });
+  // Kept across status tabs and visits on this device.
+  const setSort = (next: QueueSort) => { setSortState(next); window.localStorage.setItem(QUEUE_SORT_KEY, next); };
   const [compact, setCompact] = useState(true);
   const [bulkIds, setBulkIds] = useState<string[]>([]);
   const toggleBulk = (id: string) => setBulkIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -576,10 +584,20 @@ function StaffDashboard() {
             <span className="ml-1 hidden text-xs text-slate-400 lg:inline" data-testid="technician-queue-nav-hint">atau tombol ↑ ↓ di keyboard</span>
           </div>
           <div className="flex items-center gap-2">
+            <div className="flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Urutkan waktu masuk" data-testid="technician-queue-time-sort">
+              {(["newest", "oldest"] as const).map((value) => (
+                <button key={value} type="button" onClick={() => setSort(value)} aria-pressed={sort === value}
+                  className={cn("h-7 rounded-md px-2.5 text-xs font-bold transition-[background-color,color] duration-150", sort === value ? "bg-[#0F52BA] text-white" : "text-slate-600 hover:bg-blue-50 hover:text-[#0F52BA]")}
+                  data-testid={`technician-queue-sort-${value}`}>
+                  {value === "newest" ? "Terbaru" : "Terlama"}
+                </button>
+              ))}
+            </div>
             <select value={sort} onChange={(event) => setSort(event.target.value as QueueSort)} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" aria-label="Urutkan antrean" data-testid="technician-queue-sort">
               <option value="action">Perlu tindakan dulu</option>
               <option value="schedule">Jadwal terdekat</option>
               <option value="newest">Terbaru masuk</option>
+              <option value="oldest">Terlama masuk</option>
             </select>
             <button type="button" onClick={() => setCompact((value) => !value)} className={cn("h-8 rounded-lg border px-2.5 text-xs font-bold transition-[background-color,color,border-color] duration-150", compact ? "border-[#0F52BA] bg-blue-50 text-[#0F52BA]" : "border-slate-200 bg-white text-slate-600")} data-testid="technician-queue-compact-toggle">
               {compact ? "Ringkas" : "Lengkap"}
