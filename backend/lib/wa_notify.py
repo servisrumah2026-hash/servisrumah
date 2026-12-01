@@ -50,6 +50,23 @@ EVENTS: dict[str, tuple[str, str, str, str]] = {
                               "Halo {nama}, jadwal pekerjaan *{kode}* ({nama_pelanggan}) berubah menjadi *{jadwal}*.\nCek detail: {panel}"),
     "tech_job_cancelled": ("Teknisi: pesanan dibatalkan", "technician", "Pelanggan membatalkan pesanan yang ditugaskan",
                            "Halo {nama}, pesanan *{kode}* ({nama_pelanggan}, {jadwal}) DIBATALKAN pelanggan ❌\nAlasan: {alasan}\n\nTidak perlu berangkat. Cek panel: {panel}"),
+    # ---- Operator copies: sent to every active number in Super Admin → Nomor tembusan operator ----
+    "op_new_order": ("Operator: pesanan baru masuk", "staff", "Pelanggan membuat pesanan",
+                     "🆕 *Pesanan baru {kode}*\n{nama_pelanggan} · {hp}\n{layanan}: {keluhan}\nJadwal: {jadwal}\nAlamat: {alamat}\nPeta: {peta}\n\nPanel: {panel}"),
+    "op_needs_tech": ("Operator: pesanan butuh teknisi", "staff", "Tidak ada teknisi cocok otomatis / teknisi menolak",
+                      "⚠️ *{kode} butuh teknisi*\n{alasan}\n{nama_pelanggan} · {hp}\n{layanan} · {jadwal}\nAlamat: {alamat}\n\nPilih teknisi di panel: {panel}"),
+    "op_payment": ("Operator: pembayaran diterima", "staff", "Biaya kunjungan atau pelunasan terverifikasi",
+                   "💰 *Pembayaran {jenis} diterima*\n{kode} · {nama_pelanggan}\nNominal: {nominal}\nStatus: {status}\n\nPanel: {panel}"),
+    "op_cancelled": ("Operator: pesanan dibatalkan pelanggan", "staff", "Pelanggan membatalkan pesanan",
+                     "❌ *{kode} dibatalkan pelanggan*\n{nama_pelanggan} · {hp}\nAlasan: {alasan}\n{dana}\nTeknisi: {teknisi}\n\nPanel: {panel}"),
+    "op_rescheduled": ("Operator: jadwal diganti pelanggan", "staff", "Pelanggan memindah jadwal kunjungan",
+                       "🔁 *{kode} ganti jadwal*\n{nama_pelanggan} · {hp}\nJadwal baru: {jadwal}\nTeknisi: {teknisi}\n\nPanel: {panel}"),
+    "op_estimate_declined": ("Operator: rincian biaya ditolak", "staff", "Pelanggan menolak rincian biaya teknisi",
+                             "🚫 *Rincian biaya {kode} ditolak*\n{nama_pelanggan} · {hp}\nTotal ditawarkan: {total}\nAlasan: {alasan}\n\nPanel: {panel}"),
+    "op_on_the_way": ("Operator: teknisi berangkat", "staff", "Teknisi menekan Berangkat",
+                      "🛵 *{teknisi} berangkat* ke {kode}\n{nama_pelanggan} · {hp}\nAlamat: {alamat}\nPeta: {peta}"),
+    "op_completed": ("Operator: servis selesai", "staff", "Teknisi menyelesaikan servis",
+                     "✅ *{kode} selesai* oleh {teknisi}\n{nama_pelanggan} · {layanan}\nTotal: {total} · Sisa tagihan: {sisa}\n\nPanel: {panel}"),
     "tech_depart_reminder": ("Teknisi: waktunya berangkat", "technician", "30 menit sebelum slot kunjungan",
                              "Waktunya berangkat ⏰ Kunjungan *{kode}* ({jadwal}) ke {nama_pelanggan}, {alamat}.\nKetuk *Berangkat* di panel: {panel}"),
 }
@@ -58,6 +75,8 @@ PLACEHOLDERS = {
     "customer": ["nama", "kode", "layanan", "keluhan", "jadwal", "alamat", "teknisi", "lacak", "hadir", "nominal", "kuitansi",
                  "total", "sisa", "bukti", "ulasan", "usaha", "alasan", "dana"],
     "technician": ["nama", "nama_pelanggan", "kode", "layanan", "keluhan", "jadwal", "alamat", "panel", "usaha", "alasan"],
+    "staff": ["nama_kontak", "nama_pelanggan", "hp", "kode", "layanan", "keluhan", "jadwal", "alamat", "peta", "teknisi", "status",
+              "total", "sisa", "nominal", "jenis", "alasan", "dana", "panel", "usaha"],
 }
 
 
@@ -180,6 +199,44 @@ async def notify_technician(technician_id: str | None, event: str, request_id: s
     except Exception as exc:
         logger.exception("wa notify technician %s failed: %s", event, exc)
         return False
+
+
+async def notify_staff(event: str, request_id: str, extra: dict[str, str] | None = None) -> int:
+    """Copy an operator-level event to every active 'nomor tembusan'. Returns how many were accepted."""
+    from lib.service_requests import find_request_or_404
+    from lib.staff_access import login_url
+    from models.service import STATUS_LABELS
+
+    try:
+        template = (await templates())[event]
+        contacts = await db.wa_cc_contacts.find({"active": True}, {"_id": 0}).to_list(500)
+        if not template["enabled"] or not contacts:
+            return 0
+        request = await find_request_or_404(request_id)
+        point = request.customer_location
+        peta = (f"https://www.google.com/maps/search/?api=1&query={point.lat},{point.lng}" if point
+                else f"https://www.google.com/maps/search/?api=1&query={request.address.replace(' ', '+')}")
+        values = {**await _request_values(request), "hp": request.phone, "peta": peta, "panel": await login_url(),
+                  "status": STATUS_LABELS.get(request.status, request.status), "teknisi": request.technician_name or "belum ada",
+                  "alasan": "", "dana": "", "jenis": "", "nominal": "", **(extra or {})}
+        sent = 0
+        for contact in contacts:
+            ok, detail = await wa_gateway.send(contact["phone"], render(template["text"], {**values, "nama_kontak": contact["name"]}))
+            await _log(event, contact["phone"], ok, detail, request)
+            sent += int(ok)
+        return sent
+    except Exception as exc:
+        logger.exception("wa notify staff %s failed: %s", event, exc)
+        return 0
+
+
+def spawn_staff(request_id: str, event: str, extra: dict[str, str] | None = None) -> None:
+    from lib.whatsapp import spawn
+
+    async def run() -> None:
+        if await gateway_ready():
+            await notify_staff(event, request_id, extra)
+    spawn(run())
 
 
 def spawn_customer(request_id: str, event: str, extra: dict[str, str] | None = None) -> None:

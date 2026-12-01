@@ -129,6 +129,10 @@ async def apply_status(
     if status in {"on_the_way", "completed"}:
         import asyncio
 
+        from lib.wa_notify import spawn_staff
+
+        spawn_staff(current.id, f"op_{status}")
+
         from lib.whatsapp import send_status_update
 
         task = asyncio.create_task(send_status_update(current.id, status))

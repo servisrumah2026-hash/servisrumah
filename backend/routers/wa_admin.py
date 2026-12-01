@@ -7,7 +7,7 @@ from lib import wa_gateway, wa_notify
 from lib.auth import require_superadmin
 from lib.db import db
 from lib.whatsapp import whatsapp_configured
-from models.wa import WaQuickMessageSet, WaGatewayConfig, WaGatewayStatus, WaOutboxEntry, WaTemplate, WaTemplateUpdate, WaTest, WaTestResult
+from models.wa import WaCcContact, WaCcContactInput, WaQuickMessageSet, WaGatewayConfig, WaGatewayStatus, WaOutboxEntry, WaTemplate, WaTemplateUpdate, WaTest, WaTestResult
 
 router = APIRouter(prefix="/superadmin/whatsapp", tags=["superadmin"], dependencies=[Depends(require_superadmin)])
 
@@ -67,6 +67,47 @@ async def outbox() -> list[WaOutboxEntry]:
     labels = {event: spec[0] for event, spec in wa_notify.EVENTS.items()} | {"test": "Pesan uji", "manual": "Pesan manual"}
     rows = await db.wa_outbox.find({}, {"_id": 0}).sort("at", -1).to_list(30)
     return [WaOutboxEntry(**row, label=labels.get(row["event"], row["event"])) for row in rows]
+
+
+def _clean_contact(payload: WaCcContactInput) -> dict:
+    phone = wa_gateway.format_phone(payload.phone, "0")
+    if phone is None:
+        raise HTTPException(status_code=400, detail="Nomor WhatsApp belum benar, contoh 0812xxxxxxx")
+    return {**payload.model_dump(), "name": payload.name.strip(), "note": payload.note.strip(), "phone": phone}
+
+
+@router.get("/cc-contacts", response_model=list[WaCcContact])
+async def list_cc_contacts() -> list[WaCcContact]:
+    return [WaCcContact(**row) for row in await db.wa_cc_contacts.find({}, {"_id": 0}).sort("created_at", 1).to_list(500)]
+
+
+@router.post("/cc-contacts", response_model=WaCcContact)
+async def add_cc_contact(payload: WaCcContactInput) -> WaCcContact:
+    import uuid
+
+    data = _clean_contact(payload)
+    if await db.wa_cc_contacts.find_one({"phone": data["phone"]}):
+        raise HTTPException(status_code=409, detail="Nomor ini sudah ada di daftar tembusan")
+    contact = WaCcContact(**data, id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc))
+    await db.wa_cc_contacts.insert_one(contact.model_dump())
+    return contact
+
+
+@router.put("/cc-contacts/{contact_id}", response_model=WaCcContact)
+async def update_cc_contact(contact_id: str, payload: WaCcContactInput) -> WaCcContact:
+    data = _clean_contact(payload)
+    if await db.wa_cc_contacts.find_one({"phone": data["phone"], "id": {"$ne": contact_id}}):
+        raise HTTPException(status_code=409, detail="Nomor ini sudah ada di daftar tembusan")
+    row = await db.wa_cc_contacts.find_one_and_update({"id": contact_id}, {"$set": data}, projection={"_id": 0}, return_document=True)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Nomor tembusan tidak ditemukan")
+    return WaCcContact(**row)
+
+
+@router.delete("/cc-contacts/{contact_id}", status_code=204)
+async def delete_cc_contact(contact_id: str) -> None:
+    if (await db.wa_cc_contacts.delete_one({"id": contact_id})).deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Nomor tembusan tidak ditemukan")
 
 
 @router.get("/quick-messages", response_model=WaQuickMessageSet)

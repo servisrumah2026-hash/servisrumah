@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Loader2, MessageCircle, MessageSquareText, Plus, RotateCcw, Send, Settings2, Trash2, Wrench, User } from "lucide-react";
+import { CheckCircle2, ChevronDown, Loader2, MessageCircle, MessageSquareText, Plus, RotateCcw, Send, Settings2, Trash2, Wrench, User, Headset } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiDelete, apiErrorMessage, apiGet, apiPost, apiPut } from "@/lib/api";
 import { QUICK_MESSAGES_KEY } from "@/components/ManualWhatsApp";
+import { CcContactsEditor } from "@/components/WaCcContacts";
 import { cn } from "@/lib/utils";
 import {
   formatDateTime,
@@ -42,7 +43,7 @@ export function WhatsAppAutomationCard() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 font-bold text-slate-900"><MessageCircle className="size-4 text-[#25D366]" />WhatsApp otomatis</p>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">Pesan otomatis ke pelanggan &amp; teknisi lewat penyedia WhatsApp Anda (mis. {status?.provider_name || "Bizeto"}). Pelanggan yang tidak mencentang kabar WhatsApp saat memesan tidak dikirimi.</p>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">Pesan otomatis ke pelanggan, teknisi &amp; nomor tembusan operator lewat penyedia WhatsApp Anda (mis. {status?.provider_name || "Bizeto"}). Pelanggan yang tidak mencentang kabar WhatsApp saat memesan tidak dikirimi.</p>
         </div>
         {status && (
           <span className={cn("rounded-full px-3 py-1 text-xs font-bold", status.ready ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700")} data-testid="wa-gateway-status">
@@ -52,6 +53,7 @@ export function WhatsAppAutomationCard() {
       </div>
       {gateway.isLoading && <p className="mt-4 text-sm text-slate-500">Memuat…</p>}
       {status && <GatewaySettings status={status} />}
+      <CcContactsEditor />
       <TemplatesEditor />
       <QuickMessagesEditor />
       <Outbox />
@@ -161,6 +163,7 @@ function TemplatesEditor() {
   const groups: { audience: WaTemplate["audience"]; title: string; icon: typeof User }[] = [
     { audience: "customer", title: "Ke pelanggan", icon: User },
     { audience: "technician", title: "Ke teknisi", icon: Wrench },
+    { audience: "staff", title: "Ke operator / nomor tembusan", icon: Headset },
   ];
   return (
     <div className="mt-5 space-y-4" data-testid="wa-templates">

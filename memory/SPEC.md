@@ -325,3 +325,8 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ### WA gateway fallback (30 Nov 2026)
 - Preview and production have SEPARATE databases; gateway settings saved in preview do not reach production.
 - `lib/wa_gateway.get_config()`: when WA_GATEWAY_TOKEN is a BiZETO key (`bzt_…`) and the saved send URL is blank → uses verified BiZETO defaults with enabled=true; when a BiZETO dashboard URL was pasted → corrects URL/header/fields (keeps saved enabled). A valid saved URL with enabled=false is respected.
+
+### Nomor tembusan operator (1 Dec 2026)
+- Collection `wa_cc_contacts {id, name, phone(0…), note (area, for future geo routing), active, created_at}`; unlimited. Super admin CRUD: `GET/POST /api/superadmin/whatsapp/cc-contacts`, `PUT/DELETE /cc-contacts/{id}` (phone validated, duplicates 409).
+- Audience "staff" templates (editable/toggle like others): op_new_order (create), op_needs_tech (auto_assign no match / reassign flagged), op_payment (mark_paid), op_cancelled (customer cancel), op_rescheduled (customer reschedule), op_estimate_declined, op_on_the_way, op_completed (apply_status). `wa_notify.notify_staff/spawn_staff` sends to every active contact; placeholders incl. {hp} {peta} {panel} {status} {nama_kontak}.
+- UI: `WaCcContacts.tsx` inside WhatsApp otomatis card (toggle, Uji, edit, delete) + template group "Ke operator / nomor tembusan".

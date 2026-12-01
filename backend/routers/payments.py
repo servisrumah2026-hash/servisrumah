@@ -223,6 +223,9 @@ async def decide_estimate(request_id: str, payload: EstimateDecision) -> Service
     refreshed = await find_request_or_404(request_id)
     await apply_status(refreshed, "cancelled",
                        note=f"Pelanggan tidak melanjutkan perbaikan{f': {reason}' if reason else ''}." + (" Biaya kunjungan menjadi pengganti transport." if payment.visit_fee else ""))
+    from lib.wa_notify import spawn_staff
+
+    spawn_staff(request_id, "op_estimate_declined", {"alasan": reason or "tidak disebutkan"})
     return _customer_view(await find_request_or_404(request_id))
 
 

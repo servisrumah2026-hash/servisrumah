@@ -186,6 +186,9 @@ async def mark_paid(request_id: str, kind: str, method: str, paid_at: datetime |
     from lib.email import send_in_background
 
     send_in_background(current.id, f"receipt_{kind}")
+    from lib.wa_notify import spawn_staff
+
+    spawn_staff(current.id, "op_payment", {"nominal": rupiah, "jenis": label + via})
     return True
 
 

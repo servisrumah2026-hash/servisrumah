@@ -158,7 +158,9 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
         await auto_assign(request.id)
         request = await find_request_or_404(request.id)
     from lib.email import send_in_background, send_wa_for_document
+    from lib.wa_notify import spawn_staff
 
+    spawn_staff(request.id, "op_new_order")
     if request.email:
         send_in_background(request.id, "order_confirmation")
     else:
@@ -321,6 +323,9 @@ async def customer_cancel(request_id: str, payload: CustomerCancel) -> ServiceRe
     push_technician(current.technician_id, f"Pesanan dibatalkan {current.request_code}", f"Pelanggan membatalkan: {reason}", f"job-{current.id}")
     spawn_customer(current.id, "cancelled", {"alasan": reason, "dana": refund})
     spawn_technician(current.technician_id, "tech_job_cancelled", current.id, {"alasan": reason})
+    from lib.wa_notify import spawn_staff
+
+    spawn_staff(current.id, "op_cancelled", {"alasan": reason, "dana": refund})
     return public_view(await find_request_or_404(request_id))
 
 
@@ -366,6 +371,9 @@ async def customer_reschedule(request_id: str, payload: CustomerReschedule) -> S
     from lib.wa_notify import spawn_technician
 
     spawn_technician(updated.technician_id, "tech_schedule_changed", updated.id)
+    from lib.wa_notify import spawn_staff
+
+    spawn_staff(updated.id, "op_rescheduled")
     return public_view(updated)
 
 

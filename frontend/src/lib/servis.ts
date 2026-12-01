@@ -1548,6 +1548,17 @@ export interface WaOutboxEntry {
   at: string;
 }
 
+export interface WaCcContactInput {
+  name: string;
+  phone: string;
+  note: string;
+  active: boolean;
+}
+export interface WaCcContact extends WaCcContactInput {
+  id: string;
+  created_at: string;
+}
+
 export interface WaQuickMessage {
   label: string;
   text: string;

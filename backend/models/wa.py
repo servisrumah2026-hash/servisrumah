@@ -100,6 +100,19 @@ class ManualWaResult(BaseModel):
     detail: str
 
 
+class WaCcContactInput(BaseModel):
+    """A 'nomor tembusan operator': receives operator-level WhatsApp copies (backup / fast response)."""
+    name: str = Field(min_length=2, max_length=60)
+    phone: str = Field(min_length=8, max_length=20)
+    note: str = Field(default="", max_length=80)  # e.g. area served — future geo routing
+    active: bool = True
+
+
+class WaCcContact(WaCcContactInput):
+    id: str
+    created_at: datetime
+
+
 class WaQuickMessage(BaseModel):
     """Preset for the order-detail "Kirim WhatsApp" dialog. Placeholders: {nama} {kode} {layanan} {jadwal} {teknisi}."""
     label: str = Field(min_length=2, max_length=30)

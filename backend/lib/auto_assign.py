@@ -24,6 +24,9 @@ async def auto_assign(request_id: str) -> None:
 
             push_operators(f"Pesanan baru butuh teknisi · {request.request_code}",
                            f"{request.category_name} · {request.preferred_date} {request.time_slot} · {request.customer_name}. Pilih teknisi di antrean.")
+            from lib.wa_notify import spawn_staff
+
+            spawn_staff(request.id, "op_needs_tech", {"alasan": "Belum ada teknisi yang cocok secara otomatis"})
             return
         await apply_status(request, "assigned", note=f"Ditugaskan otomatis ke {best.name} (skor {best.score})",
                            extra={"technician_id": best.technician_id, "technician_name": best.name, "auto_assigned_score": best.score})

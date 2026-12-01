@@ -33,6 +33,9 @@ async def reassign(request_id: str, reason: str, statuses: set[str] = NOT_STARTE
         from lib.push import push_operators
 
         push_operators(f"Perlu teknisi pengganti · {request.request_code}", f"{reason[:1].upper()}{reason[1:]}. Belum ada pengganti yang cocok, pilih teknisi di antrean.")
+        from lib.wa_notify import spawn_staff
+
+        spawn_staff(request.id, "op_needs_tech", {"alasan": f"Perlu teknisi pengganti — {reason}"})
         return "flagged"
     except Exception as exc:
         logger.exception("reassign failed for %s: %s", request_id, exc)
