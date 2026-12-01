@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +26,8 @@ import {
   Wrench,
   X,
   XCircle,
+  ChevronUp,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -420,24 +422,33 @@ function StaffDashboard() {
   const summary = useQuery({ queryKey: ["technician-summary"], queryFn: () => apiGet<DashboardSummary>("/technician/summary"), enabled: authed, refetchInterval: 20000 });
   const technicians = useQuery({ queryKey: ["technician-roster"], queryFn: () => apiGet<Technician[]>("/technician/technicians"), enabled: authed });
 
-  // Desktop: ↑/↓ moves through the queue without scrolling the page (ignored while typing).
+  // ↑/↓ (keyboard or the on-screen buttons) moves through the queue without scrolling the page.
+  const moveSelection = (delta: 1 | -1): boolean => {
+    const list = sortQueue(requests.data ?? [], sort).slice(0, visibleCount);
+    if (list.length === 0) return false;
+    const index = list.findIndex((request) => request.id === selectedId);
+    const next = list[Math.max(0, Math.min(list.length - 1, index === -1 ? 0 : index + delta))];
+    setSelectedId(next.id);
+    document.querySelector(`[data-testid="queue-item-${next.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return true;
+  };
+  const moveRef = useRef(moveSelection);
+  moveRef.current = moveSelection;
   useEffect(() => {
     if (view !== "queue") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
-      const list = sortQueue(requests.data ?? [], sort).slice(0, visibleCount);
-      if (list.length === 0) return;
-      event.preventDefault();
-      const index = list.findIndex((request) => request.id === selectedId);
-      const next = list[Math.max(0, Math.min(list.length - 1, index === -1 ? 0 : index + (event.key === "ArrowDown" ? 1 : -1)))];
-      setSelectedId(next.id);
-      document.querySelector(`[data-testid="queue-item-${next.id}"]`)?.scrollIntoView({ block: "nearest" });
+      // Arrows still work from the queue search box and checkboxes; fields that use arrows themselves keep them.
+      const ownsArrows = target && (target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable
+        || (target.tagName === "INPUT" && !["checkbox", "radio", "button"].includes((target as HTMLInputElement).type)
+          && target.getAttribute("data-testid") !== "technician-queue-search-input"));
+      if (ownsArrows) return;
+      if (moveRef.current(event.key === "ArrowDown" ? 1 : -1)) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, requests.data, sort, visibleCount, selectedId]);
+  }, [view]);
 
   if (unauthorized) return <Navigate to={staffLoginPath()} replace />;
 
@@ -558,8 +569,12 @@ function StaffDashboard() {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
             {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : unrepliedOnly ? " · ulasan belum dibalas" : ""}${unpaidOnly ? ` · belum lunas, total ${formatRupiah(queue.reduce((sum, item) => sum + (item.payment?.balance_due ?? 0), 0))}` : ""}`}
-            <span className="ml-2 hidden font-normal text-slate-400 lg:inline">· tombol ↑ ↓ untuk berpindah</span>
           </p>
+          <div className="flex items-center gap-1" data-testid="technician-queue-nav">
+            <button type="button" onClick={() => moveSelection(-1)} disabled={visibleQueue.length === 0} className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-[background-color,color,transform] duration-150 hover:bg-blue-50 hover:text-[#0F52BA] active:scale-95 disabled:opacity-40" aria-label="Pesanan sebelumnya (↑)" title="Pesanan sebelumnya (tombol ↑)" data-testid="technician-queue-prev"><ChevronUp className="size-4" /></button>
+            <button type="button" onClick={() => moveSelection(1)} disabled={visibleQueue.length === 0} className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-[background-color,color,transform] duration-150 hover:bg-blue-50 hover:text-[#0F52BA] active:scale-95 disabled:opacity-40" aria-label="Pesanan berikutnya (↓)" title="Pesanan berikutnya (tombol ↓)" data-testid="technician-queue-next"><ChevronDown className="size-4" /></button>
+            <span className="ml-1 hidden text-xs text-slate-400 lg:inline" data-testid="technician-queue-nav-hint">atau tombol ↑ ↓ di keyboard</span>
+          </div>
           <div className="flex items-center gap-2">
             <select value={sort} onChange={(event) => setSort(event.target.value as QueueSort)} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" aria-label="Urutkan antrean" data-testid="technician-queue-sort">
               <option value="action">Perlu tindakan dulu</option>

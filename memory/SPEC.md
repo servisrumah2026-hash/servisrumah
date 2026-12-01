@@ -334,3 +334,6 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ### Riwayat kiriman WA — search & filters (1 Dec 2026)
 - `GET /api/superadmin/whatsapp/outbox?q=&status=sent|failed|skipped&technician=&date_from=YYYY-MM-DD&date_to=` (WIB days). `q` matches customer name, request code, customer phone (any format 08/62/+62, separators ok) and recipient `phone_digits` (stored on new outbox rows). Filtered → up to 200 rows, unfiltered → latest 30.
 - Each row is enriched from service_requests: customer_name, customer_phone, technician_name, plus audience (pelanggan/teknisi/tembusan).
+
+### Queue ↑/↓ navigation (1 Dec 2026)
+- Operator/technician queue: on-screen buttons `technician-queue-prev/next` + keyboard ↑/↓ (also from the queue search box and checkboxes; ignored in textareas, selects and other inputs) move the selected order.
