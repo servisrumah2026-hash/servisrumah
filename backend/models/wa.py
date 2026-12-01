@@ -88,6 +88,10 @@ class WaOutboxEntry(BaseModel):
     detail: str = ""
     request_code: str = ""
     at: datetime
+    audience: Audience = "customer"
+    customer_name: str = ""
+    customer_phone: str = ""  # super admin only
+    technician_name: str = ""
 
 
 class ManualWaMessage(BaseModel):

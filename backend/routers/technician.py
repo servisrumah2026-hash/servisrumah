@@ -591,7 +591,7 @@ async def send_manual_whatsapp(request_id: str, payload: ManualWaMessage, user: 
     now = datetime.now(timezone.utc)
     await db.service_requests.update_one({"id": current.id}, {"$push": {"wa_log": {"$each": [
         {"kind": "manual", "status": "sent" if ok else "failed", "detail": note, "message_id": None, "at": now}], "$slice": -30}}})
-    await db.wa_outbox.insert_one({"event": "manual", "to": wa_gateway.mask(current.phone), "status": "sent" if ok else "failed",
+    await db.wa_outbox.insert_one({"event": "manual", "to": wa_gateway.mask(current.phone), "phone_digits": wa_gateway.digits(current.phone), "status": "sent" if ok else "failed",
                                    "detail": note, "request_code": current.request_code, "at": now})
     return ManualWaResult(ok=ok, detail="Pesan terkirim ke pelanggan" if ok else (detail or "Gagal mengirim"))
 

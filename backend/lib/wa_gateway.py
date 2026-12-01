@@ -60,6 +60,12 @@ def format_phone(phone: str, style: str) -> str | None:
     return {"62": digits, "+62": "+" + digits, "0": "0" + digits[2:]}[style]
 
 
+def digits(phone: str) -> str:
+    """Searchable local form without the country code: 0812-3456 / +62 812… → 8123456…"""
+    value = re.sub(r"\D", "", phone)
+    return value[2:] if value.startswith("62") else value.lstrip("0")
+
+
 def mask(phone: str) -> str:
     digits = re.sub(r"\D", "", phone)
     return digits[:5] + "****" + digits[-3:] if len(digits) > 8 else "****"

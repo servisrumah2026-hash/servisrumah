@@ -330,3 +330,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Collection `wa_cc_contacts {id, name, phone(0…), note (area, for future geo routing), active, created_at}`; unlimited. Super admin CRUD: `GET/POST /api/superadmin/whatsapp/cc-contacts`, `PUT/DELETE /cc-contacts/{id}` (phone validated, duplicates 409).
 - Audience "staff" templates (editable/toggle like others): op_new_order (create), op_needs_tech (auto_assign no match / reassign flagged), op_payment (mark_paid), op_cancelled (customer cancel), op_rescheduled (customer reschedule), op_estimate_declined, op_on_the_way, op_completed (apply_status). `wa_notify.notify_staff/spawn_staff` sends to every active contact; placeholders incl. {hp} {peta} {panel} {status} {nama_kontak}.
 - UI: `WaCcContacts.tsx` inside WhatsApp otomatis card (toggle, Uji, edit, delete) + template group "Ke operator / nomor tembusan".
+
+### Riwayat kiriman WA — search & filters (1 Dec 2026)
+- `GET /api/superadmin/whatsapp/outbox?q=&status=sent|failed|skipped&technician=&date_from=YYYY-MM-DD&date_to=` (WIB days). `q` matches customer name, request code, customer phone (any format 08/62/+62, separators ok) and recipient `phone_digits` (stored on new outbox rows). Filtered → up to 200 rows, unfiltered → latest 30.
+- Each row is enriched from service_requests: customer_name, customer_phone, technician_name, plus audience (pelanggan/teknisi/tembusan).

@@ -1546,6 +1546,10 @@ export interface WaOutboxEntry {
   detail: string;
   request_code: string;
   at: string;
+  audience: "customer" | "technician" | "staff";
+  customer_name: string;
+  customer_phone: string;
+  technician_name: string;
 }
 
 export interface WaCcContactInput {

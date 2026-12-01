@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, Loader2, MessageCircle, MessageSquareText, Plus, RotateCcw, Send, Settings2, Trash2, Wrench, User, Headset } from "lucide-react";
+import { CheckCircle2, ChevronDown, Loader2, MessageCircle, MessageSquareText, Plus, RotateCcw, Send, Settings2, Trash2, Wrench, User, Headset, Search } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -228,22 +228,62 @@ function TemplateRow({ template }: { template: WaTemplate }) {
   );
 }
 
+const AUDIENCE_LABEL: Record<WaOutboxEntry["audience"], string> = { customer: "pelanggan", technician: "teknisi", staff: "tembusan" };
+
 function Outbox() {
-  const outbox = useQuery({ queryKey: OUTBOX_KEY, queryFn: () => apiGet<WaOutboxEntry[]>("/superadmin/whatsapp/outbox"), refetchInterval: 30_000 });
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [technician, setTechnician] = useState("");
+  const [debouncedTech, setDebouncedTech] = useState("");
+  const [status, setStatus] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  useEffect(() => { const t = setTimeout(() => setDebouncedQ(q.trim()), 350); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const t = setTimeout(() => setDebouncedTech(technician.trim()), 350); return () => clearTimeout(t); }, [technician]);
+  const params = new URLSearchParams(Object.entries({ q: debouncedQ, status, technician: debouncedTech, date_from: dateFrom, date_to: dateTo }).filter(([, v]) => v));
+  const filtered = params.toString() !== "";
+  const outbox = useQuery({
+    queryKey: [...OUTBOX_KEY, params.toString()],
+    queryFn: () => apiGet<WaOutboxEntry[]>(`/superadmin/whatsapp/outbox${filtered ? `?${params}` : ""}`),
+    refetchInterval: 30_000,
+    placeholderData: (previous) => previous,
+  });
   const rows = outbox.data ?? [];
+  const reset = () => { setQ(""); setTechnician(""); setStatus(""); setDateFrom(""); setDateTo(""); };
   return (
     <div className="mt-5" data-testid="wa-outbox">
-      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Riwayat kiriman terakhir</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Riwayat kiriman {filtered ? `· ${rows.length} hasil` : "terakhir"}</p>
+        {filtered && <button type="button" onClick={reset} className="text-xs font-semibold text-[#0F52BA] hover:underline" data-testid="wa-outbox-reset">Hapus filter</button>}
+      </div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_0.9fr_0.8fr_0.8fr]" data-testid="wa-outbox-filters">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nama pelanggan, no. HP, kode" className="h-9 bg-white pl-8 text-sm" data-testid="wa-outbox-search" />
+        </div>
+        <Input value={technician} onChange={(e) => setTechnician(e.target.value)} placeholder="Nama teknisi" className="h-9 bg-white text-sm" data-testid="wa-outbox-technician" />
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 rounded-md border border-input bg-white px-2 text-sm" data-testid="wa-outbox-status">
+          <option value="">Semua status</option>
+          <option value="sent">Terkirim</option>
+          <option value="failed">Gagal</option>
+          <option value="skipped">Dilewati</option>
+        </select>
+        <Input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} aria-label="Dari tanggal" className="h-9 bg-white text-sm" data-testid="wa-outbox-date-from" />
+        <Input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} aria-label="Sampai tanggal" className="h-9 bg-white text-sm" data-testid="wa-outbox-date-to" />
+      </div>
+      {outbox.isFetching && <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="size-3 animate-spin" />Mencari…</p>}
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-400" data-testid="wa-outbox-empty">Belum ada pesan WhatsApp otomatis.</p>
+        <p className="mt-2 text-sm text-slate-400" data-testid="wa-outbox-empty">{filtered ? "Tidak ada kiriman yang cocok dengan filter." : "Belum ada pesan WhatsApp otomatis."}</p>
       ) : (
-        <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-xs">
+        <ul className="mt-2 max-h-96 space-y-1 overflow-y-auto text-xs" data-testid="wa-outbox-list">
           {rows.map((row, index) => (
             <li key={`${row.at}-${index}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-slate-50 px-3 py-1.5" data-testid={`wa-outbox-row-${index}`}>
               {row.status === "sent" ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : <span className={cn("size-2 rounded-full", row.status === "failed" ? "bg-red-500" : "bg-slate-300")} />}
               <span className="font-semibold text-slate-700">{row.label}</span>
               {row.request_code && <span className="font-mono text-slate-500">{row.request_code}</span>}
-              <span className="text-slate-500">→ {row.to}</span>
+              {row.customer_name && <span className="text-slate-700" data-testid={`wa-outbox-customer-${index}`}>{row.customer_name}{row.customer_phone ? ` · ${row.customer_phone}` : ""}</span>}
+              {row.technician_name && <span className="rounded bg-blue-50 px-1.5 text-[#0F52BA]" data-testid={`wa-outbox-technician-${index}`}>Teknisi: {row.technician_name}</span>}
+              <span className="text-slate-500">→ {AUDIENCE_LABEL[row.audience]} {row.to}</span>
               <span className={cn(row.status === "failed" ? "text-red-600" : "text-slate-400")}>{row.status === "sent" ? "terkirim" : row.status === "failed" ? `gagal${row.detail ? `: ${row.detail}` : ""}` : `dilewati${row.detail ? `: ${row.detail}` : ""}`}</span>
               <span className="ml-auto text-slate-400">{formatDateTime(row.at)}</span>
             </li>

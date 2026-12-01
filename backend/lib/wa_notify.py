@@ -135,7 +135,7 @@ async def _request_values(request) -> dict[str, str]:
 async def _log(event: str, phone: str, ok: bool | None, detail: str, request=None) -> None:
     status = "skipped" if ok is None else ("sent" if ok else "failed")
     now = datetime.now(timezone.utc)
-    await db.wa_outbox.insert_one({"event": event, "to": wa_gateway.mask(phone), "status": status, "detail": detail,
+    await db.wa_outbox.insert_one({"event": event, "to": wa_gateway.mask(phone), "phone_digits": wa_gateway.digits(phone), "status": status, "detail": detail,
                                    "request_code": request.request_code if request else "", "at": now})
     if request is not None and EVENTS[event][1] == "customer":
         await db.service_requests.update_one({"id": request.id}, {"$push": {"wa_log": {"$each": [
