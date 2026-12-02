@@ -999,6 +999,7 @@ export interface BusinessProfile {
   closes: string;
   region: string;
   maps_url: string;
+  google_review_url: string;
 }
 
 export interface SlotLoad {

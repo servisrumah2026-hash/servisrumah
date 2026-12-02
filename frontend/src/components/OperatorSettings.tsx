@@ -50,7 +50,7 @@ export function BusinessProfileCard() {
   };
 
   if (!current) return <p className="text-sm text-slate-400" data-testid="business-profile-loading">{profile.isError ? "Profil usaha belum bisa dimuat." : "Memuat profil usaha..."}</p>;
-  type TextKey = "name" | "address" | "phone" | "whatsapp" | "days_label" | "opens" | "closes" | "region" | "maps_url";
+  type TextKey = "name" | "address" | "phone" | "whatsapp" | "days_label" | "opens" | "closes" | "region" | "maps_url" | "google_review_url";
   const field = (key: TextKey, label: string, options: { placeholder?: string; hint?: string; type?: string; className?: string } = {}) => (
     <div className={`space-y-1.5 ${options.className ?? ""}`}>
       <Label htmlFor={`business-${key}`}>{label}</Label>
@@ -79,6 +79,7 @@ export function BusinessProfileCard() {
           <div className="grid gap-3 sm:grid-cols-2">
             {field("region", "Area layanan", { placeholder: "Bandung Raya" })}
             {field("maps_url", "Tautan Google Maps (opsional)", { placeholder: "https://maps.app.goo.gl/…" })}
+            {field("google_review_url", "Link ulasan Google (opsional)", { placeholder: "https://g.page/r/…/review" })}
           </div>
           <p className="flex items-center gap-1.5 pt-1 text-xs font-bold uppercase tracking-wide text-slate-400"><MessageCircle className="size-3.5" />Kontak</p>
           <div className="grid gap-3 sm:grid-cols-2">

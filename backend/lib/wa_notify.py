@@ -40,7 +40,7 @@ EVENTS: dict[str, tuple[str, str, str, str]] = {
                          "Bayar lewat QRIS, e-wallet atau transfer: {lacak}\nAbaikan pesan ini bila Anda sudah membayar 🙏"),
     "completed": ("Servis selesai + minta ulasan", "customer", "Teknisi menyelesaikan servis",
                   "Servis {layanan} pesanan *{kode}* telah selesai 🎉\n\nBukti servis & masa garansi (simpan untuk klaim):\n{bukti}\n\n"
-                  "Bagaimana pelayanan {teknisi}? Beri bintang dalam 1 menit: {ulasan}"),
+                  "Bagaimana pelayanan {teknisi}? Beri bintang dalam 1 menit: {ulasan}\n\n{ulasan_google}"),
     "cancelled": ("Pesanan dibatalkan pelanggan", "customer", "Pelanggan membatalkan pesanan dari aplikasi",
                   "Pesanan *{kode}* ({layanan}) sudah dibatalkan sesuai permintaan Anda.\nAlasan: {alasan}\n\n{dana}\n"
                   "Butuh servis lagi kapan saja? Pesan di sini: {lacak}"),
@@ -73,7 +73,7 @@ EVENTS: dict[str, tuple[str, str, str, str]] = {
 
 PLACEHOLDERS = {
     "customer": ["nama", "kode", "layanan", "keluhan", "jadwal", "alamat", "teknisi", "lacak", "hadir", "nominal", "kuitansi",
-                 "total", "sisa", "bukti", "ulasan", "usaha", "alasan", "dana"],
+                 "total", "sisa", "bukti", "ulasan", "ulasan_google", "usaha", "alasan", "dana"],
     "technician": ["nama", "nama_pelanggan", "kode", "layanan", "keluhan", "jadwal", "alamat", "panel", "usaha", "alasan"],
     "staff": ["nama_kontak", "nama_pelanggan", "hp", "kode", "layanan", "keluhan", "jadwal", "alamat", "peta", "teknisi", "status",
               "total", "sisa", "nominal", "jenis", "alasan", "dana", "panel", "usaha"],
@@ -109,6 +109,7 @@ async def _request_values(request) -> dict[str, str]:
     from lib.site import public_site_url
 
     site = public_site_url()
+    business = await get_business()
     payment = request.payment
     estimate = payment.estimate if payment else None
     remaining = payment.balance_due if payment and payment.balance_due else (
@@ -125,10 +126,12 @@ async def _request_values(request) -> dict[str, str]:
         "lacak": f"{site}/?lacak={request.id}",
         "hadir": f"{site}/?hadir={request.id}",
         "ulasan": f"{site}/?lacak={request.id}",
+        "ulasan_google": (f"⭐ Puas dengan layanan kami? Bantu kami dengan ulasan di Google: {business.google_review_url}"
+                          if business.google_review_url else ""),
         "bukti": f"{site}/api/service-requests/{request.id}/proof.pdf",
         "total": _rupiah(estimate.total) if estimate else "-",
         "sisa": _rupiah(remaining),
-        "usaha": (await get_business()).name,
+        "usaha": business.name,
     }
 
 

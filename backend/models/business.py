@@ -15,6 +15,7 @@ DEFAULT_BUSINESS = {
     "closes": "17:00",
     "region": "Bandung Raya",
     "maps_url": "",
+    "google_review_url": "",
 }
 
 
@@ -43,8 +44,9 @@ class BusinessProfile(BaseModel):
     closes: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     region: str = Field(default="Bandung Raya", min_length=3, max_length=60)
     maps_url: str = Field(default="", max_length=500)
+    google_review_url: str = Field(default="", max_length=500)  # Google Business Profile "Minta ulasan" link
 
-    @field_validator("name", "address", "phone", "days_label", "region", "maps_url")
+    @field_validator("name", "address", "phone", "days_label", "region", "maps_url", "google_review_url")
     @classmethod
     def _strip(cls, value: str) -> str:
         return value.strip()
@@ -62,6 +64,13 @@ class BusinessProfile(BaseModel):
     def _maps(cls, value: str) -> str:
         if value and not value.startswith("https://"):
             raise ValueError("Tautan Google Maps harus diawali https://")
+        return value
+
+    @field_validator("google_review_url")
+    @classmethod
+    def _review(cls, value: str) -> str:
+        if value and not re.match(r"^https://(g\.page|maps\.app\.goo\.gl|goo\.gl|search\.google\.com|www\.google\.[a-z.]+)/", value):
+            raise ValueError("Tempel link 'Minta ulasan' dari Google Business Profile (contoh: https://g.page/r/…/review)")
         return value
 
 

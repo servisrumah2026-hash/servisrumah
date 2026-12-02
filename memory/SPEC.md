@@ -351,3 +351,4 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - `/syarat-ketentuan` page (Terms.tsx); linked in footer, cancel dialog, and wizard step 4.
 - Full Syarat & Ketentuan + Kebijakan Privasi (21 pasal, legal bases: KUHPerdata, UUPK 8/1999, UU ITE, UU PDP 27/2022, PP 71/2019, PP 80/2019, UU 7/2011, UU 24/2009) in `frontend/src/content/terms.ts` (TERMS_VERSION) rendered by `/syarat-ketentuan` with TOC; business identity from Data Usaha.
 - Booking requires explicit consent: wizard step 4 checkbox `service-request-terms-checkbox`; backend 422 unless `terms_accepted`; order stores `terms_version` (backend TERMS_VERSION, keep in sync) + `terms_accepted_at`.
+- Data Usaha `google_review_url` (validated Google link) → WA placeholder `{ulasan_google}` (full sentence, empty when unset) appended to default "completed" template.
