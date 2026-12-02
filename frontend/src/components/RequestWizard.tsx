@@ -29,7 +29,7 @@ import {
   type TimeSlot,
 } from "@/lib/servis";
 
-type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location" | "promo_code" | "whatsapp_opt_in"> & { time_slot: TimeSlot | "" };
+type BookingForm = Omit<ServiceRequestCreate, "time_slot" | "photo_ids" | "customer_location" | "promo_code" | "whatsapp_opt_in" | "terms_accepted"> & { time_slot: TimeSlot | "" };
 
 const INITIAL_FORM: BookingForm = {
   customer_name: "",
@@ -60,6 +60,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
   const [location, setLocation] = useState<ServiceRequestCreate["customer_location"]>(null);
   const [promoInput, setPromoInput] = useState("");
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [promo, setPromo] = useState<PromoCheck | null>(null);
   const checkPromo = useMutation({
     mutationFn: (code: string) => apiGet<PromoCheck>(`/payments/promo?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(form.phone)}`),
@@ -135,8 +136,9 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
 
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (step === 4 && !termsAccepted) return void toast.warning("Centang persetujuan Syarat & Ketentuan terlebih dahulu");
     if (!form.time_slot) return;
-    createRequest.mutate({ ...form, email: form.email.trim().toLowerCase(), time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "", whatsapp_opt_in: whatsappOptIn });
+    createRequest.mutate({ ...form, email: form.email.trim().toLowerCase(), time_slot: form.time_slot, photo_ids: photos.map((photo) => photo.id), customer_location: location, promo_code: appliedPromo?.code ?? "", whatsapp_opt_in: whatsappOptIn, terms_accepted: termsAccepted });
   };
 
   if (submittedRequest) {
@@ -253,11 +255,16 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
               <div className="flex gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900" data-testid="service-request-trust-note"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#0F52BA]" /><p>{visitFee > 0 ? <>Biaya kunjungan <b>{formatRupiah(visitFee)}</b> dibayar online setelah pesanan dikirim. Jika Anda melanjutkan perbaikan, biaya ini <b>dipotong dari total tagihan</b>. Jika tidak, biaya ini menjadi pengganti transport teknisi.</> : "Gratis biaya survei awal. Estimasi harga dikonfirmasi teknisi setelah melihat kondisi alat."}</p></div>
             </div>
           )}
-          {step === 4 && <p className="mt-5 text-xs text-slate-500" data-testid="service-request-terms-note">Dengan mengirim pesanan, Anda menyetujui <a href="/syarat-ketentuan" target="_blank" rel="noreferrer" className="font-semibold text-[#0F52BA] underline-offset-2 hover:underline" data-testid="service-request-terms-link">Syarat &amp; Ketentuan</a>, termasuk aturan pembatalan dan pengembalian biaya kunjungan.</p>}
+          {step === 4 && (
+            <label className={`mt-5 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-xs leading-relaxed transition-colors duration-150 ${termsAccepted ? "border-emerald-200 bg-emerald-50/50 text-slate-700" : "border-amber-200 bg-amber-50/60 text-slate-700"}`} data-testid="service-request-terms-note">
+              <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#0F52BA]" data-testid="service-request-terms-checkbox" />
+              <span>Saya telah membaca dan menyetujui <a href="/syarat-ketentuan" target="_blank" rel="noreferrer" className="font-semibold text-[#0F52BA] underline-offset-2 hover:underline" data-testid="service-request-terms-link">Syarat &amp; Ketentuan</a> serta <a href="/syarat-ketentuan#privasi" target="_blank" rel="noreferrer" className="font-semibold text-[#0F52BA] underline-offset-2 hover:underline" data-testid="service-request-privacy-link">Kebijakan Privasi</a>, termasuk aturan pembatalan, pengembalian biaya kunjungan, dan pemrosesan data pribadi saya untuk layanan ini. <span className="text-rose-500">(wajib)</span></span>
+            </label>
+          )}
           <div className="mt-7 flex items-center justify-between gap-3 border-t border-slate-100 pt-5">
             {step > 1 ? <Button type="button" variant="ghost" onClick={() => setStep((current) => current - 1)} data-testid="service-request-back-button">Kembali</Button> : <span />}
             {/* Distinct keys: reusing one DOM button would flip it to type=submit mid-click and auto-submit step 3. */}
-            {step < 4 ? <Button key="wizard-next" type="button" onClick={continueStep} className="bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="service-request-next-button">Lanjut <ChevronRight className="size-4" /></Button> : <Button key="wizard-submit" type="submit" disabled={createRequest.isPending} className="bg-[#059669] px-5 hover:bg-[#047857]" data-testid="service-request-submit-button">{createRequest.isPending ? "Mengirim..." : visitFee > 0 ? "Kirim & lanjut bayar" : "Kirim permintaan"}<ArrowRight className="size-4" /></Button>}
+            {step < 4 ? <Button key="wizard-next" type="button" onClick={continueStep} className="bg-[#0F52BA] px-5 hover:bg-[#0B3C88]" data-testid="service-request-next-button">Lanjut <ChevronRight className="size-4" /></Button> : <Button key="wizard-submit" type="submit" disabled={createRequest.isPending || !termsAccepted} className="bg-[#059669] px-5 hover:bg-[#047857]" data-testid="service-request-submit-button">{createRequest.isPending ? "Mengirim..." : visitFee > 0 ? "Kirim & lanjut bayar" : "Kirim permintaan"}<ArrowRight className="size-4" /></Button>}
           </div>
         </form>
       </CardContent>

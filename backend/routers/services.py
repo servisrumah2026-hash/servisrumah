@@ -31,6 +31,7 @@ from models.service import (
     CustomerReschedule,
     CustomerCancel,
     CancelPreview,
+    TERMS_VERSION,
     CANCEL_REASON_LABELS,
     CUSTOMER_CANCELLABLE,
     SlotAvailability,
@@ -127,6 +128,8 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
         raise HTTPException(status_code=400, detail="Kategori layanan tidak ditemukan")
     if payload.customer_location is None:
         raise HTTPException(status_code=422, detail="Titik lokasi wajib diisi agar teknisi tidak salah alamat")
+    if not payload.terms_accepted:
+        raise HTTPException(status_code=422, detail="Centang persetujuan Syarat & Ketentuan serta Kebijakan Privasi untuk melanjutkan")
 
     photo_ids = list(dict.fromkeys(payload.photo_ids))
     if photo_ids:
@@ -153,6 +156,8 @@ async def create_service_request(payload: ServiceRequestCreate) -> ServiceReques
         status=first_status,
         payment=PaymentInfo(visit_fee=visit_fee, loyalty=loyal, promo=promo) if needs_payment_flow else None,
         status_history=[StatusEvent(status=first_status, label=STATUS_LABELS[first_status], note="Permintaan dibuat")],
+        terms_version=TERMS_VERSION,
+        terms_accepted_at=utcnow(),
     )
     await db.service_requests.insert_one(request.model_dump())
     if request.status == "pending":

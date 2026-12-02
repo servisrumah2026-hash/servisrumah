@@ -132,6 +132,7 @@ export interface ServiceRequestCreate {
   customer_location: GeoPoint | null;
   promo_code: string;
   whatsapp_opt_in: boolean;
+  terms_accepted: boolean;
 }
 
 export interface WaLogEntry {
@@ -698,6 +699,8 @@ export interface ServiceRequest extends ServiceRequestCreate {
   warranty_until: string | null;
   warranty_claim: WarrantyClaimInfo | null;
   customer_rescheduled_at: string | null;
+  terms_version: string;
+  terms_accepted_at: string | null;
   cancelled_by: "" | "customer" | "staff";
   cancel_reason: string;
   signature_photo_id: string | null;

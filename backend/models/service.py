@@ -110,6 +110,7 @@ class ServiceRequestCreate(BaseModel):
     customer_location: GeoPoint | None = None
     promo_code: str = Field(default="", max_length=20)
     whatsapp_opt_in: bool = True  # customer agreed to status updates on WhatsApp
+    terms_accepted: bool = False  # explicit consent to Syarat & Ketentuan + Kebijakan Privasi (UU PDP Pasal 20 & 22)
 
 
 class ServiceRating(BaseModel):
@@ -183,6 +184,8 @@ class WarrantyClaimCreate(BaseModel):
     preferred_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     time_slot: TimeSlot
 
+
+TERMS_VERSION = "2026-12-02"  # bump together with frontend TERMS_VERSION when the Syarat & Ketentuan text changes
 
 CancelReason = Literal["fixed_myself", "schedule", "price", "other_service", "wrong_order", "other"]
 CANCEL_REASON_LABELS: dict[str, str] = {
@@ -275,6 +278,8 @@ class ServiceRequest(ServiceRequestCreate):
     warranty_until: datetime | None = None  # derived: completion time + 30 days (not stored)
     warranty_claim: WarrantyClaimInfo | None = None
     customer_rescheduled_at: datetime | None = None
+    terms_version: str = ""  # TERMS_VERSION the customer agreed to (evidence of consent)
+    terms_accepted_at: datetime | None = None
     cancelled_by: Literal["", "customer", "staff"] = ""
     cancel_reason: str = ""  # human label (+ customer note) when the customer cancelled
     signature_photo_id: str | None = None
