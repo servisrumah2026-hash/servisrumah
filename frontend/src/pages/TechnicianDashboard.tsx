@@ -383,6 +383,20 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
   );
 }
 
+type QueuePeriod = "all" | "today" | "yesterday" | "week" | "month" | "range";
+const QUEUE_PERIODS: { value: QueuePeriod; label: string }[] = [
+  { value: "all", label: "Semua waktu" },
+  { value: "today", label: "Hari ini" },
+  { value: "yesterday", label: "Kemarin" },
+  { value: "week", label: "Minggu ini" },
+  { value: "month", label: "Bulan ini" },
+  { value: "range", label: "Rentang tanggal" },
+];
+function periodLabel(period: QueuePeriod, from: string, to: string): string {
+  if (period !== "range") return (QUEUE_PERIODS.find((item) => item.value === period)?.label ?? "").toLowerCase();
+  return !to || to === from ? formatDate(from) : `${formatDate(from)} – ${formatDate(to)}`;
+}
+
 export default function TechnicianDashboard() {
   const me = useQuery({ queryKey: ["auth", "me"], queryFn: () => apiGet<TechnicianUser>("/auth/me"), retry: false });
   if (me.data?.role === "assessor") return <AssessorWorkspace user={me.data} />;
@@ -399,6 +413,10 @@ function StaffDashboard() {
   const [lowOnly, setLowOnly] = useState(false);
   const [unrepliedOnly, setUnrepliedOnly] = useState(false);
   const [unpaidOnly, setUnpaidOnly] = useState(false);
+  const [period, setPeriod] = useState<QueuePeriod>("all");
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const rangeReady = period !== "range" || (rangeFrom !== "" && (rangeTo === "" || rangeTo >= rangeFrom));
   const [sort, setSortState] = useState<QueueSort>(() => {
     const saved = window.localStorage.getItem(QUEUE_SORT_KEY) as QueueSort | null;
     return saved && QUEUE_SORTS.includes(saved) ? saved : "newest"; // newest on top → fastest response
@@ -408,7 +426,7 @@ function StaffDashboard() {
   const [compact, setCompact] = useState(true);
   const [bulkIds, setBulkIds] = useState<string[]>([]);
   const toggleBulk = (id: string) => setBulkIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-  const queueKey = `${filter}|${term}|${lowOnly}|${unrepliedOnly}|${unpaidOnly}|${sort}`;
+  const queueKey = `${filter}|${term}|${lowOnly}|${unrepliedOnly}|${unpaidOnly}|${sort}|${period}|${rangeFrom}|${rangeTo}`;
   const [visibleState, setVisible] = useState({ key: queueKey, count: PAGE_SIZE });
   const visibleCount = visibleState.key === queueKey ? visibleState.count : PAGE_SIZE;
   useEffect(() => {
@@ -425,7 +443,7 @@ function StaffDashboard() {
   const mustChangePassword = Boolean(me.data?.must_change_password);
 
   const requests = useQuery({
-    queryKey: ["technician-requests", filter, term, lowOnly, unrepliedOnly, unpaidOnly],
+    queryKey: ["technician-requests", filter, term, lowOnly, unrepliedOnly, unpaidOnly, period, rangeFrom, rangeTo],
     queryFn: () => {
       const params = new URLSearchParams();
       if (filter !== "all") params.set("status", filter);
@@ -433,6 +451,13 @@ function StaffDashboard() {
       if (lowOnly) params.set("rating", "low");
       else if (unrepliedOnly) params.set("rating", "unreplied");
       if (unpaidOnly) params.set("payment", "unpaid");
+      if (period !== "all" && rangeReady) {
+        params.set("period", period);
+        if (period === "range") {
+          params.set("date_from", rangeFrom);
+          params.set("date_to", rangeTo || rangeFrom);
+        }
+      }
       const qs = params.toString();
       return apiGet<ServiceRequest[]>(`/technician/requests${qs ? `?${qs}` : ""}`);
     },
@@ -586,9 +611,28 @@ function StaffDashboard() {
           </button>}
         </div>
 
+        <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="technician-period-filter">
+          <span className="mr-1 flex items-center gap-1 text-xs font-bold text-slate-500"><CalendarDays className="size-3.5" />Masuk:</span>
+          {QUEUE_PERIODS.map((item) => (
+            <button key={item.value} type="button" onClick={() => setPeriod(item.value)} aria-pressed={period === item.value}
+              className={cn("h-7 shrink-0 rounded-full border px-3 text-xs font-bold transition-[background-color,color,border-color] duration-150", period === item.value ? "border-[#0F52BA] bg-[#0F52BA] text-white" : "border-slate-200 bg-white text-slate-600 hover:border-[#0F52BA] hover:text-[#0F52BA]")}
+              data-testid={`technician-period-${item.value}-button`}>
+              {item.label}
+            </button>
+          ))}
+          {period === "range" && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="technician-period-range">
+              <input type="date" value={rangeFrom} max={rangeTo || undefined} onChange={(event) => setRangeFrom(event.target.value)} aria-label="Dari tanggal" className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="technician-period-from-input" />
+              <span className="text-xs text-slate-500">s/d</span>
+              <input type="date" value={rangeTo} min={rangeFrom || undefined} onChange={(event) => setRangeTo(event.target.value)} aria-label="Sampai tanggal" className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 outline-none focus:border-[#0F52BA] focus:ring-4 focus:ring-blue-100" data-testid="technician-period-to-input" />
+              {!rangeReady && <span className="text-xs font-semibold text-[#B45309]" data-testid="technician-period-range-hint">{rangeFrom ? "Tanggal akhir harus setelah tanggal awal" : "Pilih tanggal awal"}</span>}
+            </div>
+          )}
+        </div>
+
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-500" data-testid="technician-queue-count">
-            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : unrepliedOnly ? " · ulasan belum dibalas" : ""}${unpaidOnly ? ` · belum lunas, total ${formatRupiah(queue.reduce((sum, item) => sum + (item.payment?.balance_due ?? 0), 0))}` : ""}`}
+            {requests.isLoading ? "Memuat..." : `${queue.length} permintaan${term ? ` cocok dengan “${term}”` : ""}${lowOnly ? " · rating rendah (perlu tindak lanjut)" : unrepliedOnly ? " · ulasan belum dibalas" : ""}${period !== "all" && rangeReady ? ` · masuk ${periodLabel(period, rangeFrom, rangeTo)}` : ""}${unpaidOnly ? ` · belum lunas, total ${formatRupiah(queue.reduce((sum, item) => sum + (item.payment?.balance_due ?? 0), 0))}` : ""}`}
           </p>
           <div className="flex items-center gap-1" data-testid="technician-queue-nav">
             <button type="button" onClick={() => moveSelection(-1)} disabled={visibleQueue.length === 0} className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-[background-color,color,transform] duration-150 hover:bg-blue-50 hover:text-[#0F52BA] active:scale-95 disabled:opacity-40" aria-label="Pesanan sebelumnya (↑)" title="Pesanan sebelumnya (tombol ↑)" data-testid="technician-queue-prev"><ChevronUp className="size-4" /></button>

@@ -353,3 +353,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Full Syarat & Ketentuan + Kebijakan Privasi (21 pasal, legal bases: KUHPerdata, UUPK 8/1999, UU ITE, UU PDP 27/2022, PP 71/2019, PP 80/2019, UU 7/2011, UU 24/2009) in `frontend/src/content/terms.ts` (TERMS_VERSION) rendered by `/syarat-ketentuan` with TOC; business identity from Data Usaha.
 - Booking requires explicit consent: wizard step 4 checkbox `service-request-terms-checkbox`; backend 422 unless `terms_accepted`; order stores `terms_version` (backend TERMS_VERSION, keep in sync) + `terms_accepted_at`.
 - Data Usaha `google_review_url` (validated Google link) → WA placeholder `{ulasan_google}` (full sentence, empty when unset) appended to default "completed" template.
+
+## Filter waktu antrean
+- Antrean punya filter cepat "Masuk": Semua waktu, Hari ini, Kemarin, Minggu ini (Senin–hari ini), Bulan ini, Rentang tanggal (dari–sampai). Dihitung di server dengan hari kalender WIB.
+- API: GET /api/technician/requests?period=today|yesterday|week|month|range&date_from=YYYY-MM-DD&date_to=YYYY-MM-DD (berdasarkan created_at; rentang terbalik → 422). Bisa digabung dengan status, pencarian, dan filter lain.

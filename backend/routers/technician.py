@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from lib.auth import get_current_user, require_operator, scope_filter
 from datetime import timedelta
 
-from lib.dates import today_iso
+from lib.dates import received_window, today_iso
 from lib.eta import drive_estimate, needs_recompute
 from lib.geocode import DISABLED_MESSAGE, geocode
 from lib.db import db
@@ -189,9 +189,17 @@ async def get_requests(
     q: str = Query(default="", max_length=100),
     rating: str | None = Query(default=None, pattern="^(low|unreplied)$"),
     payment: str | None = Query(default=None, pattern="^unpaid$"),
+    period: str | None = Query(default=None, pattern="^(today|yesterday|week|month|range)$"),
+    date_from: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    date_to: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     user: dict = Depends(get_current_user),
 ) -> list[ServiceRequest]:
     query: dict = scope_filter(user)
+    if period:
+        window = received_window(period, date_from, date_to)
+        if window is None:
+            raise HTTPException(status_code=422, detail="Rentang tanggal tidak valid")
+        query["created_at"] = {"$gte": window[0], "$lt": window[1]}
     if payment == "unpaid":
         # "Belum lunas": estimate approved, a remaining balance exists, and it has not been paid yet.
         query["payment.balance_due"] = {"$gt": 0}
