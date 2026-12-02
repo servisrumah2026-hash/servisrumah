@@ -338,3 +338,4 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ### Queue ↑/↓ navigation (1 Dec 2026)
 - Operator/technician queue: on-screen buttons `technician-queue-prev/next` + keyboard ↑/↓ (also from the queue search box and checkboxes; ignored in textareas, selects and other inputs) move the selected order.
 - Queue sort: "Terbaru"/"Terlama" toggle (`technician-queue-sort-newest/oldest`) + select options action|schedule|newest|oldest; applies to every status tab; default "newest" (Terbaru on top); saved per device in localStorage `servisrumah.queue-sort-v2`.
+- Queue cards show "Masuk <hari, tgl bln thn · jam WIB> · x lalu" (`queue-received-{id}`, blue when < 30 min); detail header shows the same, larger (`technician-detail-created`). Helpers `formatReceived`, `timeAgo` in lib/servis.ts.

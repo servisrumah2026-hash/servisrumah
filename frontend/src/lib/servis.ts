@@ -1113,6 +1113,24 @@ export function formatDate(value: string) {
 /** The business runs in Bandung: always show clock times in WIB, whatever the viewer's device zone. */
 export const APP_TIME_ZONE = "Asia/Jakarta";
 
+/** "Rab, 2 Des 2026 · 10.57 WIB" — when an order came in, unambiguous for operators. */
+export function formatReceived(value: string) {
+  const date = new Date(value);
+  const day = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: APP_TIME_ZONE }).format(date);
+  const time = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: APP_TIME_ZONE }).format(date);
+  return `${day} · ${time} WIB`;
+}
+
+/** "baru saja", "12 mnt lalu", "3 jam lalu", "2 hari lalu". */
+export function timeAgo(value: string, now: number = Date.now()) {
+  const minutes = Math.max(0, Math.floor((now - new Date(value).getTime()) / 60000));
+  if (minutes < 1) return "baru saja";
+  if (minutes < 60) return `${minutes} mnt lalu`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} jam lalu`;
+  return `${Math.floor(hours / 24)} hari lalu`;
+}
+
 export function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",

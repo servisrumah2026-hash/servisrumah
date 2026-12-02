@@ -86,6 +86,8 @@ import {
   TIME_SLOT_LABELS,
   formatDate,
   formatDateTime,
+  formatReceived,
+  timeAgo,
   isAdminRole,
   photoUrl,
   type DashboardSummary,
@@ -122,6 +124,16 @@ const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: s
   on_the_way: { status: "in_progress", label: "Mulai pengerjaan" },
   in_progress: { status: "completed", label: "Selesaikan servis" },
 };
+
+/** Order-received stamp on queue cards; orders under 30 minutes old are highlighted for fast response. */
+function ReceivedAt({ value, testId }: { value: string; testId: string }) {
+  const fresh = Date.now() - new Date(value).getTime() < 30 * 60_000;
+  return (
+    <p className={cn("mt-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold", fresh ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700")} data-testid={testId}>
+      <Clock3 className="size-3" />Masuk {formatReceived(value)}<span className={fresh ? "text-blue-100" : "font-normal text-slate-500"}>· {timeAgo(value)}</span>
+    </p>
+  );
+}
 
 type QueueSort = "action" | "schedule" | "newest" | "oldest";
 const QUEUE_SORT_KEY = "servisrumah.queue-sort-v2"; // v2: default changed to newest-first
@@ -237,7 +249,7 @@ function RequestDetailPanel({ requestId, technicians, isOperator }: { requestId:
           <div className="min-w-0">
             <p className="font-mono text-xs font-bold tracking-wider text-slate-400" data-testid="technician-detail-code">{request.request_code}</p>
             <h2 className="mt-1 break-words font-heading text-xl font-bold text-slate-950" data-testid="technician-detail-title">{request.category_name} · {request.issue}</h2>
-            <p className="mt-1 text-xs text-slate-500" data-testid="technician-detail-created">Masuk {formatDateTime(request.created_at)}</p>
+            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700" data-testid="technician-detail-created"><Clock3 className="size-4 text-[#0F52BA]" />Masuk {formatReceived(request.created_at)} <span className="font-normal text-slate-500">({timeAgo(request.created_at)})</span></p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <StatusBadge status={request.status} testId="technician-detail-status" />
@@ -626,7 +638,8 @@ function StaffDashboard() {
                     <span className={cn("size-2 shrink-0 rounded-full", ATTENTION_DOT[request.status] ?? "bg-slate-300")} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold text-slate-900" data-testid={`queue-title-${request.id}`}>{request.category_name} · {request.issue}</p>
-                      <p className="truncate text-xs text-slate-500" data-testid={`queue-customer-${request.id}`}><span className="font-mono font-bold text-slate-400">{request.request_code}</span> · {request.customer_name} · {formatDate(request.preferred_date)} {request.time_slot}{request.technician_name ? ` · ${request.technician_name}` : ""}</p>
+                      <p className="truncate text-xs text-slate-500" data-testid={`queue-customer-${request.id}`}><span className="font-mono font-bold text-slate-400">{request.request_code}</span> · {request.customer_name} · Jadwal {formatDate(request.preferred_date)} {request.time_slot}{request.technician_name ? ` · ${request.technician_name}` : ""}</p>
+                      <ReceivedAt value={request.created_at} testId={`queue-received-${request.id}`} />
                     </div>
                     {request.needs_reassign && <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800" title={request.needs_reassign} data-testid={`queue-needs-reassign-${request.id}`}>Perlu teknisi baru</span>}
                     {request.auto_assigned_score !== null && <span className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800" title={`Ditugaskan otomatis, skor ${request.auto_assigned_score}`} data-testid={`queue-auto-${request.id}`}>Otomatis</span>}
@@ -638,6 +651,7 @@ function StaffDashboard() {
                   <div className="min-w-0">
                     <p className="font-mono text-[11px] font-bold tracking-wider text-slate-400" data-testid={`queue-code-${request.id}`}>{request.request_code}</p>
                     <p className="mt-0.5 truncate font-heading text-sm font-bold text-slate-900" data-testid={`queue-title-${request.id}`}>{request.category_name} · {request.issue}</p>
+                    <ReceivedAt value={request.created_at} testId={`queue-received-${request.id}`} />
                   </div>
                   <StatusBadge status={request.status} testId={`queue-status-${request.id}`} />
                 </div>
