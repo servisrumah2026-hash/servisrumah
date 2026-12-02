@@ -124,7 +124,7 @@ const NEXT_STEP: Partial<Record<RequestStatus, { status: RequestStatus; label: s
 };
 
 type QueueSort = "action" | "schedule" | "newest" | "oldest";
-const QUEUE_SORT_KEY = "servisrumah.queue-sort";
+const QUEUE_SORT_KEY = "servisrumah.queue-sort-v2"; // v2: default changed to newest-first
 const QUEUE_SORTS: QueueSort[] = ["action", "schedule", "newest", "oldest"];
 const BULK_STATUSES: RequestStatus[] = ["pending", "accepted", "assigned"];
 const PAGE_SIZE = 20;
@@ -389,7 +389,7 @@ function StaffDashboard() {
   const [unpaidOnly, setUnpaidOnly] = useState(false);
   const [sort, setSortState] = useState<QueueSort>(() => {
     const saved = window.localStorage.getItem(QUEUE_SORT_KEY) as QueueSort | null;
-    return saved && QUEUE_SORTS.includes(saved) ? saved : "action";
+    return saved && QUEUE_SORTS.includes(saved) ? saved : "newest"; // newest on top → fastest response
   });
   // Kept across status tabs and visits on this device.
   const setSort = (next: QueueSort) => { setSortState(next); window.localStorage.setItem(QUEUE_SORT_KEY, next); };

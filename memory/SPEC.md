@@ -337,4 +337,4 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 
 ### Queue ↑/↓ navigation (1 Dec 2026)
 - Operator/technician queue: on-screen buttons `technician-queue-prev/next` + keyboard ↑/↓ (also from the queue search box and checkboxes; ignored in textareas, selects and other inputs) move the selected order.
-- Queue sort: "Terbaru"/"Terlama" toggle (`technician-queue-sort-newest/oldest`) + select options action|schedule|newest|oldest; applies to every status tab; saved per device in localStorage `servisrumah.queue-sort`.
+- Queue sort: "Terbaru"/"Terlama" toggle (`technician-queue-sort-newest/oldest`) + select options action|schedule|newest|oldest; applies to every status tab; default "newest" (Terbaru on top); saved per device in localStorage `servisrumah.queue-sort-v2`.
