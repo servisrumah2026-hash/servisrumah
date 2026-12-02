@@ -73,6 +73,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 
 ## Peran super admin
 - Role `superadmin` (pemilik): semua kemampuan operator + tab **Keuangan** (atur biaya kunjungan, ringkasan bulanan: diterima, dipotong, hangus, menunggu keputusan, sisa belum dibayar, daftar transaksi) + tab **Operator** (buat akun operator, reset sandi sementara, aktif/nonaktif). Endpoint `/api/superadmin/*` (403 untuk operator).
+- Akun super admin: parno86@gmail.com (pemilik) dan servisrumah2026@gmail.com (dibuat otomatis saat startup lewat lib/auth.py EXTRA_SUPERADMINS, sandi awal standar, wajib ganti saat login pertama). Akun super admin tidak bisa dihapus dari tab Operator.
 
 ## Lokasi pelanggan (Bagikan lokasi)
 - Di langkah alamat formulir pesan, tombol "Bagikan lokasi" memakai geolocation browser → titik tampil di embed Google Maps → disimpan sebagai `customer_location {lat,lng,accuracy}`.

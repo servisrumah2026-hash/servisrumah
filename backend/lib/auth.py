@@ -15,6 +15,8 @@ REVIEWER_ROLES = {"operator", "superadmin", "assessor"}  # who may approve techn
 ASSESSOR_PATHS = ("/api/auth/", "/api/push/", "/api/applications")  # assessors only review applicants
 ADMIN_ROLES = {"operator", "superadmin"}  # super admin = business owner: every operator power plus finance & operators
 SUPERADMIN_LOGIN = ("parno86@gmail.com", "Pemilik123!", "Pemilik ServisRumah")  # super admin = owner; also has every operator power
+EXTRA_SUPERADMINS = [("servisrumah2026@gmail.com", "Super Admin ServisRumah")]
+EXTRA_SUPERADMIN_INITIAL_PASSWORD = "ServisRumah123!"  # forced change on first login
 LEGACY_SUPERADMIN_EMAIL = "pemilik@servisrumah.id"  # earlier demo owner login, migrated to the real owner email
 SESSION_TTL = timedelta(days=7)
 
@@ -106,6 +108,14 @@ async def ensure_seed_data() -> None:
             {"id": str(uuid.uuid4()), "email": owner_email, "name": owner_name, "role": "superadmin",
              "password_hash": hash_password(owner_password), "active": True}
         )
+
+    # Extra owner-level accounts: created once with the standard initial password, must change it on first login.
+    for email, name in EXTRA_SUPERADMINS:
+        if await db.users.find_one({"email": email}) is None:
+            await db.users.insert_one(
+                {"id": str(uuid.uuid4()), "email": email, "name": name, "role": "superadmin",
+                 "password_hash": hash_password(EXTRA_SUPERADMIN_INITIAL_PASSWORD), "must_change_password": True, "active": True}
+            )
 
     await retire_demo_accounts()
 
