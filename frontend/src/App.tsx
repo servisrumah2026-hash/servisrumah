@@ -10,6 +10,7 @@ const ApplicationStatus = lazy(() => import("@/pages/ApplicationStatus"));
 const InterviewAttend = lazy(() => import("@/pages/InterviewAttend"));
 const SharedResult = lazy(() => import("@/pages/SharedResult"));
 const ShareLocationPage = lazy(() => import("@/pages/ShareLocation"));
+const TermsPage = lazy(() => import("@/pages/Terms"));
 const TechnicianDashboard = lazy(() => import("@/pages/TechnicianDashboard"));
 const ServiceLanding = lazy(() => import("@/pages/ServiceLanding"));
 const AreaLanding = lazy(() => import("@/pages/AreaLanding"));
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/area/:slug" element={<AreaLanding />} />
           <Route path="/tips" element={<TipsIndex />} />
           <Route path="/tips.html" element={<TipsIndex />} />
+          <Route path="/syarat-ketentuan" element={<TermsPage />} />
           <Route path="/tips/:slug" element={<ArticlePage />} />
           <Route path="/hasil/:token" element={<SharedResult />} />
           <Route path="/bagikan-lokasi/:token" element={<ShareLocationPage />} />

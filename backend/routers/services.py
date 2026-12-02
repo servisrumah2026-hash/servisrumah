@@ -1,3 +1,4 @@
+import re
 import secrets
 from datetime import timezone
 
@@ -13,6 +14,7 @@ from lib.promos import redeem_promo
 from models.payment import LoyaltyInfo
 from lib.service_requests import find_request_or_404, normalise_request
 from models.payment import PaymentInfo
+from models.payment import CANCEL_ADMIN_FEE_PERCENT, RefundRequest
 from models.service import (
     STATUS_LABELS,
     RatingCreate,
@@ -28,6 +30,7 @@ from models.service import (
     DEFAULT_MAX_PER_SLOT,
     CustomerReschedule,
     CustomerCancel,
+    CancelPreview,
     CANCEL_REASON_LABELS,
     CUSTOMER_CANCELLABLE,
     SlotAvailability,
@@ -299,33 +302,68 @@ def _human_date(iso: str) -> str:
     return f"{int(day)} {months[int(month) - 1]} {year}"
 
 
+def cancel_policy(current: ServiceRequest) -> CancelPreview:
+    """Syarat & Ketentuan pembatalan: technician already visited → visit fee forfeited;
+    not visited yet → refunded by bank transfer minus a CANCEL_ADMIN_FEE_PERCENT admin fee."""
+    payment = current.payment
+    paid = bool(payment and payment.visit and payment.visit.status == "paid" and payment.fee_outcome in ("held", "credited"))
+    visited = bool(payment and payment.estimate) or any(event.status in ("on_the_way", "in_progress") for event in current.status_history)
+    fee = payment.visit.amount if paid and payment and payment.visit else 0
+    admin_fee = round(fee * CANCEL_ADMIN_FEE_PERCENT / 100) if fee and not visited else 0
+    return CancelPreview(cancellable=current.status in CUSTOMER_CANCELLABLE, fee_paid=fee,
+                         outcome="none" if not fee else "forfeit" if visited else "refund", visited=visited,
+                         refund_amount=fee - admin_fee if fee and not visited else 0, admin_fee=admin_fee,
+                         admin_fee_percent=CANCEL_ADMIN_FEE_PERCENT)
+
+
+def _rp(value: int) -> str:
+    return "Rp " + f"{value:,}".replace(",", ".")
+
+
+@requests_router.get("/{request_id}/cancel-preview", response_model=CancelPreview)
+async def customer_cancel_preview(request_id: str) -> CancelPreview:
+    return cancel_policy(await find_request_or_404(request_id))
+
+
 @requests_router.post("/{request_id}/cancel", response_model=ServiceRequest)
 async def customer_cancel(request_id: str, payload: CustomerCancel) -> ServiceRequest:
-    """Customer cancels their own order up to the moment the technician departs. A paid visit fee stays 'held',
-    which puts it on the super admin's refund list."""
+    """Customer cancels their own order up to the moment the technician departs; the visit fee follows cancel_policy."""
+    from lib.push import push_technician
     from lib.service_requests import apply_status
-    from lib.wa_notify import spawn_customer, spawn_technician
+    from lib.wa_notify import spawn_customer, spawn_staff, spawn_technician
 
     current = await find_request_or_404(request_id)
     if current.status not in CUSTOMER_CANCELLABLE:
         raise HTTPException(status_code=409, detail="Pesanan tidak bisa dibatalkan karena teknisi sudah berangkat atau pesanan sudah ditutup. Hubungi kami lewat WhatsApp.")
+    policy = cancel_policy(current)
+    extra: dict = {"cancelled_by": "customer"}
+    if policy.outcome == "refund":
+        bank, number, holder = payload.bank_name.strip(), re.sub(r"[\s-]", "", payload.account_number), payload.account_name.strip()
+        if len(bank) < 2 or not number.isdigit() or not 5 <= len(number) <= 20 or len(holder) < 3:
+            raise HTTPException(status_code=422, detail="Isi nama bank, nomor rekening (angka), dan nama pemilik rekening untuk pengembalian dana")
+        extra["payment.refund_request"] = RefundRequest(bank_name=bank, account_number=number, account_name=holder,
+                                                        amount=policy.refund_amount, admin_fee=policy.admin_fee).model_dump()
+        extra["payment.fee_outcome"] = "held"  # stays on the super admin refund list until transferred
+    elif policy.outcome == "forfeit":
+        extra["payment.fee_outcome"] = "forfeited"
     note = payload.note.strip()
     reason = CANCEL_REASON_LABELS[payload.reason] + (f" — {note}" if note else "")
-    payment = current.payment
-    paid = bool(payment and payment.visit and payment.visit.status == "paid" and payment.fee_outcome == "held")
-    await apply_status(current, "cancelled", note=f"Dibatalkan pelanggan: {reason}",
-                       extra={"cancelled_by": "customer", "cancel_reason": reason})
-    refund = f"Biaya kunjungan {'Rp ' + f'{payment.visit.amount:,}'.replace(',', '.')} akan kami kembalikan maksimal 2×24 jam kerja." if paid else ""
-    if refund:
-        await notify(current, "Pengembalian dana diproses", refund, kind="info")
-    from lib.push import push_technician
-
+    extra["cancel_reason"] = reason
+    await apply_status(current, "cancelled", note=f"Dibatalkan pelanggan: {reason}", extra=extra)
+    if policy.outcome == "refund":
+        dana = (f"Biaya kunjungan {_rp(policy.fee_paid)} dikembalikan {_rp(policy.refund_amount)} (potongan administrasi {policy.admin_fee_percent}% "
+                f"= {_rp(policy.admin_fee)}) lewat transfer ke rekening {extra['payment.refund_request']['bank_name']} a.n. "
+                f"{extra['payment.refund_request']['account_name']}, maksimal 2×24 jam kerja.")
+        await notify(current, "Pengembalian dana diproses", dana, kind="info")
+    elif policy.outcome == "forfeit":
+        dana = f"Teknisi sudah melakukan kunjungan, sehingga biaya kunjungan {_rp(policy.fee_paid)} tidak dapat dikembalikan (sesuai Syarat & Ketentuan)."
+        await notify(current, "Biaya kunjungan hangus", dana, kind="info")
+    else:
+        dana = ""
     push_technician(current.technician_id, f"Pesanan dibatalkan {current.request_code}", f"Pelanggan membatalkan: {reason}", f"job-{current.id}")
-    spawn_customer(current.id, "cancelled", {"alasan": reason, "dana": refund})
+    spawn_customer(current.id, "cancelled", {"alasan": reason, "dana": dana})
     spawn_technician(current.technician_id, "tech_job_cancelled", current.id, {"alasan": reason})
-    from lib.wa_notify import spawn_staff
-
-    spawn_staff(current.id, "op_cancelled", {"alasan": reason, "dana": refund})
+    spawn_staff(current.id, "op_cancelled", {"alasan": reason, "dana": dana})
     return public_view(await find_request_or_404(request_id))
 
 

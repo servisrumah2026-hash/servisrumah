@@ -200,6 +200,29 @@ export const CUSTOMER_CANCELLABLE = ["awaiting_payment", "pending", "accepted", 
 export interface CustomerCancel {
   reason: CancelReason;
   note: string;
+  bank_name: string;
+  account_number: string;
+  account_name: string;
+}
+
+/** Mirrors backend CancelPreview: what happens to the visit fee if the customer cancels now. */
+export interface CancelPreview {
+  cancellable: boolean;
+  fee_paid: number;
+  outcome: "none" | "refund" | "forfeit";
+  visited: boolean;
+  refund_amount: number;
+  admin_fee: number;
+  admin_fee_percent: number;
+}
+
+export interface RefundRequest {
+  bank_name: string;
+  account_number: string;
+  account_name: string;
+  amount: number;
+  admin_fee: number;
+  requested_at: string;
 }
 
 export interface GeoPoint {
@@ -469,6 +492,7 @@ export interface PaymentInfo {
   loyalty: LoyaltyInfo | null;
   promo: AppliedPromo | null;
   refund: RefundInfo | null;
+  refund_request: RefundRequest | null;
 }
 
 export interface PaymentConfig {
@@ -515,6 +539,7 @@ export interface FinanceTransaction {
   paid_at: string | null;
   refundable: boolean;
   refund: RefundInfo | null;
+  refund_request: RefundRequest | null;
 }
 
 export interface FinanceSummary {
@@ -1603,4 +1628,5 @@ export const WA_EVENT_LABELS: Record<string, string> = {
   payment_visit: "Bayar kunjungan sukses", payment_balance: "Pelunasan sukses", technician_assigned: "Teknisi ditugaskan",
   balance_reminder: "Pengingat tagihan", tech_new_job: "Teknisi: pekerjaan baru", tech_schedule_changed: "Teknisi: jadwal berubah",
   tech_depart_reminder: "Teknisi: waktunya berangkat",
+  cancelled: "Pesanan dibatalkan pelanggan", tech_job_cancelled: "Teknisi: pesanan dibatalkan",
 };

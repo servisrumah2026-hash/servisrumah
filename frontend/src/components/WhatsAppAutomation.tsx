@@ -249,7 +249,7 @@ function Outbox() {
     placeholderData: (previous) => previous,
   });
   const rows = outbox.data ?? [];
-  const reset = () => { setQ(""); setTechnician(""); setStatus(""); setDateFrom(""); setDateTo(""); };
+  const reset = () => { setQ(""); setDebouncedQ(""); setTechnician(""); setDebouncedTech(""); setStatus(""); setDateFrom(""); setDateTo(""); };
   return (
     <div className="mt-5" data-testid="wa-outbox">
       <div className="flex flex-wrap items-center justify-between gap-2">

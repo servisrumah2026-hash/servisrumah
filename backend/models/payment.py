@@ -201,6 +201,19 @@ class RefundInfo(BaseModel):
     failure_code: str = ""
 
 
+CANCEL_ADMIN_FEE_PERCENT = 10  # customer cancels before any visit: visit fee refunded minus this admin fee
+
+
+class RefundRequest(BaseModel):
+    """Bank account the customer gave when cancelling before the technician visited (refund = fee − admin fee)."""
+    bank_name: str
+    account_number: str
+    account_name: str
+    amount: int
+    admin_fee: int
+    requested_at: datetime = Field(default_factory=_utcnow)
+
+
 class RefundCreate(BaseModel):
     method: RefundMethod
     reference: str = Field(default="", max_length=100)
@@ -218,6 +231,7 @@ class PaymentInfo(BaseModel):
     loyalty: LoyaltyInfo | None = None
     promo: AppliedPromo | None = None
     refund: RefundInfo | None = None
+    refund_request: RefundRequest | None = None
 
 
 class PaymentConfig(BaseModel):
@@ -268,6 +282,7 @@ class FinanceTransaction(BaseModel):
     paid_at: datetime | None
     refundable: bool = False
     refund: RefundInfo | None = None
+    refund_request: RefundRequest | None = None
 
 
 class DailyRevenue(BaseModel):

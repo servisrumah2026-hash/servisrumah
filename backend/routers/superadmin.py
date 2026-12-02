@@ -179,7 +179,7 @@ async def winback_send(payload: WinbackSend) -> list[WinbackSendResult]:
 
 
 def refundable(request: ServiceRequest) -> bool:
-    """Workshop-side cancellation: visit fee paid, order cancelled, customer never declined, not refunded yet."""
+    """Cancelled order whose paid visit fee is still held (workshop cancel, or customer cancel before the visit), not refunded yet."""
     payment = request.payment
     return bool(
         payment and payment.visit and payment.visit.status == "paid" and request.status == "cancelled"
@@ -194,7 +194,10 @@ async def record_refund(request_id: str, payload: RefundCreate, user: dict = Dep
         raise HTTPException(status_code=400, detail="Hanya biaya kunjungan dari pesanan yang dibatalkan bengkel (belum diputuskan pelanggan) yang bisa dikembalikan")
     invoice = current.payment.visit
     reference = payload.reference.strip()
-    refund = RefundInfo(amount=invoice.amount, method=payload.method, status="succeeded", reference=reference,
+    request_refund = current.payment.refund_request  # customer cancellation: fee minus admin fee, to their bank account
+    if request_refund and payload.method == "xendit":
+        raise HTTPException(status_code=400, detail="Pembatalan oleh pelanggan dikembalikan lewat transfer ke rekening pelanggan (dipotong biaya administrasi)")
+    refund = RefundInfo(amount=request_refund.amount if request_refund else invoice.amount, method=payload.method, status="succeeded", reference=reference,
                         note=payload.note.strip(), by_name=user["name"])
     if payload.method == "xendit":
         attempt = f"refund-{current.id}-v{int(current.payment.refund is not None) + 1}"
@@ -255,13 +258,20 @@ async def finance(month: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")) -> Fin
                 created_at=_aware(invoice.created_at), paid_at=_aware(invoice.paid_at),
                 refundable=invoice.kind == "visit" and refundable(request),
                 refund=payment.refund if invoice.kind == "visit" else None,
+                refund_request=payment.refund_request if invoice.kind == "visit" else None,
             ))
             if invoice.status != "paid":
                 continue
             day = bucket(invoice.paid_at)
             if invoice.kind == "visit":
                 totals["paid"] += invoice.amount
-                totals[payment.fee_outcome or "held"] += invoice.amount
+                outcome = payment.fee_outcome or "held"
+                if outcome == "refunded" and payment.refund and payment.refund.amount < invoice.amount:
+                    # Partial refund (customer cancelled before the visit): the admin fee is kept like a forfeited fee.
+                    totals["refunded"] += payment.refund.amount
+                    totals["forfeited"] += invoice.amount - payment.refund.amount
+                else:
+                    totals[outcome] += invoice.amount
                 if day is not None:
                     day["visit"] += invoice.amount
             else:

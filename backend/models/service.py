@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from models.payment import PaymentInfo
 
@@ -199,6 +199,27 @@ CUSTOMER_CANCELLABLE = {"awaiting_payment", "pending", "accepted", "assigned"}  
 class CustomerCancel(BaseModel):
     reason: CancelReason
     note: str = Field(default="", max_length=300)
+    # Required only when the visit fee is refundable (paid, technician has not visited yet).
+    bank_name: str = Field(default="", max_length=40)
+    account_number: str = Field(default="", max_length=30)
+    account_name: str = Field(default="", max_length=80)
+
+    @model_validator(mode="after")
+    def note_for_other(self) -> "CustomerCancel":
+        if self.reason == "other" and len(self.note.strip()) < 3:
+            raise ValueError("Tuliskan alasan pembatalan (minimal 3 huruf)")
+        return self
+
+
+class CancelPreview(BaseModel):
+    """What happens to the visit fee if the customer cancels now (Syarat & Ketentuan pembatalan)."""
+    cancellable: bool
+    fee_paid: int  # 0 when no visit fee is held
+    outcome: Literal["none", "refund", "forfeit"]
+    visited: bool
+    refund_amount: int
+    admin_fee: int
+    admin_fee_percent: int
 
 
 class CustomerReschedule(BaseModel):

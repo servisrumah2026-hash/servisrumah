@@ -255,16 +255,24 @@ function RefundDialog({ transaction, mode, onClose }: { transaction: FinanceTran
     },
     onError: (error) => toast.error(apiErrorMessage(error, "Pengembalian gagal dicatat")),
   });
-  const canXendit = mode === "xendit" && transaction?.mode === "xendit";
+  const bank = transaction?.refund_request ?? null; // customer cancelled before the visit: transfer fee minus admin fee
+  const canXendit = mode === "xendit" && transaction?.mode === "xendit" && !bank;
   const valid = method === "xendit" ? canXendit : reference.trim().length >= 3;
   return (
     <Dialog open={transaction !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent data-testid="refund-dialog">
         <DialogHeader>
           <DialogTitle>Kembalikan biaya kunjungan</DialogTitle>
-          <DialogDescription>{transaction?.request_code} · {transaction?.customer_name} · {formatRupiah(transaction?.amount ?? 0)}. Gunakan bila pesanan dibatalkan pihak bengkel.</DialogDescription>
+          <DialogDescription>{transaction?.request_code} · {transaction?.customer_name} · {formatRupiah(transaction?.amount ?? 0)}. {bank ? "Dibatalkan pelanggan sebelum kunjungan." : "Gunakan bila pesanan dibatalkan pihak bengkel."}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {bank && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="refund-bank-details">
+              <p className="font-bold">Transfer {formatRupiah(bank.amount)} ke rekening pelanggan</p>
+              <p className="mt-1">{bank.bank_name} · <span className="font-mono">{bank.account_number}</span> · a.n. {bank.account_name}</p>
+              <p className="mt-1 text-xs text-amber-800">Biaya kunjungan {formatRupiah(bank.amount + bank.admin_fee)} − administrasi {formatRupiah(bank.admin_fee)} (sesuai Syarat & Ketentuan)</p>
+            </div>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {([["manual", "Transfer manual", "Anda transfer sendiri, lalu catat referensinya"], ["xendit", "Otomatis lewat Xendit", canXendit ? "Uang kembali ke metode bayar pelanggan" : "Hanya untuk pembayaran via Xendit asli"]] as const).map(([value, label, hint]) => (
               <label key={value} className={`cursor-pointer rounded-lg border p-3 text-sm transition-[border-color,background-color] duration-150 has-[:checked]:border-[#0F52BA] has-[:checked]:bg-blue-50 ${value === "xendit" && !canXendit ? "opacity-50" : ""}`}>
@@ -276,7 +284,7 @@ function RefundDialog({ transaction, mode, onClose }: { transaction: FinanceTran
           {method === "manual" && <div className="space-y-1.5"><Label htmlFor="refund-reference">Nomor referensi transfer</Label><Input id="refund-reference" value={reference} onChange={(event) => setReference(event.target.value.slice(0, 100))} placeholder="Contoh: BCA 0211 2026 1102" data-testid="refund-reference-input" /></div>}
           <div className="space-y-1.5"><Label htmlFor="refund-note">Catatan (opsional)</Label><Input id="refund-note" value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} placeholder="Contoh: teknisi berhalangan, dibatalkan bengkel" data-testid="refund-note-input" /></div>
         </div>
-        <DialogFooter><Button type="button" onClick={() => refund.mutate({ method, reference, note })} disabled={!valid || refund.isPending} className="bg-red-600 hover:bg-red-700" data-testid="refund-submit-button">{refund.isPending && <Loader2 className="size-4 animate-spin" />}Kembalikan {formatRupiah(transaction?.amount ?? 0)}</Button></DialogFooter>
+        <DialogFooter><Button type="button" onClick={() => refund.mutate({ method, reference, note })} disabled={!valid || refund.isPending} className="bg-red-600 hover:bg-red-700" data-testid="refund-submit-button">{refund.isPending && <Loader2 className="size-4 animate-spin" />}Kembalikan {formatRupiah(bank?.amount ?? transaction?.amount ?? 0)}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

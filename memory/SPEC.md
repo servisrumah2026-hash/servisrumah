@@ -343,3 +343,9 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 ### SEO (2 Dec 2026)
 - Production host serves exact files only (unknown paths → /index.html). So crawlable/canonical URLs are `/layanan/<slug>.html`, `/area/<slug>.html`, `/tips.html`, `/tips/<slug>.html`; vite `closeBundle` writes both `<path>.html` and legacy `<path>/index.html`, and regenerates `dist/sitemap.xml` from `staticLandingPages()`. Routes strip `.html` from `:slug`; `/tips.html` route added. All internal links use `.html`.
 - Keyword focus (Bandung Raya): servis rumah, servis/perbaikan AC, kulkas, mesin cuci, servis alat — in titles, H1, descriptions, meta keywords, geo meta (ID-JB, Bandung).
+
+### Cancellation refund policy / Syarat & Ketentuan (2 Dec 2026)
+- `GET /api/service-requests/{id}/cancel-preview` → CancelPreview {cancellable, fee_paid, outcome none|refund|forfeit, visited, refund_amount, admin_fee, admin_fee_percent}. `visited` = estimate exists OR status_history has on_the_way/in_progress.
+- Customer cancel: visited → fee_outcome "forfeited" (hangus); not visited & paid → bank details REQUIRED (bank_name, account_number 5–20 digits, account_name), stored as `payment.refund_request` {amount = fee − 10% admin, admin_fee}; stays "held" → refundable in Super Admin › Keuangan. Reason "other" requires note (server-validated).
+- Refund dialog shows bank details & 90% amount; Xendit (full) refund blocked for customer-cancel refunds. Finance: partial refund counts refund.amount as refunded and the admin fee as forfeited.
+- `/syarat-ketentuan` page (Terms.tsx); linked in footer, cancel dialog, and wizard step 4.

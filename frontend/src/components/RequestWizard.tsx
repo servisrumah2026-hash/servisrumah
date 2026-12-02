@@ -253,6 +253,7 @@ export function RequestWizard({ categories, onSubmitted, onViewRequest, prefillP
               <div className="flex gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900" data-testid="service-request-trust-note"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#0F52BA]" /><p>{visitFee > 0 ? <>Biaya kunjungan <b>{formatRupiah(visitFee)}</b> dibayar online setelah pesanan dikirim. Jika Anda melanjutkan perbaikan, biaya ini <b>dipotong dari total tagihan</b>. Jika tidak, biaya ini menjadi pengganti transport teknisi.</> : "Gratis biaya survei awal. Estimasi harga dikonfirmasi teknisi setelah melihat kondisi alat."}</p></div>
             </div>
           )}
+          {step === 4 && <p className="mt-5 text-xs text-slate-500" data-testid="service-request-terms-note">Dengan mengirim pesanan, Anda menyetujui <a href="/syarat-ketentuan" target="_blank" rel="noreferrer" className="font-semibold text-[#0F52BA] underline-offset-2 hover:underline" data-testid="service-request-terms-link">Syarat &amp; Ketentuan</a>, termasuk aturan pembatalan dan pengembalian biaya kunjungan.</p>}
           <div className="mt-7 flex items-center justify-between gap-3 border-t border-slate-100 pt-5">
             {step > 1 ? <Button type="button" variant="ghost" onClick={() => setStep((current) => current - 1)} data-testid="service-request-back-button">Kembali</Button> : <span />}
             {/* Distinct keys: reusing one DOM button would flip it to type=submit mid-click and auto-submit step 3. */}
