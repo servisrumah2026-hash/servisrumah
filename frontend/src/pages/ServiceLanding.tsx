@@ -8,7 +8,7 @@ import { usePageMeta } from "@/lib/usePageMeta";
 import Home from "@/pages/Home";
 
 export default function ServiceLanding() {
-  const { slug } = useParams();
+  const slug = useParams().slug?.replace(/\.html$/, ""); // crawlable URLs end in .html
   const page = SERVICE_PAGES.find((item) => item.slug === slug);
   if (!page) return <Home />;
   return <ServiceLandingContent slug={page.slug} />;
@@ -16,7 +16,7 @@ export default function ServiceLanding() {
 
 function ServiceLandingContent({ slug }: { slug: string }) {
   const page = SERVICE_PAGES.find((item) => item.slug === slug) ?? SERVICE_PAGES[0];
-  usePageMeta({ title: page.title, description: page.description, canonical: `${SITE}/layanan/${page.slug}` });
+  usePageMeta({ title: page.title, description: page.description, canonical: `${SITE}/layanan/${page.slug}.html` });
   const bookHref = `/?pesan=${page.categoryId}`;
   const navigate = useNavigate();
 
@@ -52,7 +52,7 @@ function ServiceLandingContent({ slug }: { slug: string }) {
           <p className="flex items-center gap-2 font-heading font-bold text-slate-900"><MapPin className="size-4 text-[#059669]" />Melayani Bandung Raya</p>
           <p className="mt-2 text-sm leading-6 text-slate-600">{page.name} panggilan tersedia di {AREA_NAMES.join(", ")}.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {AREA_PAGES.map((area) => <Link key={area.slug} to={`/area/${area.slug}`} className="text-sm font-semibold text-[#059669] underline-offset-4 hover:underline" data-testid={`service-landing-area-link-${area.slug}`}>{page.name} di {area.name}</Link>)}
+            {AREA_PAGES.map((area) => <Link key={area.slug} to={`/area/${area.slug}.html`} className="text-sm font-semibold text-[#059669] underline-offset-4 hover:underline" data-testid={`service-landing-area-link-${area.slug}`}>{page.name} di {area.name}</Link>)}
           </div>
         </div>
       </section>

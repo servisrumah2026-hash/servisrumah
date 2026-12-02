@@ -71,19 +71,19 @@ export function LandingLinks() {
         <div>
           <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-services-title">Layanan servis</h2>
           <ul className="mt-4 flex flex-wrap gap-2">
-            {SERVICE_PAGES.map((page) => <li key={page.slug}><Link to={`/layanan/${page.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-[#0F52BA] hover:text-[#0F52BA]" data-testid={`landing-link-service-${page.slug}`}><Wrench className="size-3.5" />{page.name}</Link></li>)}
+            {SERVICE_PAGES.map((page) => <li key={page.slug}><Link to={`/layanan/${page.slug}.html`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-[#0F52BA] hover:text-[#0F52BA]" data-testid={`landing-link-service-${page.slug}`}><Wrench className="size-3.5" />{page.name}</Link></li>)}
           </ul>
         </div>
         <div>
           <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-areas-title">Area layanan Bandung Raya</h2>
           <ul className="mt-4 flex flex-wrap gap-2">
-            {[...AREA_PAGES, ...DISTRICT_PAGES].map((page) => <li key={page.slug}><Link to={`/area/${page.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-[#059669] hover:text-[#059669]" data-testid={`landing-link-area-${page.slug}`}><MapPin className="size-3.5" />{page.name}</Link></li>)}
+            {[...AREA_PAGES, ...DISTRICT_PAGES].map((page) => <li key={page.slug}><Link to={`/area/${page.slug}.html`} className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-[#F8FAFC] px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition-colors duration-150 hover:border-[#059669] hover:text-[#059669]" data-testid={`landing-link-area-${page.slug}`}><MapPin className="size-3.5" />{page.name}</Link></li>)}
           </ul>
         </div>
         <div>
-          <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-tips-title"><Link to="/tips" className="hover:text-[#0F52BA]" data-testid="landing-link-tips-index">Tips perawatan</Link></h2>
+          <h2 className="font-heading text-lg font-bold text-slate-900" data-testid="landing-links-tips-title"><Link to="/tips.html" className="hover:text-[#0F52BA]" data-testid="landing-link-tips-index">Tips perawatan</Link></h2>
           <ul className="mt-4 space-y-2">
-            {ARTICLES.map((article) => <li key={article.slug}><Link to={`/tips/${article.slug}`} className="flex items-start gap-2 text-sm font-medium text-slate-600 transition-colors duration-150 hover:text-[#0F52BA]" data-testid={`landing-link-tip-${article.slug}`}><BookOpen className="mt-0.5 size-3.5 shrink-0" />{article.title}</Link></li>)}
+            {ARTICLES.map((article) => <li key={article.slug}><Link to={`/tips/${article.slug}.html`} className="flex items-start gap-2 text-sm font-medium text-slate-600 transition-colors duration-150 hover:text-[#0F52BA]" data-testid={`landing-link-tip-${article.slug}`}><BookOpen className="mt-0.5 size-3.5 shrink-0" />{article.title}</Link></li>)}
           </ul>
         </div>
       </div>

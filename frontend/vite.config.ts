@@ -20,7 +20,7 @@ function homeSeoHtml(): Plugin {
         .replace('<div id="root"></div>', `<div id="root"><!--seo-->${renderHomeSeoHtml()}<!--/seo--></div>`)
         .replace("</head>", `<script type="application/ld+json" id="business-ld">${businessLd()}</script><script type="application/ld+json" id="faq-ld">${faqJsonLd()}</script></head>`);
     },
-    // Pre-render /layanan/* and /area/* as <path>/index.html with their own title, meta, canonical and text.
+    // Pre-render /layanan/*, /area/*, /tips* as <path>.html with their own title, meta, canonical and text.
     closeBundle() {
       const indexFile = path.join(outDir, "index.html");
       if (!fs.existsSync(indexFile)) return;
@@ -37,10 +37,20 @@ function homeSeoHtml(): Plugin {
           .replace(/(<meta property="og:url" content=")[^"]*"/, `$1${url}"`)
           .replace(/<script type="application\/ld\+json" id="faq-ld">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="faq-ld">${page.ld}</script>`)
           .replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, `<!--seo-->${page.body}<!--/seo-->`);
-        const target = path.join(outDir, page.path.replace(/^\//, ""), "index.html");
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, html);
+        // The host serves exact file names only (unknown paths fall back to /index.html), so the crawlable,
+        // canonical URL is the .html file itself; <path>/index.html is kept for older links.
+        for (const file of [page.path, path.join(page.path.replace(/\.html$/, ""), "index.html")]) {
+          const target = path.join(outDir, file.replace(/^\//, ""));
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, html);
+        }
       }
+      // Sitemap generated from the same page list so it always matches the canonical URLs.
+      const today = new Date().toISOString().slice(0, 10);
+      const urls = ["/", ...staticLandingPages().map((page) => page.path), "/daftar-teknisi"];
+      fs.writeFileSync(path.join(outDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+        .map((u) => `  <url><loc>${SITE}${u}</loc><lastmod>${today}</lastmod><changefreq>${u === "/" ? "daily" : "weekly"}</changefreq><priority>${u === "/" ? "1.0" : u.startsWith("/layanan") ? "0.9" : u.startsWith("/area") ? "0.8" : "0.6"}</priority></url>`)
+        .join("\n")}\n</urlset>\n`);
     },
     // Keep the license banner but drop the newline after it so the CSS ships as one minified line.
     generateBundle(_options, bundle) {

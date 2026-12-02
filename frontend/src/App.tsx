@@ -32,6 +32,7 @@ export default function App() {
           <Route path="/layanan/:slug" element={<ServiceLanding />} />
           <Route path="/area/:slug" element={<AreaLanding />} />
           <Route path="/tips" element={<TipsIndex />} />
+          <Route path="/tips.html" element={<TipsIndex />} />
           <Route path="/tips/:slug" element={<ArticlePage />} />
           <Route path="/hasil/:token" element={<SharedResult />} />
           <Route path="/bagikan-lokasi/:token" element={<ShareLocationPage />} />

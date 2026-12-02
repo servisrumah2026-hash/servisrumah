@@ -40,9 +40,9 @@ export interface AreaPage {
 export const SERVICE_PAGES: ServicePage[] = [
   {
     slug: "servis-ac", categoryId: "ac", name: "Servis AC", priceFrom: "Rp 75.000",
-    title: "Servis AC Panggilan ke Rumah — Cuci AC, Isi Freon & Perbaikan | ServisRumah",
-    description: "Jasa servis AC panggilan di Bandung Raya: cuci AC, isi freon, AC tidak dingin, bocor air, dan bising. Mulai Rp 75.000, harga jelas sebelum dikerjakan, garansi 30 hari.",
-    h1: "Servis AC panggilan ke rumah",
+    title: "Servis AC Bandung — Perbaikan AC, Cuci AC & Isi Freon Panggilan ke Rumah | ServisRumah",
+    description: "Servis & perbaikan AC panggilan di Bandung, Cimahi, Kab. Bandung & Bandung Barat: cuci AC, isi freon, AC tidak dingin, bocor air, dan bising. Mulai Rp 75.000, harga jelas sebelum dikerjakan, garansi 30 hari.",
+    h1: "Servis & perbaikan AC panggilan ke rumah di Bandung",
     intro: [
       "AC yang tidak dingin, meneteskan air, atau berbunyi bising membuat rumah tidak nyaman. Teknisi AC ServisRumah datang ke rumah Anda untuk memeriksa unit indoor dan outdoor, membersihkan filter dan evaporator, mengecek tekanan freon, serta memperbaiki kerusakan yang ditemukan.",
       "Sebelum perbaikan dimulai, Anda menerima rincian biaya lewat aplikasi dan bebas memutuskan. Biaya kunjungan dipotong dari tagihan, dan setiap pekerjaan dilengkapi foto sebelum–sesudah serta garansi servis 30 hari.",
@@ -63,9 +63,9 @@ export const SERVICE_PAGES: ServicePage[] = [
   },
   {
     slug: "servis-kulkas", categoryId: "kulkas", name: "Servis Kulkas", priceFrom: "Rp 100.000",
-    title: "Servis Kulkas Panggilan ke Rumah — Kulkas Tidak Dingin & Bunga Es | ServisRumah",
-    description: "Jasa servis kulkas panggilan di Bandung Raya untuk kulkas tidak dingin, bunga es, kompresor bising, dan bocor. Mulai Rp 100.000, teknisi datang ke rumah, bergaransi 30 hari.",
-    h1: "Servis kulkas panggilan ke rumah",
+    title: "Servis Kulkas Bandung — Perbaikan Kulkas Tidak Dingin & Bunga Es ke Rumah | ServisRumah",
+    description: "Servis & perbaikan kulkas panggilan di Bandung Raya (Bandung, Cimahi, Kab. Bandung, Bandung Barat) untuk kulkas tidak dingin, bunga es, kompresor bising, dan bocor. Mulai Rp 100.000, teknisi datang ke rumah, bergaransi 30 hari.",
+    h1: "Servis & perbaikan kulkas panggilan ke rumah di Bandung",
     intro: [
       "Kulkas yang kurang dingin bisa membuat makanan cepat basi. Teknisi kulkas ServisRumah memeriksa thermostat, kompresor, kipas, sistem defrost, hingga kebocoran freon langsung di rumah Anda, untuk kulkas satu pintu, dua pintu, maupun side-by-side.",
       "Anda melihat rincian biaya sebelum pekerjaan dimulai, memantau kedatangan teknisi secara langsung, dan mendapatkan bukti servis digital dengan garansi 30 hari.",
@@ -85,9 +85,9 @@ export const SERVICE_PAGES: ServicePage[] = [
   },
   {
     slug: "servis-mesin-cuci", categoryId: "mesin_cuci", name: "Servis Mesin Cuci", priceFrom: "Rp 90.000",
-    title: "Servis Mesin Cuci Panggilan ke Rumah — Tidak Berputar, Bocor & Error | ServisRumah",
-    description: "Jasa servis mesin cuci panggilan di Bandung Raya: tidak berputar, tidak membuang air, bocor, bergetar, dan kode error. Mulai Rp 90.000, harga jelas, garansi 30 hari.",
-    h1: "Servis mesin cuci panggilan ke rumah",
+    title: "Servis Mesin Cuci Bandung — Perbaikan Mesin Cuci Tidak Berputar & Bocor | ServisRumah",
+    description: "Servis & perbaikan mesin cuci panggilan di Bandung Raya (Bandung, Cimahi, Kab. Bandung, Bandung Barat): tidak berputar, tidak membuang air, bocor, bergetar, dan kode error. Mulai Rp 90.000, harga jelas, garansi 30 hari.",
+    h1: "Servis & perbaikan mesin cuci panggilan ke rumah di Bandung",
     intro: [
       "Mesin cuci yang macet di tengah cucian tentu merepotkan. Teknisi ServisRumah menangani mesin cuci bukaan atas, bukaan depan, maupun dua tabung: mulai dari dinamo, pompa pembuangan, van belt, modul elektronik, sampai sensor pintu.",
       "Rincian biaya dikirim lewat aplikasi sebelum perbaikan, sehingga tidak ada biaya tersembunyi. Hasil pekerjaan didokumentasikan dengan foto dan dilindungi garansi servis 30 hari.",
@@ -107,9 +107,9 @@ export const SERVICE_PAGES: ServicePage[] = [
   },
   {
     slug: "servis-kompor", categoryId: "kompor", name: "Servis Kompor", priceFrom: "Rp 80.000",
-    title: "Servis Kompor Gas Panggilan ke Rumah — Api Kecil, Pemantik & Bocor Gas | ServisRumah",
+    title: "Servis Kompor Gas Bandung — Perbaikan Kompor Api Kecil & Pemantik | ServisRumah",
     description: "Jasa servis kompor gas & kompor tanam panggilan di Bandung Raya: api kecil, tidak menyala, pemantik mati, selang & regulator bocor. Mulai Rp 80.000, bergaransi 30 hari.",
-    h1: "Servis kompor gas panggilan ke rumah",
+    h1: "Servis & perbaikan kompor gas panggilan ke rumah di Bandung",
     intro: [
       "Kompor yang apinya kecil, merah, atau tidak mau menyala tidak hanya mengganggu kegiatan memasak tetapi juga berisiko. Teknisi ServisRumah memeriksa burner, pemantik, thermocouple, selang, dan regulator pada kompor biasa maupun kompor tanam.",
       "Keselamatan menjadi prioritas: setiap perbaikan diakhiri uji kebocoran gas. Anda menyetujui rincian biaya terlebih dahulu dan mendapatkan garansi servis 30 hari.",
@@ -137,9 +137,9 @@ const areaFaq = (name: string): SeoItem[] => [
 function area(slug: string, name: string, districts: string[], context: string): AreaPage {
   return {
     slug, name, districts, faq: areaFaq(name),
-    title: `Servis AC, Kulkas, Mesin Cuci & Kompor di ${name} | ServisRumah`,
-    description: `Teknisi servis panggilan di ${name}: servis AC, kulkas, mesin cuci, dan kompor langsung ke rumah. Harga jelas sebelum dikerjakan, pantau teknisi, garansi 30 hari.`,
-    h1: `Servis alat rumah tangga panggilan di ${name}`,
+    title: `Servis AC, Kulkas & Mesin Cuci ${name} — Perbaikan Alat Rumah Panggilan | ServisRumah`,
+    description: `Servis rumah & perbaikan alat panggilan di ${name}: servis AC, kulkas, mesin cuci, dan kompor langsung ke rumah. Harga jelas sebelum dikerjakan, pantau teknisi, garansi 30 hari.`,
+    h1: `Servis & perbaikan alat rumah tangga panggilan di ${name}`,
     intro: [
       `ServisRumah melayani servis AC, kulkas, mesin cuci, dan kompor panggilan di ${name}. ${context}`,
       "Pesan dari HP, pilih jadwal pagi, siang, atau sore, lalu pantau teknisi yang sedang dalam perjalanan. Rincian biaya dikirim sebelum perbaikan dimulai, dan setiap pekerjaan bergaransi 30 hari.",
@@ -210,9 +210,9 @@ function items(list: SeoItem[]) {
 }
 
 function links() {
-  const services = SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}">${esc(page.name)}</a></li>`).join("");
-  const areas = ALL_AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}">Servis di ${esc(page.name)}</a></li>`).join("");
-  const tips = ARTICLES.map((article) => `<li><a href="/tips/${article.slug}">${esc(article.title)}</a></li>`).join("");
+  const services = SERVICE_PAGES.map((page) => `<li><a href="/layanan/${page.slug}.html">${esc(page.name)}</a></li>`).join("");
+  const areas = ALL_AREA_PAGES.map((page) => `<li><a href="/area/${page.slug}.html">Servis di ${esc(page.name)}</a></li>`).join("");
+  const tips = ARTICLES.map((article) => `<li><a href="/tips/${article.slug}.html">${esc(article.title)}</a></li>`).join("");
   return `<nav><h2>Layanan</h2><ul>${services}</ul><h2>Area layanan</h2><ul>${areas}</ul><h2>Tips perawatan</h2><ul>${tips}</ul><p>Telepon/WhatsApp: ${esc(BUSINESS.phone)} · ${esc(BUSINESS.hours_label)}</p></nav>`;
 }
 
@@ -221,23 +221,23 @@ const wrap = (inner: string) => `<div style="max-width:72rem;margin:0 auto;paddi
 /** Every landing URL with its static, crawlable HTML body. */
 export function staticLandingPages(): StaticPage[] {
   const services = SERVICE_PAGES.map((page) => ({
-    path: `/layanan/${page.slug}`, title: page.title, description: page.description, ld: faqLd(page.faq),
+    path: `/layanan/${page.slug}.html`, title: page.title, description: page.description, ld: faqLd(page.faq),
     body: wrap(`<h1>${esc(page.h1)}</h1><p><strong>Mulai dari ${esc(page.priceFrom)}</strong> · Area Bandung Raya: ${esc(AREA_NAMES.join(", "))}</p>${page.intro.map((p) => `<p>${esc(p)}</p>`).join("")}<h2>Kerusakan yang kami tangani</h2>${items(page.problems)}<h2>Pertanyaan seputar ${esc(page.name.toLowerCase())}</h2>${items(page.faq)}<p><a href="/?pesan=${page.categoryId}">Pesan ${esc(page.name.toLowerCase())} sekarang</a></p>`),
   }));
   const areas = ALL_AREA_PAGES.map((page) => ({
-    path: `/area/${page.slug}`, title: page.title, description: page.description, ld: faqLd(page.faq),
-    body: wrap(`<h1>${esc(page.h1)}</h1>${districtsOf(page.slug).length ? `<p>Kecamatan populer: ${districtsOf(page.slug).map((d) => `<a href="/area/${d.slug}">${esc(d.name)}</a>`).join(", ")}</p>` : ""}${page.intro.map((p) => `<p>${esc(p)}</p>`).join("")}<h2>Kecamatan & wilayah yang dilayani</h2><p>${esc(page.districts.join(", "))}</p><h2>Layanan di ${esc(page.name)}</h2><ul>${SERVICE_PAGES.map((s) => `<li><a href="/layanan/${s.slug}">${esc(s.name)} di ${esc(page.name)}</a> — mulai ${esc(s.priceFrom)}</li>`).join("")}</ul><h2>Pertanyaan umum</h2>${items(page.faq)}`),
+    path: `/area/${page.slug}.html`, title: page.title, description: page.description, ld: faqLd(page.faq),
+    body: wrap(`<h1>${esc(page.h1)}</h1>${districtsOf(page.slug).length ? `<p>Kecamatan populer: ${districtsOf(page.slug).map((d) => `<a href="/area/${d.slug}.html">${esc(d.name)}</a>`).join(", ")}</p>` : ""}${page.intro.map((p) => `<p>${esc(p)}</p>`).join("")}<h2>Kecamatan & wilayah yang dilayani</h2><p>${esc(page.districts.join(", "))}</p><h2>Layanan di ${esc(page.name)}</h2><ul>${SERVICE_PAGES.map((s) => `<li><a href="/layanan/${s.slug}.html">${esc(s.name)} di ${esc(page.name)}</a> — mulai ${esc(s.priceFrom)}</li>`).join("")}</ul><h2>Pertanyaan umum</h2>${items(page.faq)}`),
   }));
   const tipsIndex: StaticPage = {
-    path: "/tips", title: "Tips Perawatan AC, Kulkas, Mesin Cuci & Kompor | ServisRumah",
+    path: "/tips.html", title: "Tips Perawatan AC, Kulkas, Mesin Cuci & Kompor | ServisRumah",
     description: "Kumpulan tips perawatan alat rumah tangga dari teknisi ServisRumah: kapan cuci AC, kulkas tidak dingin, merawat mesin cuci, api kompor, dan hemat listrik.",
-    ld: JSON.stringify({ "@context": "https://schema.org", "@type": "Blog", name: "Tips perawatan ServisRumah", url: `${SITE}/tips` }),
-    body: wrap(`<h1>Tips perawatan alat rumah tangga</h1><ul>${ARTICLES.map((a) => `<li><h2><a href="/tips/${a.slug}">${esc(a.title)}</a></h2><p>${esc(a.excerpt)}</p></li>`).join("")}</ul>`),
+    ld: JSON.stringify({ "@context": "https://schema.org", "@type": "Blog", name: "Tips perawatan ServisRumah", url: `${SITE}/tips.html` }),
+    body: wrap(`<h1>Tips perawatan alat rumah tangga</h1><ul>${ARTICLES.map((a) => `<li><h2><a href="/tips/${a.slug}.html">${esc(a.title)}</a></h2><p>${esc(a.excerpt)}</p></li>`).join("")}</ul>`),
   };
   const articles = ARTICLES.map((article) => ({
-    path: `/tips/${article.slug}`, title: `${article.title} | ServisRumah`, description: article.description,
+    path: `/tips/${article.slug}.html`, title: `${article.title} | ServisRumah`, description: article.description,
     ld: articleLd(article.slug),
-    body: wrap(`<article><h1>${esc(article.title)}</h1><p>${esc(article.excerpt)}</p>${article.sections.map((section) => `<h2>${esc(section.heading)}</h2>${(section.paragraphs ?? []).map((p) => `<p>${esc(p)}</p>`).join("")}${section.bullets ? `<ul>${section.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}`).join("")}<p><a href="/layanan/${article.serviceSlug}">Butuh teknisi? Lihat layanan ${esc(article.serviceName.toLowerCase())}</a></p></article>`),
+    body: wrap(`<article><h1>${esc(article.title)}</h1><p>${esc(article.excerpt)}</p>${article.sections.map((section) => `<h2>${esc(section.heading)}</h2>${(section.paragraphs ?? []).map((p) => `<p>${esc(p)}</p>`).join("")}${section.bullets ? `<ul>${section.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}`).join("")}<p><a href="/layanan/${article.serviceSlug}.html">Butuh teknisi? Lihat layanan ${esc(article.serviceName.toLowerCase())}</a></p></article>`),
   }));
   return [...services, ...areas, tipsIndex, ...articles];
 }
@@ -252,7 +252,7 @@ export function articleLd(slug: string): string {
     datePublished: article.published,
     author: { "@type": "Organization", name: BUSINESS.name },
     publisher: { "@type": "Organization", name: BUSINESS.name, logo: { "@type": "ImageObject", url: `${SITE}/logo.png` } },
-    mainEntityOfPage: `${SITE}/tips/${article.slug}`,
+    mainEntityOfPage: `${SITE}/tips/${article.slug}.html`,
   });
 }
 
@@ -294,6 +294,6 @@ export function businessLd(info: PublicBusiness = BUSINESS): string {
     }],
     contactPoint: [{ "@type": "ContactPoint", telephone: tel, contactType: "customer service", areaServed: "ID", availableLanguage: ["id"] }],
     sameAs: [`https://wa.me/${info.whatsapp}`],
-    makesOffer: SERVICE_PAGES.map((page) => ({ "@type": "Offer", url: `${SITE}/layanan/${page.slug}`, itemOffered: { "@type": "Service", name: page.name } })),
+    makesOffer: SERVICE_PAGES.map((page) => ({ "@type": "Offer", url: `${SITE}/layanan/${page.slug}.html`, itemOffered: { "@type": "Service", name: page.name } })),
   });
 }

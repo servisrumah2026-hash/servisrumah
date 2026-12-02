@@ -339,3 +339,7 @@ Google Maps Routes API (opsional, GOOGLE_MAPS_API_KEY di backend/.env) untuk 'Ur
 - Operator/technician queue: on-screen buttons `technician-queue-prev/next` + keyboard ↑/↓ (also from the queue search box and checkboxes; ignored in textareas, selects and other inputs) move the selected order.
 - Queue sort: "Terbaru"/"Terlama" toggle (`technician-queue-sort-newest/oldest`) + select options action|schedule|newest|oldest; applies to every status tab; default "newest" (Terbaru on top); saved per device in localStorage `servisrumah.queue-sort-v2`.
 - Queue cards show "Masuk <hari, tgl bln thn · jam WIB> · x lalu" (`queue-received-{id}`, blue when < 30 min); detail header shows the same, larger (`technician-detail-created`). Helpers `formatReceived`, `timeAgo` in lib/servis.ts.
+
+### SEO (2 Dec 2026)
+- Production host serves exact files only (unknown paths → /index.html). So crawlable/canonical URLs are `/layanan/<slug>.html`, `/area/<slug>.html`, `/tips.html`, `/tips/<slug>.html`; vite `closeBundle` writes both `<path>.html` and legacy `<path>/index.html`, and regenerates `dist/sitemap.xml` from `staticLandingPages()`. Routes strip `.html` from `:slug`; `/tips.html` route added. All internal links use `.html`.
+- Keyword focus (Bandung Raya): servis rumah, servis/perbaikan AC, kulkas, mesin cuci, servis alat — in titles, H1, descriptions, meta keywords, geo meta (ID-JB, Bandung).

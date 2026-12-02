@@ -37,7 +37,7 @@ export function usePageMeta({ title, description, canonical }: PageMeta) {
 }
 
 export const HOME_META: PageMeta = {
-  title: "ServisRumah — Servis AC, Kulkas, Mesin Cuci & Kompor Panggilan ke Rumah",
-  description: "Servis AC, kulkas, mesin cuci, dan kompor langsung ke rumah di Bandung Raya. Pesan teknisi terpercaya online, pantau kedatangan teknisi, bayar aman, dan dapat garansi servis.",
+  title: "Servis Rumah Bandung — Servis & Perbaikan AC, Kulkas, Mesin Cuci Panggilan | ServisRumah",
+  description: "Servis rumah Bandung: servis & perbaikan AC, kulkas, mesin cuci, dan kompor panggilan ke rumah di Bandung Raya. Teknisi terpercaya, harga jelas sebelum dikerjakan, garansi 30 hari.",
   canonical: "https://www.servisrumah.com/",
 };
